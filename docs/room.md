@@ -105,7 +105,7 @@ Rights, from the page table while running [E]; both cores use the same table, ma
 - xt2-fx-secondary-menu puts its code at `0x24200` and data at `0x1aa91b0`, where `arm/` has its state. **The two can't be used together.**
 
 ## Working memory
-`0x170000`-`0x1e0000`; who has what: `ultratrack/follow/follow.ld`. UltraTrack's part is `0x184000`-`0x1dfc00`, 367 KB, of which it uses 269 KB up to `0x1c7518` (the section `.ultra` in the linked file, `arm-none-eabi-size -A work/all/follower.elf`); the improved Wide/Tracking has 16 KB at `0x180000`. The start clears all of it, so what is copied there must be copied after that.
+`0x170000`-`0x1e0000`; who has what: `ultratrack/follow/follow.ld`. UltraTrack's part is `0x184000`-`0x1dfc00`, 367 KB, of which it uses 269 KB up to `0x1c7518` (the section `.ultra` in the linked file, `arm-none-eabi-size -A work/all/follower.elf`); the improved Wide/Tracking has 16 KB at `0x180000`, the measuring build ([`measure/`](../measure/README.md)) 1 KB at `0x1dfc00`. The start clears all of it, so what is copied there must be copied after that.
 
 ## Processing time
 - The follower ("chase", `0x50`) has priority 8 and may run on core 1 only [E: task list; I: meaning of the core field, from the two idle tasks]. `room/tasks.py` prints all tasks.

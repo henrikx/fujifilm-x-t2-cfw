@@ -18,6 +18,9 @@ static struct size {
     uint8_t look[STRIP];                        /* with REACH samples on each side of it that do not count */
 } size_kept;
 
+#if MEASURE
+struct size_seen size_seen;
+#endif
 
 /* The original's. Its functions only read the lens's data; they are ARM code and too far for a plain call from Thumb code. Places are in the lens's units, as the depth of field. */
 #define LENS_NOW    (*(const volatile int16_t *)0x11830a6)      /* its place; larger is nearer */
@@ -68,7 +71,7 @@ int detail_in(const uint8_t *rows, int *mean)
     return detail;
 }
 
-/* How unlike the look that was kept, 220 at most, * 32, + where it is less so, as unlike_patches(). In the light and with the contrast of now: a blur takes some away. */
+/* How unlike the look that was kept, 240 at most, * 32, + where it is less so, as unlike_patches(). In the light and with the contrast of now: a blur takes some away. */
 uint32_t unlike_rows(uint8_t *rows, int mean, int detail, const uint8_t *kept, int kept_mean, int kept_detail)
 {
     uint8_t *const look = rows + (SIZE_HIGH - REACH) * SIZE_WIDE;
@@ -132,6 +135,9 @@ void size_signal(uint32_t time)
         shared.asked = pressed;
         __asm__ volatile("dmb ish" ::: "memory");       /* the other core sees the word before the count */
         shared.asked_count++;
+#if MEASURE
+        size_seen.nearer++;
+#endif
         return;
     }
     size->cost[index] = cost;
@@ -159,6 +165,9 @@ void size_signal(uint32_t time)
         goto usual;
     const int32_t near_best[3] = { size->cost[best - 1], low, size->cost[best + 1] };
     const int change = size->before = 16 * (k - SAME) + vertex(near_best);          /* 3/512 */
+#if MEASURE
+    size_seen.percent = 100 + change * 75 / 128;
+#endif
     /* change * the lens's way from infinity = how far that is out of focus. Farther than 1.5 m, or if nothing is known, never less than 10 % */
     struct lens lens;
     const uint32_t in_picture = way_in_picture(&lens, LENS_NOW, ZOOM);

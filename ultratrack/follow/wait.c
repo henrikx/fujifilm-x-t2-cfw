@@ -236,6 +236,9 @@ static int speaks(uint32_t time, int32_t distance, uint32_t nearer, int32_t ms)
     w.spoken += ms;
     if (w.spoken < 8 * (nearer ? NEARER : FARTHER) || w.odd.count < (nearer ? 2 : 4))
         return 0;
+#if MEASURE
+    focus_logged('D', nearer);
+#endif
     w.seen = w.odd;
     w.seen.count--;
     forget();
@@ -490,6 +493,14 @@ void on_choose(struct record *r)
         __asm__ volatile("dmb ish" ::: "memory");
         shared.read_count = n + 1;
     }
+#if MEASURE
+    if (!burst) {
+        const int32_t four = follower >= 0 && w.seen.count ? 4 * r->point[follower].distance - recent_distance(&w.seen) : 0;
+        const uint32_t depths = divide(away_from_zero(four), 4 * r->depth + 1);
+        const int32_t most = depths < 99 ? depths : 99;
+        record_logged(r->x, r->lens, follower < 0 || !w.seen.count ? NO_READING : four < 0 ? -most : most);
+    }
+#endif
     const int sure = is_sure(r);
     const uint32_t may = allowed(r, has, near, follower, away, sure);
     w.real = may && !(may & ~near);
@@ -516,6 +527,9 @@ void on_choose(struct record *r)
     if (!burst && (w.has_goal ? has : near) && !may && w.used && !outside(r)) {     /* its distance not known, and nothing near it: only a scan finds it again */
         w.has_refused = 1;
         w.refused = r->time;
+#if MEASURE
+        refusal_measured();
+#endif
     }
     for (int k = POINTS; k--;)
         if (!(may >> k & 1)) {
@@ -660,6 +674,9 @@ void on_plan(const struct plan *before, struct plan *p)
         step = p->step;
         from = p->start;
         to = from + side * w.reach;
+#if MEASURE
+        focus_logged('S', side > 0);
+#endif
         goto go;
     }
 #else
@@ -724,6 +741,16 @@ go:
 #if !BOTH_SIDES
     w.scan = way ? SEARCH : STAY;
 #endif
+#if MEASURE
+#if BOTH_SIDES
+    if (w.scan == STAY)
+#else
+    if (way)
+        focus_logged('S', 1);
+    else
+#endif
+        after_logged(*(const volatile uint8_t *)0x1be11a1);     /* why not by phase detection */
+#endif
 }
 
 /* A request's result goes to the camera (0x17728a4, and 0x176db0c by contrast, in place of 0x1769a44). +2: 0 in focus, 2 not; with AF-C priority FOCUS no picture is taken with 2, and a record
@@ -742,6 +769,25 @@ void on_result(uint8_t *result)
     give_result(result);
 }
 
+#if MEASURE
+/* A record by contrast that is complete: what every point said, for the menu. Not a scan of ours that only keeps the lens where it is. */
+static __attribute__((noinline)) void log_scan(const struct record *r, const struct outcome *o)
+{
+    if (r->request <= AF_C || r->area != AREA_WIDE || r->points != POINTS || w.scan == STAY)
+        return;
+    const int x = column_of(r) - r->center % COLUMNS + SIDE / 2, y = (10 * r->y - 832 + 448 * 100) / 448 - 100 - r->center / COLUMNS + SIDE / 2;
+    const uint8_t pick = *((const uint8_t *)r + 0xe);
+    const struct plan *const s = SCAN;
+    if (!s)
+        return;
+    const int32_t field[SCAN_FIELDS] = {
+        [SCAN_FLAGS] = (!s->result && s->inside == 1) + 2 * SEARCHED(w.scan), [SCAN_OUTPUT] = o->output, [SCAN_PICK] = pick < POINTS ? pick : NOT_KNOWN,
+        [SCAN_OWN] = !r->status && (uint32_t)x < SIDE && (uint32_t)y < SIDE ? SIDE * y + x : NOT_KNOWN, [SCAN_START] = s->from, [SCAN_END] = r->lens,
+        [SCAN_PEAK] = *(const int16_t *)((const uint8_t *)r + PEAK), [SCAN_GOAL] = w.press == shared.pressed && w.has_goal ? w.goal : NOT_KNOWN, [SCAN_DEPTH] = r->depth,
+        [SCAN_CENTER] = r->center };
+    scan_logged((const uint8_t *)r + 0xdc, field);
+}
+#endif
 
 /* The original's tracker with its choice (0x18ae18c). While readings were refused, and a while longer, the focus stays: no contrast scan. With the subject at the side
    it stays at the subject's own distance, and the lens is sent back there if the original measured something else in between. In a quick burst that distance takes the place of
@@ -754,6 +800,13 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
     struct record *r = record_at(INDEX);
     struct outcome *o = (struct outcome *)((uint8_t *)r + 0x1560);
     __asm__("" : "+r" (o));             /* kept in a register: the code is shorter so */
+#if MEASURE
+    if (r->request == AF_C && r->area == AREA_WIDE)
+        record_measured(r->time);
+    if (v->scan && r->request == AF_C)
+        after_logged(0);
+    log_scan(r, o);
+#endif
     const uint32_t by_subject = v->real, heard = v->heard, scan = r->request > AF_C ? v->scan : 0;
     const int sure = is_sure(r);
     const uint32_t time = scan ? r->clock : r->time, asked = shared.asked_count;
@@ -783,6 +836,9 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
             const struct plan *const s = SCAN;
             const int found = sure && s && !s->result && s->inside == 1;
 #endif
+#if MEASURE
+            const int32_t old = v->goal;
+#endif
 #if BOTH_SIDES
             const int found = sure && scan == SEARCH && find_front(r);
 #endif
@@ -793,6 +849,11 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
                 v->goal_size = v->size;
                 v->has_own = 0;                  /* the next reading of the follower's point begins its distance anew */
             }
+#if MEASURE
+            record_logged(r->x, r->lens, (v->goal - old) / (depth + !depth));
+            focus_logged('E', found);
+            size_seen.found += found;
+#endif
         }
         if (scan)
             o->output = v->goal;         /* also if the subject is lost: without a peak the original sends the lens to its place for "nothing found" */
@@ -850,6 +911,10 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
         }
         const uint32_t *const holds = burst ? &v->has_beside : &v->has_refused;       /* and the time behind it */
         if (holds[0] && time - holds[1] <= HELD) {
+#if MEASURE
+            if (!o->uses_phase)
+                hold_measured();
+#endif
             o->uses_phase = 1;
             if (burst)
                 o->once = 1;
@@ -868,5 +933,9 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
     shared.held = held;
     v->wish = wish;                      /* only the very next request begins it */
     v->asks = asked;                     /* taken now or never */
+#if MEASURE
+    if (r->request == AF_C && r->area == AREA_WIDE && !o->uses_phase)
+        phase_logged(99);
+#endif
     return result;
 }

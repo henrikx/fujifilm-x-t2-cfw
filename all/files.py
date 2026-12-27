@@ -26,7 +26,9 @@ FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008
             0x1769eb8: (0xebd5e5c9, 'hook_one_box', 0xeb), 0x1787bb8: (0xebd56e89, 'hook_one_box', 0xeb), 0x17af4dc: (0xebd4d040, 'hook_one_box', 0xeb),
             0x17af558: (0xebd4d021, 'hook_one_box', 0xeb), 0x17af59c: (0xebd4d010, 'hook_one_box', 0xeb)}
 
-LOCKED = {0xce3da4: 0xe92d48f0, 0xce3f28: 0xe92d4818, 0xce3d40: 0xe92d4878, 0xce457c: 0xe92d4818}       # only in the locked build: all erasing and writing of flash
+MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', 0xeb), 0x188422c: (0xe12fff33, 'hook_event', 0xeb),
+            0x1770444: (0xebffe0c0, 'on_request', 0xeb)}       # only in the build that measures
+LOCKED = {0xce3da4: 0xe92d48f0, 0xce3f28: 0xe92d4818, 0xce3d40: 0xe92d4878, 0xce457c: 0xe92d4818}       # only in the locked builds: all erasing and writing of flash
 
 def read(name):
     with open(os.path.join(BUILT, name), 'rb') as f:
@@ -55,7 +57,7 @@ def regions():
     """Every place in our part of the file and who has it, from the scripts of the linker, in the order of the addresses: none may touch another."""
     follower, early = symbols('follower'), symbols('early')
     out = [(symbols(n)['CODE'], symbols(n)['CODE_END'], n) for n in PARTS]
-    out += [(early['TABLE'], early['TABLE_END'], 'table'), (card.CODE, card.CODE_END, 'starter'), (follower['CODE_END'], card.SIZE, 'sum')]
+    out += [(early['TABLE'], early['TABLE_END'], 'table'), (card.CODE, card.CODE_END, 'starter'), (follower['BUILD_SUM'], card.SIZE, 'sums')]
     return sorted(out)
 
 def changes():
@@ -82,7 +84,7 @@ def changes():
         put(at, data)
     put(BRIDGE, struct.pack('<2I', 0xe51ff004, symbols('follower')['hook_bridge']))     # ldr pc, [pc, #-4]
     follower = symbols('follower')
-    for at, (old, name, kind) in FOLLOWER.items():
+    for at, (old, name, kind) in (FOLLOWER | (MEASURED if 'hook_handler' in follower else {})).items():
         if word(at) != old:
             raise ValueError(f'unexpected instruction at {at:#x}')
         put(at, struct.pack('<I', jump(at, follower[name], kind)))
@@ -125,6 +127,14 @@ def build():
         out[at:at + len(data)] = data
         print(f'  {name}: {len(data)} bytes at {at:#x}')
     out[card.CALL:card.CALL + 4] = struct.pack('<I', jump(card.CALL, sym['early'], 0xeb))
+    if 'measured_text' in symbols('follower'):                      # it adds them up
+        first, end = (symbols('follower')[n] for n in ('ALL_CODE', 'ALL_CODE_END'))
+        if any(out[end - 4:end]):
+            raise ValueError('no room for the sum of our code')
+        running, start = bytearray(out[first:end]), card.symbols()      # as it is when the camera runs, but for the square's word, which changes and is not in the sum: the starter has set its mark
+        for at, w in (symbols('follower')['SQUARE_WORD'], 0), (start['started'], start['STARTED']):
+            running[at - first:at - first + 4] = struct.pack('<I', w)
+        out[end - 4:end] = struct.pack('<I', -sum(w for w, in struct.iter_unpack('<I', running)) & 0xffffffff)
     out[-4:] = struct.pack('<I', card.total(out[:-4]))
     return bytes(out), ffsys
 

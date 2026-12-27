@@ -91,11 +91,15 @@ void on_start(void)
     one_box = shared.active && own.use == &ultratrack;
     if (shared.active)
         tell();
+#if MEASURE
+    start_measured();
+#endif
 }
 
 /* Before the original's search in a frame (0x189d91c). Not 0: leave it out. */
 int before_search(struct follower *f, struct areas *a, uint8_t *parameters)
 {
+    PART(REST);
     return shared.active ? own.use->before(f, a, parameters) : 0;
 }
 
@@ -109,6 +113,9 @@ void after_search(struct follower *f, struct areas *a, uint8_t *parameters)
 /* After the search, before its result is sent (0x1894648). */
 void after_frame(uint8_t *code)
 {
+#if MEASURE
+    frame_measured(shared.active);
+#endif
     if (shared.active)
         own.use->result(code), tell();
 }
@@ -120,6 +127,9 @@ void on_press(void)
     shared.pressed = clock_ms() << 1 | 1;
     square_side = 0;                            /* the last press's until now. The follower is off and has finished its frame: 0x1656 waits for that */
     one_box = CHOICE != 1 && entries[1] && AREA_MODE == 5 && !movie();      /* the first boxes come before the follower's start, which has the last word */
+#if MEASURE
+    press_measured();
+#endif
 }
 
 /* Frame task, message 0x1658, which only comes after a focus scan. 0: ignore it. While the subject is lost nothing is gained by a start. */

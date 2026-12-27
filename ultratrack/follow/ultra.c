@@ -521,7 +521,9 @@ void step_tracker(uint32_t time)
     t.time = time;
     t.mean = mean;
     struct shift shift;
+    PART(SCENE);
     move_scene(t.at, t.unseen > 0, &shift);
+    PART(REST);
     const int sure = shift.sure;
     t.shift[0] = sure ? shift.x : 0;            /* else perhaps only the subject has detail */
     t.shift[1] = sure ? shift.y : 0;
@@ -544,7 +546,9 @@ void step_tracker(uint32_t time)
         carry_look(&looks[i], t.shift[0], t.shift[1]);
     t.known = !sure ? 0 : t.unseen ? t.known : min(t.known + 1, 8);
     const int turns = t.gap > BRIEFLY && t.blob.r && t.tones.r;         /* not seen for a while, both are looked for all over the picture, and the looks far away */
+    PART(SPOT);
     const int there = by_spot(was, put, turns, sure);
+    PART(REST);
     if (there)
         return;
     if (t.tones.r) {                            /* where a bird goes on to; the scene says it only after a few frames */
@@ -564,7 +568,9 @@ void step_tracker(uint32_t time)
         learn_tones(&t.tones, expected.x, expected.y, 0);
     }
     struct place_seen near;
+    PART(LOOKS);
     const struct place_seen *const seen = by_looks(sure, turns, &near);
+    PART(REST);
     if (seen) {
         learn(seen, put);
     } else {

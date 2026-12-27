@@ -7,7 +7,8 @@ Everything runs from the project's folder. Python needs numpy, unicorn, pytest (
 | after a change in `card/`, `menu/`, `afmode/`, `all/` | `ALL_BUILT=$PWD/work/all-locked pytest tests/test_card.py tests/test_all.py tests/test_menu.py afmode` | a minute |
 | after a change in `ultratrack/follow/` or `ultratrack/sim/rebuild/` | `tools/check quick` (another seed: `SEED=3330 tools/check quick`) | a minute |
 | once, at the end, after `all/build.sh` and `all/build.sh locked` | `tools/check full` | some 10 minutes |
-| in the emulator of the whole camera | `emulator/python.sh all/try_all.py together`, `damaged`; `ultratrack/emulator/guide.sh` | 3 to 25 minutes |
+| the other folders, after `ultratrack/follow/build.sh` and `all/build.sh measure` | `pytest measure boot-rom`; `ALL_BUILT=$PWD/work/all-measure pytest tests/test_all.py` | a minute |
+| in the emulator of the whole camera | `emulator/python.sh all/try_all.py together`, `damaged`; `ultratrack/emulator/guide.sh`; `emulator/python.sh measure/try_measure.py` | 3 to 25 minutes |
 
 - `tools/check quick` compares every block of the C code with the Python and fails at another result, a crash, an endless loop, or a byte written outside of UltraTrack's memory.
 - `tests/test_all.py` tests the build in `ALL_BUILT`, without it the unlocked one in `work/all/`.

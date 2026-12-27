@@ -64,7 +64,7 @@ def test_every_reader_of_the_one_box_switch_asks_ours():
 def test_every_place_is_its_owners_alone():
     """The places that the scripts of the linker give, not only the bytes in them: none touches another, the loader's stacks or the kernel. Every part ends within its own."""
     r = files.regions()
-    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', 'sum']
+    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', 'sums']
     assert all(a[0] < a[1] <= b[0] for a, b in zip(r, r[1:])) and r[-1][0] < r[-1][1]
     stacks = struct.unpack_from('<5I', files.card.flash(), files.card.LOADER + 0x378)       # the loader's list of them: they grow down from these
     assert max(stacks) == files.STACKS_END == 0x210a0 and r[0][0] - files.STACKS_END >= 0x1000
@@ -74,8 +74,8 @@ def test_every_place_is_its_owners_alone():
         assert data and at == place[name][0] and at + len(data) <= place[name][1], name
     follower, square = files.symbols('follower'), files.symbols('square')
     assert follower['TABLE'] == SYM['TABLE'] and follower['UNDONE'] == SYM['STATE']
-    assert follower['square_side'] == square['square_side'] == square['CODE']
-    assert follower['CODE_END'] + 4 == len(IMAGE) - 4 == files.card.symbols()['IMAGE_SUM']
+    assert follower['square_side'] == follower['SQUARE_WORD'] == square['square_side'] == square['CODE']
+    assert follower['ALL_CODE'] == r[0][0] and follower['ALL_CODE_END'] == len(IMAGE) - 4 == files.card.symbols()['IMAGE_SUM'] == follower['BUILD_SUM'] + 4
     empty = [(0x10000, r[0][0])] + [(b[1], c[0]) for b, c in zip(r, r[1:])]
     assert not any(any(IMAGE[a:b]) for a, b in empty)
 
@@ -86,10 +86,15 @@ def test_a_part_in_a_wrong_place_is_not_built(monkeypatch, name, to):
     with pytest.raises(ValueError, match='place'):
         files.build()
 
-def test_sum_of_the_file():
-    """The one that the starter compares before anything else runs."""
+def test_sums_of_the_file():
+    """The one that the starter compares before anything else runs; that of our own code, which the measuring build shows, with the two words as they are while the camera runs."""
     assert len(IMAGE) == files.card.SIZE and 0x20000 <= len(IMAGE) <= 0x100000 and len(IMAGE) % 4 == 0
     assert struct.unpack('<I', IMAGE[-4:])[0] == files.card.total(IMAGE[:-4])
+    if 'measured_text' in files.symbols('follower'):
+        sym, start, m = files.symbols('follower'), files.card.symbols(), Machine()
+        assert m.run(0, 0x180, STOP) == 0x180
+        words = {a: m.word(a) for a in range(sym['ALL_CODE'], sym['ALL_CODE_END'], 4)}
+        assert words[start['started']] == start['STARTED'] and sum(w for a, w in words.items() if a != sym['SQUARE_WORD']) & 0xffffffff == 0
 
 def damaged():
     places = {x for a, b, _ in files.regions() for x in (a, a + 5, b - 1)} | {0x21100, 0x22000, 0x31000, len(IMAGE) - 4, len(IMAGE) - 1}

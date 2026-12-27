@@ -1,9 +1,9 @@
 #!/bin/bash
-# In the container: compile and link this folder as plain or neon into $2.elf, .bin, .sym, .asm; $3: the entry of the menu, 0 or 1, that is left to Fuji's tracking, -1 none. With $3 = 0 the improved Wide/Tracking is left out, for the room: of its files only what the others use is linked. The vector unit is used in pixels.c and ultra_pixels.c only. All C is made small and in Thumb code, two fifths shorter: there is little room. In .sym the address of a Thumb function is odd, as a call needs it.
+# In the container: compile and link this folder as plain or neon into $2.elf, .bin, .sym, .asm; $3: the entry of the menu, 0 or 1, that is left to Fuji's tracking, -1 none; $4: 1 with measure.c and focus_log.c of measure/. With $3 = 0 the improved Wide/Tracking is left out, for the room: of its files only what the others use is linked. The vector unit is used in pixels.c and ultra_pixels.c only. All C is made small and in Thumb code, two fifths shorter: there is little room. In .sym the address of a Thumb function is odd, as a call needs it.
 set -eo pipefail
 cd "$(dirname "$0")"; . ./flags
 own=$(mktemp -d); [ $1 = neon ] && n=1 || n=0; general=-mgeneral-regs-only
-drop=; [ "${3:--1}" = 0 ] && { common="$common -ffunction-sections -fdata-sections"; drop=--gc-sections,; }; common="$common -DBOTH_SIDES=${BOTH_SIDES:-1}"; files="choose follow look picture vote wait"
+measure=${4:-0}; drop=; [ "${3:--1}" = 0 ] && { common="$common -ffunction-sections -fdata-sections"; drop=--gc-sections,; }; common="$common -DMEASURE=$measure -DBOTH_SIDES=${BOTH_SIDES:-1}"; files="choose follow look picture vote wait"; [ $measure = 0 ] || files="$files measure focus_log"
 files="$files $(ls ultra*.c | grep -v pixels | sed "s/\.c//" | tr "\n" " ")"; pixels="pixels ultra_pixels"
 # These parts of -Os make this code longer, 1,800 bytes together (tried one by one and together, GCC 15.2)
 less="-fno-tree-loop-im -fno-tree-sra -fno-schedule-insns2 -fipa-pta -fno-tree-dominator-opts -fno-move-loop-invariants -fno-if-conversion -fno-reorder-blocks -fno-tree-scev-cprop -fno-caller-saves -fno-tree-ter -fno-shrink-wrap"
@@ -39,7 +39,8 @@ again() { case $1 in
     ultra_size) echo -fno-tree-vrp -ftree-dominator-opts -freorder-blocks;;
     vote) echo -ftree-dominator-opts;;
     esac; }
-for f in $files; do small="-Os -mthumb $less $(fewer $f) $(room $f) $(again $f)"; arm-none-eabi-gcc $common $small -DNEON=$n -DORIGINAL=${3:--1} $general -c $f.c -o $own/$f.o; done
+source_of() { [ -f $1.c ] && echo -c $1.c || echo -I. -c ../../measure/$1.c; }
+for f in $files; do small="-Os -mthumb $less $(fewer $f) $(room $f) $(again $f)"; arm-none-eabi-gcc $common $small -DNEON=$n -DORIGINAL=${3:--1} $general $(source_of $f) -o $own/$f.o; done
 for f in $pixels; do small="-Os -mthumb"; if [ $n = 1 ]; then arm-none-eabi-gcc $common $small $neon -c $f.c -o $own/$f.o; else arm-none-eabi-gcc $common $small -DNEON=0 $general -c $f.c -o $own/$f.o; fi; done
 arm-none-eabi-gcc $common -DNEON=$n -c hooks.S -o $own/hooks.o
 arm-none-eabi-gcc $common $([ "${LONG_FILE:-0}" = 0 ] || echo -Wl,--defsym=LONG_FILE=1) -Wl,-T,follow.ld,$drop--build-id=none $own/hooks.o $(for f in $pixels $files; do echo $own/$f.o; done) -o $2.elf

@@ -3,6 +3,7 @@
 # other addresses. Writes to work/all/ only; needs work/card/ (card/build.sh). See docs/port.md.
 # Other builds, in folders of their own:
 #   all/build.sh fuji-wide|fuji-ultra       that entry of the menu is Fuji's untouched tracking, the other one ours: work/all-fuji-wide/ ...
+#   all/build.sh measure                    UltraTrack ours, the other entry Fuji's (no room for both), and the AF MODE list shows times and checks (measure/README.md); measure-locked: with the lock
 #   all/build.sh locked                     as without a name, but the functions that erase and write flash do nothing: what is chosen or goes wrong is gone with a restart (docs/port.md
 #                                           says when the lock is not there). The one for the first tries on a camera; the menu shows ULTRATRACK TEST: work/all-locked/
 # BOTH_SIDES=0 before any of them: the search at the side only goes nearer, without a look to both sides first. In folders with -near behind the name.
@@ -10,8 +11,9 @@
 # LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower. Not tried on a camera; not needed now. In folders with -long behind the name.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-case ${1-} in ""|locked) [ "${IMPROVED_WIDE:-1}" = 0 ] && original=0 || original=-1;; fuji-wide) original=0;; fuji-ultra) original=1;; *) sed -n "4,10p" "$0" >&2; exit 1;; esac
-case ${1-} in locked) locked=1;; *) locked=0;; esac
+case ${1-} in ""|locked) [ "${IMPROVED_WIDE:-1}" = 0 ] && original=0 || original=-1;; fuji-wide|measure|measure-locked) original=0;; fuji-ultra) original=1;; *) sed -n "4,11p" "$0" >&2; exit 1;; esac
+case ${1-} in measure*) measure=1;; *) measure=0;; esac
+case ${1-} in *locked) locked=1;; *) locked=0;; esac
 both=${BOTH_SIDES:-1}; [ $both = 0 ] || both=1
 out=$root/work/all${1:+-$1}; case ${1-}$original in 0|locked0) out=$out-fuji;; esac; [ $both = 1 ] || out=$out-near
 long=${LONG_FILE:-0}; [ $long = 0 ] && card=$root/work/card || { long=1; card=$root/work/card-long; out=$out-long; }
@@ -25,11 +27,11 @@ podman run --rm --network none --security-opt label=disable -e BOTH_SIDES=$both 
   place afmode/af_mode.ld af_mode 0x23b00 0x23d80
   link() { arm-none-eabi-gcc $flags -Wl,-T,$2,--build-id=none "${@:3}" -o /out/$1.elf
            arm-none-eabi-objcopy -O binary -j .text /out/$1.elf /out/$1.bin; arm-none-eabi-nm -n /out/$1.elf > /out/$1.sym; arm-none-eabi-objdump -d /out/$1.elf > /out/$1.asm; }
-  /src/ultratrack/follow/link.sh neon /out/follower '"$original"'
+  /src/ultratrack/follow/link.sh neon /out/follower '"$original $measure"'
   link early /src/all/early.ld -Os -DLOCKED='"$locked"' -Wl,--defsym=loaded='"$loaded"' /src/all/early.S /src/all/patch.c
-  link menu /out/menu.ld -DLOCKED='"$locked"' $([ '"$locked"' = 0 ] || sed -n "s/^\(0*\)\([0-9a-f]*\) . text$/-Wl,--defsym=text=0x\2/p" /out/early.sym) /src/menu/menu.S
+  link menu /out/menu.ld -DMEASURE='"$measure"' -DLOCKED='"$locked"' $([ '"$locked"' = 0 ] || sed -n "s/^\(0*\)\([0-9a-f]*\) . text$/-Wl,--defsym=text=0x\2/p" /out/early.sym) $(sed -n "s/^\(0*\)\([0-9a-f]*\) . measured_text$/-Wl,--defsym=measured_text=0x\2/p" /out/follower.sym) /src/menu/menu.S
   link af_mode /out/af_mode.ld -Os /src/afmode/entries.S /src/afmode/af_mode.c
   arm-none-eabi-gcc $flags -mcpu=cortex-a9 -Wl,-T,/src/ultratrack/square/square.ld,--build-id=none /src/ultratrack/square/square.S -o /out/square.elf
   arm-none-eabi-objcopy -O binary -j .text /out/square.elf /out/square.bin; arm-none-eabi-nm -n /out/square.elf > /out/square.sym
-  arm-none-eabi-size -A /out/follower.elf | grep -E "text|ours|ultra|state"'
+  arm-none-eabi-size -A /out/follower.elf | grep -E "text|ours|ultra|measure|state"'
 ALL_BUILT="$out" OPENBLAS_NUM_THREADS=1 "$root/work/venv/bin/python" -I "$root/all/files.py"

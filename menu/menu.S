@@ -143,6 +143,16 @@ hook_current:
    The function button's list has the picture in a column of its own. The Q menu has only pictures, so there the title line says it. */
     .global hook_text
 hook_text:
+#if MEASURE                             /* all/build.sh measure: measure/measure.c has other texts for some rows */
+    push    {r0, r1, r2, lr}
+    ldr     ip, =measured_text      /* Thumb code */
+    blx     ip
+    mov     ip, r0
+    pop     {r0, r1, r2, lr}
+    cmp     ip, #0
+    movne   r0, ip
+    bxne    lr
+#endif
     address r3, list_node
     ldr     r3, [r3]
     movw    ip, #TEXT_ID

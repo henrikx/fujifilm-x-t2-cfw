@@ -10,7 +10,7 @@
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed; its sum of the file, sum of the main part, wait of the second core as in `card-test.md` |
 | `0x22e00` | `all/early.S`, `all/patch.c`: puts the changes in |
 | behind it | only in the locked builds: `mov r0, #0; bx lr` for the write lock, and the name ULTRATRACK TEST |
-| `0x23100`-`0x23800` | the table of changes: address, old word, new word. 93 rows, 4 more when locked, 148 fit |
+| `0x23100`-`0x23800` | the table of changes: address, old word, new word. 93 rows, 3 more with measuring, 4 more when locked, 148 fit |
 | `0x23800`, `0x23b00` | menu, AF mode memory |
 | `0x24200`-`0x30ff8` | follower with both trackings: 52,608 of 52,728 bytes, 120 left. Compiled without the parts of `-Os` that make this code longer (`ultratrack/follow/link.sh`), 1,800 bytes less |
 | `0x23d80`-`0x24000` | the one square: 504 of 640 bytes |

@@ -152,5 +152,34 @@ struct tracking {
     uint32_t bytes;
 };
 int movie(void);
+void frame_measured(uint32_t ours);             /* ../../measure/measure.c, from here on: only in the build that measures */
+void start_measured(void);
+void press_measured(void);
+void record_measured(uint32_t time);
+void refusal_measured(void);
+void hold_measured(void);
+enum { PART_BEFORE, PART_SCENE, PART_SPOT, PART_LOOKS, PART_REST, PARTS };     /* of a frame: what the original does until we are asked; UltraTrack's; all else */
+enum { PROBE_CLOCK, PROBE_L1, PROBE_WAIT, PROBE_AHEAD, PROBE_PICTURE, PROBE_WRITE, PROBES };
+void part_measured(uint32_t part);
+extern struct size_seen { uint32_t nearer; int32_t percent; uint32_t found; } size_seen;    /* ultra_size.c: searches asked for since the camera was switched on; the last size, 100: no change,
+                                                                                              0: none yet. wait.c: searches with a peak that was taken */
+#if MEASURE
+#define PART(name) part_measured(PART_##name)          /* the time from here on is that of this part */
+#else
+#define PART(name) ((void)0)
+#endif
+enum { NO_READING = 100 };
+void record_logged(int32_t x, int32_t lens, int32_t off);           /* ../../measure/focus_log.c, from here on */
+void focus_logged(int what, int32_t code);
+void phase_logged(uint32_t code);
+void after_logged(uint32_t code);
+const uint16_t *focus_text(uint32_t back);
+enum { SCAN_FLAGS, SCAN_OUTPUT, SCAN_PICK, SCAN_OWN, SCAN_START, SCAN_END, SCAN_PEAK, SCAN_GOAL, SCAN_DEPTH, SCAN_TIME, SCAN_CENTER, SCAN_COUNT, SCAN_LONG, SCAN_LONG_2, SCAN_FIELDS,
+       NOT_KNOWN = INT32_MIN };                 /* of a contrast scan: 1 there is a peak, 2 a short search of ours; where the original's tracker would send the lens; its pick and the follower's own
+                                                   point, 0 to 24; where the scan began and the lens was at the end; the pick's place, the subject's before, a depth of field; the window's middle.
+                                                   From focus_log.c: 1/100 s since the press, the number of the scan, and a bit for each point of the kind LONG, 13 and 12 */
+void scan_logged(const uint8_t *candidates, const int32_t *field);
+const uint16_t *scan_text(uint32_t row);
+uint32_t scan_pages(void);
 extern const struct tracking improved;          /* follow.c: the improved Wide/Tracking */
 extern const struct tracking ultratrack;        /* ultra.c */

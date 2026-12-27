@@ -11,6 +11,7 @@ RIGHTS = [(0, 0x4000, 0), (0x4000, 0xb51000, 7), (0xb51000, 0xdf8000, 5), (0xdf8
 OURS = (0x40000000, 0x40100000), (0x50000000, 0x50200000), (0x60000000, 0x60001000), (0x70000000, 0x70020000)    # not the camera's: stack, settings and end of ultratrack/sim/tracker.py, questions
                                                                                                                  # of ultratrack/sim/small.py. Moving them would make every kept run anew
 EARLIER = 'test_all', 'test_card'               # what they run comes before the table is made, or before the code becomes read-only
+STALE = 'test_measure',         # Unicorn ran a wrong translation of our code here (a jump to 0x2cfe6 left it out and went on behind it), also with nothing forbidden; not when it translates anew
 real = unicorn.Uc.emu_start
 
 def protect(uc):
@@ -27,5 +28,7 @@ def protect(uc):
 def enable(module):
     def emu_start(uc, *a, **kw):
         protect(uc)
+        if module in STALE:
+            uc.ctl_flush_tb()
         return real(uc, *a, **kw)
     unicorn.Uc.emu_start = real if module in EARLIER else emu_start

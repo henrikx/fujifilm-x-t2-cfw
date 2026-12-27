@@ -162,3 +162,25 @@ function wake_vectors
 #endif
     bx      lr
 
+#if MEASURE
+    original may_use_phase, 0x176874c
+
+/* 0x1893230: "bl hook_handler" instead of "blx r3", the follower's task, the handler of a message. */
+function hook_handler
+    push    {r0, r1, r2, r3, r4, lr}
+    bl      handler_begins
+    pop     {r0, r1, r2, r3, r4, lr}
+    push    {r4, lr}
+    blx     r3
+    push    {r0, r1}
+    bl      handler_ended
+    pop     {r0, r1}
+    pop     {r4, pc}
+
+/* 0x188422c: "bl hook_event" instead of "blx r3", the frame task: r0 event, r3 its handler. */
+function hook_event
+    push    {r0, r1, r2, r3, ip, lr}
+    bl      event_comes
+    pop     {r0, r1, r2, r3, ip, lr}
+    bx      r3
+#endif

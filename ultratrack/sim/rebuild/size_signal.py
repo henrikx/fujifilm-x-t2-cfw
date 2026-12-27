@@ -26,7 +26,7 @@ class Rule:
     floor: int = 8              # ... but never less than this, 3/512: 5 %
     least_near: int = 12        # and `least` is this
     taller: int = 8             # so much better than no change the height alone has to be; None: not asked
-    unlike: int = 110           # of 220: accepted difference at the best size
+    unlike: int = 110           # of 240: accepted difference at the best size
     least: int = 22             # and so much worse no change has to be
     contrast: int = 8           # levels, the least a look needs
     times: int = 3              # in a row

@@ -6,7 +6,7 @@
   Reference   the Python prototype it was made from, on the same 4:2:2 pictures
   Direct      its C functions called one by one
 """
-import os, struct, sys, types
+import glob, os, struct, sys, types
 import numpy as np
 from unicorn import UC_HOOK_BLOCK, UC_HOOK_CODE
 from unicorn import arm_const as A
@@ -39,7 +39,7 @@ def symbols(kind=KIND):
 
 def check_build():
     made = {n: h for h, n in map(str.split, read('follow.sha256').decode().splitlines())}
-    paths = [os.path.join(BUILT, f'{k}.{e}') for k in ('plain', 'neon', 'neon-0', 'neon-1', 'near', 'near-plain') for e in ('bin', 'sym')] + [os.path.join(SOURCE, n) for n in os.listdir(SOURCE)]
+    paths = [os.path.join(BUILT, f'{k}.{e}') for k in ('plain', 'neon', 'neon-0', 'neon-1', 'measure', 'near', 'near-plain', 'near-measure') for e in ('bin', 'sym')] + [os.path.join(SOURCE, n) for n in os.listdir(SOURCE)] + glob.glob(os.path.join(tracker.W, '..', 'measure', '*.c'))
     now = {os.path.basename(p): arm_movement.hashlib.sha256(open(p, 'rb').read()).hexdigest() for p in paths}
     if made != now:
         raise ValueError('the built code does not belong to the sources, run ultratrack/follow/build.sh')
@@ -65,9 +65,13 @@ IN_LENS_UNITS = 0xd1f0b0    # from the record's units, which are those of the pr
 PUBLISH = 0x1769a44         # gives a request's result to the camera
 BOXES = {0x1769eb8: (0xebd5e5c9, 'hook_one_box', True), 0x1787bb8: (0xebd56e89, 'hook_one_box', True), 0x17af4dc: (0xebd4d040, 'hook_one_box', True),
          0x17af558: (0xebd4d021, 'hook_one_box', True), 0x17af59c: (0xebd4d010, 'hook_one_box', True)}       # one box or a group
+MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', True), 0x188422c: (0xe12fff33, 'hook_event', True),
+            0x1770444: (0xebffe0c0, 'on_request', True)}         # kind measure
 CHOICE, DRIVE, MOVIE_VIEW = 0x119357c, 0x119f25c, 0x1cfb269
 SHARED, TOLD = ('pressed', 'rescanned', 'missed', 'sure', 'active', 'choice', 'followed', 'told_count', 'told'), 64          # words of struct shared (follow.h)
 READS = 32
+MEASURE = ('marked', 'count', 'ticks', 'is_frame', 'is_start', 'press', 'frames', 'most', 'sum', 'ours', 'began', 'start', 'dropped_before', 'dropped', 'missed',
+           'half', 'records', 'first', 'last', 'refused', 'held')                                                                   # words of m in measure/measure.c, before its texts
 SEARCHES = ('held', 'searched', 'asked', 'asked_count', 'clock', 'size')        # the words behind the readings
 OURS = {'look', 'distance', 'restart', 'movement', 'near', 'take', 'unseen', 'speed', 'centre', 'peak'}      # the parts of guard that are in the C code
 
@@ -77,7 +81,7 @@ def patches(kind=KIND):
     if arm_movement.hashlib.sha256(d).hexdigest() != arm_movement.IMAGE_SHA256:
         raise ValueError('the image is not firmware 4.41')
     out = {sym['CODE']: read(kind + '.bin')}
-    for at, (old, name, link) in (HOOKS | CHOICES | BOXES).items():
+    for at, (old, name, link) in (HOOKS | CHOICES | BOXES | (MEASURED if kind.endswith('measure') else {})).items():
         if struct.unpack_from('<I', d, at - base)[0] != old:
             raise ValueError(f'unexpected instruction at {at:#x}')
         out[at] = arm_movement.jump(at, sym[name], link)
