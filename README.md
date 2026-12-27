@@ -4,6 +4,10 @@
 
 *Put the focus point on something, start the focus, and recompose: the square stays on the subject and follows its size. This is the simulator, not a film of a camera: the tracker's real output on a photograph seen by a simulated hand-held camera, with one of the clearer subjects (`sim/rebuild/demo.py`).*
 
+![The AF MODE list on the screen of an X-T2, with ULTRATRACK chosen](docs/ultratrack-menu.jpg)
+
+*ULTRATRACK in the AF MODE list, photographed on the screen of a real X-T2.*
+
 > **Warning. Use this at your own risk.**
 > This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
