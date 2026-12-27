@@ -2,7 +2,7 @@
 
 The algorithm of UltraTrack in general form: for any camera, or for a program that follows something in a film. It is meant to be enough to write it anew without our code.
 
-**Which version.** The pseudocode describes the code of this repository at commit `8e578eb` (27 December 2026): `sim/rebuild/anchor.py`, `press.py`, `blob.py`, `grown.py`, `shown.py` for the tracking, and `sim/guard.py`, `sim/short_search.py` for the focus. The C code in `follow/` is the same rules. **Two things are still being changed: subjects that come nearer or go away, and changes of brightness.** Where a rule here and the code disagree, the code is right.
+**Which version.** The pseudocode describes the code of this repository at commit `98a8b30` (27 December 2026): `sim/rebuild/anchor.py`, `press.py`, `blob.py`, `grown.py`, `shown.py` for the tracking, and `sim/guard.py`, `sim/short_search.py` for the focus. The C code in `follow/` is the same rules. Where a rule here and the code disagree, the code is right.
 
 **How good it is** is in [ultratrack.md](ultratrack.md): numbers from drawn scenes and photographs in a simulator, not from a camera. What a given camera must offer, and where it is on the X-T2: [porting.md](porting.md).
 
@@ -323,18 +323,36 @@ vertex(l, m, r) = (l - r) / (2 (max(l, r) - m)) samples if max(l, r) > m, else 0
 **Why:** a camera changes its exposure while the picture turns. A look taken before then differs everywhere.
 
 ```text
-brighter(a, b, shift) = sum of b / sum of a over the parts that show the same, 40 wide; clamped to 1/16..16; 1 if they are narrower than 4 samples
+brighter(a, b, shift, middle, until) = how much brighter b is than a, 40 wide, over the parts that show the same; none if they are narrower than 4 samples
+    ok = the pairs with both samples in 8..239                          # black and white say nothing
+    like = those of them with middle <= a + b <= 3 middle               # half to one and a half times as bright as the subject
+    take like, with fewer than 32 of them ok;  none if that has fewer than 32
+    k = the middle one of the ratios b / a, clamped to 1/16..16
+    agree = the share of pairs with |b - k a| <= k a / 8 + 1 level
+    none if agree < 1/3, or < 2/3 if k is over 1/4 away from both `until` and 1         # they do not show the same
+    return k
 
 suddenly black or white:                                                # only within BLIND of the last picture that counted
     (now < BLACK and was >= 3 BLACK) or (now > WHITE and was < WHITE - 25)              # means; longer than that it is the light there is
-before scene.step:   k = brighter(last, now, 0);  if k < 1/2 or k > 2: multiply all kept detail pictures by k
-after it:            s.owed *= brighter(last, now, shift)
-                     if |s.owed - 1| > 1 %: s.light = clamp(s.light * s.owed, 1/16, 16);  s.owed = 1
+before scene.step:   k = mean(now) / mean(last);  if k < 1/2 or k > 2: multiply all kept detail pictures by k
+at the press:        s.middle = Y at the subject;  s.lit = (now, light 1, moved 0, seen now)            # the kept picture
+after scene.step:    s.lit.moved += shift
+                     twice:                                             # the second time with the light just found
+                         k = brighter(s.lit.picture, now, s.lit.moved, s.middle * (s.lit.light + s.light) / 2, s.light / s.lit.light)
+                         if k: s.light = clamp(s.lit.light * k, 1/16, 16)
+                     if k: s.lit.seen = time                            # else the light stays as it was
+                     if (k and big(s.lit.moved) >= 64 px) or time - s.lit.seen >= 1000 ms:
+                         s.lit = (now, s.light, moved 0, seen now)
 
 a look taken at light L is compared as:  Y * k,  128 + (C - 128) * k,  k = s.light / L          # not at all if |k - 1| < 1/16
+    and cut off at 0 and 255: what was white stays white, as in the camera
 ```
 
-**Pitfalls:** small changes have to be added up (`owed`): each alone is rounded away. After a large change of the shift the sum is taken only where both pictures show the same, else a bright window that comes in counts as light. Contrast goes with the light too, so it is scaled as well. This part is being changed.
+**Pitfalls**
+- **Not from frame to frame.** The error of each step stays in the product. Measured against a kept picture the light has only one step's error until the content has moved by 64 px.
+- **Not the ratio of the sums.** A camera's curve makes dark things brighter by more than bright ones, and white ones not at all. With all samples the way up and the way down differ, and the light does not come back to where it was. Hence only samples about as bright as the subject, and the middle one.
+- **Something that covers the view** is no change of the light: then few samples agree, and the kept picture stays for a second. A cover only a quarter darker than the scene is still taken for light.
+- Contrast goes with the light too, so it is scaled as well. What this gained and what it did not: [brightness.md](study/brightness.md).
 
 ## 5. The press
 
@@ -491,6 +509,7 @@ The same search before surroundings that are not plain. The weight of a sample s
 
 ```text
 number(sample) = 16 steps of Y, 8 of Cb, 8 of Cr = 1024 tones           # colours in steps of 4 around grey, the rest in the outer steps
+    Y first brought to the light in which the tones were learned: the middle of its step * light then / light now, at most 255          # a table of 16, not a division a sample
 count(samples) = how often each tone occurs, spread to the neighbours in each direction (1 2 1) / 4, 4096 in all
 W[t] = clip(256 * (own[t] - 2 other[t]) / (own[t] + other[t]), 0, 256) if own[t] > 4, else 0
 
@@ -689,18 +708,19 @@ left_behind():                                                          # with t
 
 ## 10. Growing and shrinking
 
-**Why:** looks are compared at one size. At about 1.5 times the size the subject no longer looks like itself ([going-nearer.md](study/going-nearer.md)). This part is being changed.
+**Why:** looks are compared at one size. At about 1.5 times the size the subject no longer looks like itself ([going-nearer.md](study/going-nearer.md)). The same when it goes away.
 
 ```text
 Size.step(P, p, seen, small):                                           # after each frame. A look of 24 x 20 samples of brightness
     if no look: if seen: take one at p (needs 4 levels of contrast);  return no
     p += off;  middle = total * (1 + rate * dt)
-    for k in TRIED: cost[k] = unlike(the picture around p read as if it were middle * (1 + k / 256) large)
+    for k in TRIED: cost[k] = unlike(the picture around p read as if it were middle * (1 + k / 256) large)          # never from a finer picture than the look was
     best = the least cost, at equal cost the size nearer to middle;  same = cost at the unchanged total
     if cost[best] > (CLEARLY if small else UNLIKE_SIZE):                # nothing fits: the size stays
         rate *= 3/4;  steady = 0;  after 5 such frames, if seen: a new look at the place;  return no
     wants = wants + 1 if same - cost[best] >= 6 + cost[best] / 8 else 0
-    if rate < a third a second and wants < 3: keep the total, use the shift found for it
+    at rest = rate < a third a second, and (rate > -a third or best is one of the larger sizes)
+    if at rest and wants < 3: keep the total, use the shift found for it
     else: total = that size, sharpened by vertex() between the tried ones (12/256 apart), within 1/8..12
     off += half of the shift
     if off is over 8 sample distances of the look: drop the look, steady = 0, return no                 # the place is somewhere else by now
@@ -712,7 +732,7 @@ Size.step(P, p, seen, small):                                           # after 
 unlike: the look is brought to the mean and the contrast of the picture of now; a picture with under 3 levels of contrast fits nothing (255)
     level = summed contrast of the picture of now // 32 + 35            # over 28 x 20 samples, 2 more on each side
     d = over 15 patches of 8 x 4 samples the sum of min(summed |difference|, 2 level)
-    return 8 * the least d // level, over shifts within 2 samples each way, and that shift              # 240 at most; comments in the code say 220
+    return 8 * the least d // level, over shifts within 2 samples each way, and that shift              # 240 at most
 ```
 
 `off` is the way from the followed place to the look's own middle. The look covers 48 px across at the press, 2 px a sample; the distance of its samples grows with the subject, from 1.5 up to 8 px. The reduced picture is chosen so that a sample of it is at most about two of the look. `small`: a spot of less than 8 cells half size.
@@ -720,9 +740,9 @@ unlike: the look is brought to the mean and the contrast of the picture of now; 
 ```text
 grow():                                                                 # at the end of each frame
     if not Size.step(P, s.at, state is LOCKED, small): return
-    if state is not LOCKED:                                             # perhaps it doesn't look like itself because it has grown
+    if state is not LOCKED:                                             # perhaps it doesn't look like itself because it has grown or become smaller
         q = s.at + Size.off
-        if total > 17/16 learned and steady >= max(s.unseen, 3) and Size.cost <= 80 and s.gone < 3 and q in the picture:
+        if not 16/17 learned <= total <= 17/16 learned and steady >= max(s.unseen, 3) and Size.cost <= 80 and s.gone < 3 and q in the picture:
             s.at = q;  state = LOCKED;  s.unseen = 0;  s.seen_at = s.sure_at = time;  learned = 0;  s.first = s.recent = Look(P, q)
         return
     if s.gap <= 100 and steady >= 3 and not 8/9 learned < total < 10/9 learned:
@@ -739,6 +759,8 @@ grow():                                                                 # at the
 **Pitfalls**
 - **A plain or black picture counts as "grown"** if the look's contrast is simply scaled down to it. So the picture needs contrast itself.
 - At rest a new size has to be clearly better three times, else the square pumps.
+- **Reading a smaller size from a finer picture** than the look came from makes it unlike the look by that alone. Then the size stands still when the subject goes away.
+- **Blur looks like growth.** With the lens far behind, a subject that goes away can seem to become larger.
 - Two birds that cross look like one larger bird. So a small spot has the stricter limit.
 
 ## 11. The square
@@ -777,7 +799,9 @@ Distances are in the lens's or the camera's own unit, **larger is nearer**. `dep
 | `CARRY` | 300 ms | the subject's speed is carried on so long |
 | `LONGEST` | 200 ms | one record counts no longer than that |
 | `HELD` | 1000 ms | a hold, and what a refusal keeps the camera from |
-| `GREW` | 1/8 | "it has grown" |
+| `GREW` | 1/8 | "it has grown"; 1/9 less: "it has become smaller" |
+| `STEPS`, `AWAY` | 3 readings, 12 depths | going away step by step: all three together 12 depths, four 6, five 4 |
+| `LEAVES` | 500 ms | so long after the last such step the lens goes after them |
 | `REST`, `ASIDE` | 500 ms, 10 depths | a lens that rests so near is there |
 
 ### Which reading is believed
@@ -800,9 +824,21 @@ allowed(record, follower's point f, sure, lost) -> the points that may be used:
     if own and sure and still settling:
         median of all readings so far is the distance;  base = (median, size);  return f if within NEAR of it, else none
 
+    under way = steps >= STEPS
+    if own, or near is not empty and under way:                         # only f itself can begin it
+        d = own, else the nearest distance of near;  most = the nearest distance of near
+        if (sure or under way) and depth <= recent - d <= (recent - infinity) / (2 if under way else 4)
+           and most <= (top - steps * depth if steps else recent):      # nothing beside it still reads where that began
+            steps += 1
+        else: steps = 0;  top = d
+        recent = d
+        if under way now and (steps - 2) * (top - d) >= AWAY depths:
+            leaving = time;  forget the doubts;  goal = d;  use d;  return that point
+
     x, slack = expected distance now (below);  gate = NEAR - 1 + min(slack, 4) depths
-    fits = the points of near within gate of x                          # if grew(): of anything between the recent distance and x
+    fits = the points of near within gate of x                          # if grew(), shrank() or leaves(): of anything between the recent distance and x
     if grew(): fits += own (without it: the points of near) if nearer than the recent distance and as_large()
+    if own is farther than the recent distance and as_small(own): fits += f;  if it did not fit before, forget the history
     if own:
         if f in fits: doubts -= passed / 2; forget them if they were for farther or are used up;  use own;  return f
         if own is nearer and the size has grown by 1/8 since the goal was read: passed *= 2
@@ -821,29 +857,41 @@ speaks(d, side, ms): another side than before: begin anew;  add d and ms
 expected(now): the last 7 readings, at least 25 ms apart;  now at most 300 ms after the last one that was used
     speed = (median of the newer half - median of the older half) / their median times, 0 if they differ by less than 1 depth
     x = median of the last 3 + speed * (now - their median time);  slack = 1 + |speed| * time since the last reading, in depths
-goal = the last own reading that was used while the tracker was sure
+goal = the last own reading that was used while the tracker was sure, or in leaves()
     if points near f are used that lie more than NEAR from the goal: the goal is forgotten, as the focus goes somewhere else,
-        unless as_large(); then the new distance is the goal, once the size is calm and the distance has come about as much nearer
+        unless as_large() or as_small(); if as_large(), then the new distance is the goal, once the size is calm and the distance has come about as much nearer
 grew():        the size is over 1/8 above the smaller of `usual` and the size at the goal
 by_size():     infinity + (goal - infinity) * size / size at the goal
 as_large(d):   grew() and d <= by_size() + (by_size() - goal) / 4 + NEAR
+shrank():      the size is over 1/9 below the size at the goal
+as_small(d):   shrank() and d is no farther than by_size() by more than max((by_size() - infinity) / 8, NEAR)
+leaves():      within LEAVES of `leaving`
 short(d):      the size is over 1/8 above the base's, and d - infinity < 3/4 (base - infinity) * size / base size
 ```
 
 **Pitfalls**
 - **Points beside f must not teach** while f speaks. They led the distance away step by step until the subject itself did not fit.
-- **Farther needs longer than nearer:** the edge of a point only ever sees something farther away.
+- **Farther needs longer than nearer:** the edge of a point only ever sees something farther away. So a farther reading is right at once in two cases only: the subject has become as much smaller, or the readings go away step by step.
+- **The size is late when a subject leaves from very near:** the picture is blurred before it is smaller by a ninth. But the readings then go away in even steps, while something behind a subject at rest comes as one leap.
+- **Only f may begin the steps.** A wall or a hedge that slopes away beside a subject at rest looks the same to the points beside it.
 - **No refusal of f may last for good.** An unsure tracker slows the farther ones down to an eighth, it does not stop them.
-- **The camera's own fallback:** after some seconds without readings it may run the lens through its range. A rule that refuses readings has to keep it from that for `HELD`, and then let it.
+- **The camera's own fallback:** after some seconds without readings it may run the lens through its range. A rule that refuses readings has to keep it from that for `HELD`, and then let it. If the subject's distance is not known, readings more than one point away from f don't renew that hold, else nothing would ever find the subject again.
 
 ### Prediction
 
-The speed above only decides which reading is believed. Where the lens goes in a movement is the camera's own prediction. One thing is added in the middle of the picture:
+The speed above only decides which reading is believed. Where the lens goes in a movement is the camera's own prediction. Two things are added in the middle of the picture:
 
 ```text
 if sure and grew():  target = the recent distance if points near f were used without f itself, else by_size()
     if target is more than NEAR nearer than where the camera sends the lens: send it to target
+if goes() and (sure or leaves()) and not lost and (own was used, or nothing near f was):
+    if the goal is more than NEAR farther than where the camera sends the lens: send it to the goal;  going = yes
+
+goes():  lately = the size is over 1/9 below `usual`;  going = going and lately
+    return leaves() or going or (lately and the goal is no farther than infinity + (base - infinity) * size / base size, with the slack of as_small())
 ```
+
+A subject that goes away is an outlier to the camera's prediction at first, so the lens would stand still. It is sent only to a distance that was **read**, never by the size alone.
 
 ### At the side, where nothing can be measured
 
