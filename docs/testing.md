@@ -8,6 +8,7 @@ Everything runs from the project's folder. Python needs numpy, unicorn, pytest (
 | after a change in `ultratrack/follow/` or `ultratrack/sim/rebuild/` | `tools/check quick` (another seed: `SEED=3330 tools/check quick`) | a minute |
 | once, at the end, after `all/build.sh` and `all/build.sh locked` | `tools/check full` | some 10 minutes |
 | the other folders, after `ultratrack/follow/build.sh` and `all/build.sh measure` | `pytest measure boot-rom`; `ALL_BUILT=$PWD/work/all-measure pytest tests/test_all.py` | a minute |
+| after a change in `sdstart/` | `sdstart/build.sh`, `pytest sdstart`, `sdstart/start.py`, `emulator/python.sh sdstart/try_sdstart.py` ([sd-start.md](sd-start.md), "Tests") | half an hour |
 | in the emulator of the whole camera | `emulator/python.sh all/try_all.py together`, `damaged`; `ultratrack/emulator/guide.sh`; `emulator/python.sh measure/try_measure.py` | 3 to 25 minutes |
 
 - `tools/check` needs photographs, about which two of the scenes are: `ultratrack/scene/fetch_photos.py` once.

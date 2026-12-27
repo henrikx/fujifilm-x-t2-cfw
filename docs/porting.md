@@ -221,7 +221,7 @@ Don't go on before a step is shown.
 **Why the locked build comes first:** in step 12 the unknown things show themselves: real caches, real timing, lenses, a pointer that is 0. If the camera goes wrong then, most of it is gone with the battery out, as the firmware could not store it. Without the lock wrong settings can be kept.
 
 **Always a way back:**
-- Nothing of ours is written to the camera. Battery out, card out, and the camera's own firmware starts.
+- Nothing of ours is written to the camera (but for the start by itself, [sd-start.md](sd-start.md), if you install it). Battery out, card out, and the camera's own firmware starts.
 - All changes or none: if one old word is not as expected, all are taken back.
 - If it freezes, take the battery out instead of switching off, so that nothing is stored.
 - Each fault found on the camera becomes a test that fails with the build that had it, before it is repaired.

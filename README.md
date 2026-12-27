@@ -1,15 +1,17 @@
 # Custom firmware for the Fujifilm X-T2
 
-Our own additions to the X-T2's firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch. No firmware is written to the camera.
+Our own additions to the X-T2's firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch.
+
+Started with the buttons, **no firmware is written to the camera**. One addition is different: [the start by itself](docs/sd-start.md) writes to the camera's flash, once, and stays there. It is not needed for anything else here, and **the version in this repository has never run on a camera**, only in a model and an emulator.
 
 > **Warning. Use this at your own risk.**
 > This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
-> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
+> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, also not the start by itself, which writes to other places of the flash. But if that goes wrong, the last way back is Fujifilm's update, and that does go through them. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock and the measuring build run on the camera; longer recording runs in the emulator; bad pixels in video, face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock and the measuring build run on the camera; the start by itself and longer recording run in the emulator; bad pixels in video, face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
@@ -17,6 +19,7 @@ Our own additions to the X-T2's firmware 4.41, and everything needed to build th
 | ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
 | 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
 | 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |
+| ⚡ **[Starts by itself](docs/sd-start.md)** | with our card in, the camera starts it without buttons. **The only part that writes to the camera's flash: read its page first** | 🔵 **in the emulator only.** An earlier version is installed on the camera; this one was written anew, and nobody has tried it on a camera |
 | 🎬 **[Longer recording](docs/recording-limit.md)** | 4K up to 29:59 without the battery grip, in place of 10 minutes | 🔵 in the build that works on the camera, but no long clip has been recorded yet; shown in the emulator |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | ✨ **[Bad pixels in video](pixels/README.md)** | why mapped pixels stay visible in videos, and a change to try | 🟠 study, in no build |
@@ -45,7 +48,9 @@ Porting to another camera or firmware version, what is specific to the X-T2 and 
 
 ## How it starts
 
-From a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
+From a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. This start writes no firmware to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
+
+There is also [a start without buttons](docs/sd-start.md). For that a small starter has to be written to the camera's flash once. The one in this repository was written anew and has never run on a camera.
 
 ## State
 
@@ -117,7 +122,7 @@ Before the first start, optional but wise: write down your settings, C1 to C7 to
 2. Camera off, card in slot 1. (If it then starts normally in spite of the keys: battery out and in again, and once more.)
 3. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
 4. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
-5. The start has to be made with the keys each time. Switched on without them, the camera runs Fujifilm's firmware, also with the card in.
+5. This start has to be made with the keys each time. Switched on without them, the camera runs Fujifilm's firmware, also with the card in.
 
 Dark or frozen: battery out, card out. Never leave a frozen camera alone or towards the sun, and never use PIXEL MAPPING or start a firmware update with this card in it. To end: off, battery out, card out.
 
@@ -127,6 +132,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 |---|---|
 | `ultratrack/` | the tracking: `follow/` (both trackings and the focus at the side, in C), `square/` (the square on the screen), `sim/` (the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal), `scene/` (rendered scenes and photographs, fetched, not included), `emulator/`, `tests/`, `docs/` |
 | `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock |
+| `sdstart/` | the start without buttons: the starter in flash, the cards that back up, rescue, check, install and remove. Under GPL-2.0 |
 | `menu/`, `afmode/` | the entry in the camera's menu; the AF mode for S and C |
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
@@ -136,7 +142,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 
 ## Thanks to
 
-- [FujiMod](https://fujimod.com): the idea for the longer recording came from a note of theirs. Their public tools are openfugaku-tools, below.
+- **[FujiMod](https://fujimod.com), for the work they have put into SD boot.** Our start by itself builds on it: the idea, the way through block 0, the reading of the card and the form of `FFAUTO.BIN`. What is different in ours is in [docs/sd-start.md](docs/sd-start.md). The idea for the longer recording came from a note of theirs, too. Their public tools are [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools).
 - [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-secondary-menu): the way we start, that is the camera's own firmware from its own flash with a small change in memory; the place in memory for our code, and the sum of `ffsys.bin`.
 - [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools): the emulator of the whole camera, which the results marked [E] in `docs/` rest on, and facts about the start from a card, the flash and the service mode.
 - [fuji-xe3-custom](https://github.com/nstarinsky/fuji-xe3-custom): the start with the rear dial and Fn1, found on the X-E3.
@@ -145,4 +151,4 @@ Facts were taken from them, and the patches in `emulator/patches/` change the em
 
 ## Licence
 
-Everything we wrote is under the MIT licence, see `LICENSE`. **One folder is not:** the patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
+Everything we wrote is under the MIT licence, see `LICENSE`. **Two folders are not:** `sdstart/`, the start by itself, takes its idea and the order of its steps from FujiMod's SD boot, and is under the GNU GPL version 2 like their public tools (`sdstart/LICENSE.md`, full text in `sdstart/GPL-2.txt`). The patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence too (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
