@@ -6,7 +6,7 @@
 | for | place | size | rights | how sure |
 |---|---|---|---|---|
 | **code** | `0x21100`-`0x31000`, the empty part of our own `ffboot.bin` | **64 KB**, 512 bytes of it the starter's | read, write, run; first-level cache only (see `port.md`, where the time goes); all tasks, both cores | two proofs; `0x24000`-`0x31000` in use on the camera tried |
-| code, with a longer file | `0x31000`-`0x40000` | 60 KB more | the same | the same proofs; built and tested behind `LONG_FILE=1`, not on a camera |
+| code, with the longer file | `0x31000`-`0x40000` | 60 KB more | the same | the same proofs; built with `LONG_FILE=1`, **the ordinary build now: it starts on the camera** |
 | code that is copied at the start | the free working memory below | about 98 KB | the same | not built |
 | **working memory** | `0x170000`-`0x1e0000`, 448 KB, **most of it taken** | free: **about 98 KB** at `0x1c7518`-`0x1dfc00`, behind what UltraTrack uses of its part; 16 KB at `0x180000` in a build with `IMPROVED_WIDE=0` | read, write, run | two proofs, in use on the camera tried |
 
@@ -21,7 +21,7 @@
 | to `0x210a0` | the loader and its stacks, which grow down from there (its list at `0x378`) | | |
 | `0x210a0`-`0x22e00` | **nobody: 7,520 bytes between the stacks and us.** 7,424 of them, from `0x21100`, are proven free, for a second region if ever needed | | 0 |
 | `0x22e00`-`0x23100` | `all/early.S`, `all/patch.c`: puts the changes in | 768 | 524, locked 568 |
-| `0x23100`-`0x23800` | the table of changes, 12 bytes a row | 1,792 | 1,128, locked 1,176 |
+| `0x23100`-`0x23800` | the table of changes, 12 bytes a row | 1,792 | 1,224, measuring and locked 1,308 |
 | `0x23800`-`0x23b00` | `menu/` | 768 | 640 |
 | `0x23b00`-`0x23d80` | `afmode/` | 640 | 542 |
 | `0x23d80`-`0x24000` | `ultratrack/square/`; its first word is written while the camera runs | 640 | 504 |
@@ -38,10 +38,10 @@ It is in the build for use.
 - **Out:** `IMPROVED_WIDE=0 all/build.sh [locked]`: WIDE/TRACKING in the menu is Fuji's untouched tracking then, and the follower 10 KB shorter.
 
 ## The longer file, `LONG_FILE=1`
-Off. Built and tested so that it can be used when the 52,728 bytes are full: `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
-- 262,144 bytes is the most: the loader puts the kernel at `0x40000`.
+**The ordinary build since 27 December 2026: it works on the camera tried,** and starts about 0.2 s later by feel. The code in it is the same as in the short file, 61,440 bytes more are free for what comes next. Built with `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
+- 262,144 bytes is the most: the loader puts the kernel at `0x40000`. The ROM takes what the directory says, without a limit ([boot-rom.md](../boot-rom/boot-rom.md)). The starter in flash ([sd-start.md](sd-start.md)) takes 131,072 to 1,048,576 bytes, a multiple of 4.
 - One instruction of the starter differs, the low half of the sum's address (`0x24030`). `ffsys.bin` is the same file: it holds memory settings, no length.
-- For its first time on a camera nothing should lie behind `0x31000`, so that only the length is new.
+- Up to now nothing of ours lies behind `0x31000`: only the length is new.
 
 ## The two proofs
 **1. Nobody points there [R].** `room/places.py refs` lists every address built in code, every constant, call and jump into a place, in the loader, the kernel and the three code segments.

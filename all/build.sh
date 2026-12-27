@@ -8,7 +8,7 @@
 #                                           says when the lock is not there). The one for the first tries on a camera; the menu shows ULTRATRACK TEST: work/all-locked/
 # BOTH_SIDES=0 before any of them: the search at the side only goes nearer, without a look to both sides first. In folders with -near behind the name.
 # IMPROVED_WIDE=0 before it, with no name or locked: the menu's WIDE/TRACKING is Fuji's untouched tracking; about 10 KB less (docs/room.md). In folders with -fuji behind the name.
-# LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower. Not tried on a camera; not needed now. In folders with -long behind the name.
+# LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower. Works on the camera, and is the ordinary build. In folders with -long behind the name.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 case ${1-} in ""|locked) [ "${IMPROVED_WIDE:-1}" = 0 ] && original=0 || original=-1;; fuji-wide|measure|measure-locked) original=0;; fuji-ultra) original=1;; *) sed -n "4,11p" "$0" >&2; exit 1;; esac

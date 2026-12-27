@@ -13,7 +13,7 @@ MEMORY, MEMORY_LEN = 0x210, 0x800       # flash: memory settings, which block 0 
 LOADER, LOADER_LEN = 0x20000, 0x10000   # flash: the loader; block 0 copies this much to address 0 at every normal start
 MAIN, MAIN_AT, MAIN_LEN = 0x230000, 0xb51000, 0x45f35c      # flash, address, unpacked size
 CODE, CODE_END = 0x24000, 0x24200       # starter.S
-SIZE = 0x40000 if LONG else 0x31000     # 0x31000: the length of every file that has started the X-T2 this was tried on; a longer one was never tried by us (docs/room.md).
+SIZE = 0x40000 if LONG else 0x31000     # both lengths have started the X-T2 this was tried on (docs/room.md).
                                         # 0x40000 is the most without a change of the loader: it loads the kernel there
 VECTOR, FIRST, CALL = 0x20, 0xf0, 0x69c # the places changed in the loader: 7 words, 4 of them unused before
 
