@@ -19,6 +19,8 @@
 - **WIDE/TRACKING** in the same list is Fujifilm's own tracking with a layer of ours around it, so that fast turns lose the subject less often.
 - AF-S and AF-C each remember their own AF mode.
 
+How the camera's own autofocus works, as far as we found out: the study notes in [docs/study/](docs/study/README.md).
+
 It starts from a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
 
 ## State
