@@ -1,6 +1,6 @@
 # Choosing the tracking in the AF MODE menu
 
-Firmware 4.41. The results are from the emulator; the write-locked build has been tried on one X-T2 with 4.41. [R] read from code, [E] measured in the emulated firmware, [A] assumed.
+Firmware 4.41. The results are from the emulator; the builds with and without the write lock have been tried on one X-T2 with 4.41. [R] read from code, [E] measured in the emulated firmware, [A] assumed.
 
 **Result:** a second tracking entry, "ULTRATRACK", in every AF MODE list, between WIDE/TRACKING and ALL, only while the focus switch is at C: the MENU button's list, the function
 button's list and the Q menu. The rest of the firmware still gets plain Wide/Tracking; one spare byte of the stored settings says which tracking was chosen, and changes only when an entry is confirmed.

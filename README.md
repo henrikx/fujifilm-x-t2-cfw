@@ -3,7 +3,7 @@
 > **Warning. Use this at your own risk.**
 > This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
-> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, and the write-locked build below blocks the four functions of the firmware that erase and write its flash. That lock is not absolute, see "The write lock". Put only that build on a camera, never an unlocked one. **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
+> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
 
 ## What it does
 
@@ -11,11 +11,11 @@
 - **WIDE/TRACKING** in the same list is Fujifilm's own tracking with a layer of ours around it, so that fast turns lose the subject less often.
 - AF-S and AF-C each remember their own AF mode.
 
-It starts from a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (next to nothing with the write lock, see below).
+It starts from a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
 
 ## State
 
-**Experimental.** The locked build has been tried on **one** X-T2 with firmware **4.41**, and on nothing else. Nothing else will work: the build and the start both check for exactly that version. Most results in `docs/` come from a simulator and an emulator, not from a camera, and say so.
+**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. Nothing else will work: the build and the start both check for exactly that version. Most results in `docs/` come from a simulator and an emulator, not from a camera, and say so.
 
 ## What you need
 
@@ -33,16 +33,26 @@ mkdir -p firmware/4.41 && cp /where/it/is/FWUP0010.DAT firmware/4.41/
 python3 -m venv work/venv && work/venv/bin/pip install numpy unicorn capstone pytest
 work/venv/bin/python tools/unpack.py    # the parts of the update that build and tests read, into work/
 card/build.sh                           # the start from the card
-all/build.sh locked                     # everything, with the write lock: work/all-locked/
+all/build.sh locked                     # with the write lock, for the first tries: work/all-locked/
+all/build.sh                            # without it, for normal use: work/all/
 ```
 
-**Do not put an unlocked build on a camera.** `all/build.sh` without a word makes one, in `work/all/`; it is for the emulator and for tests.
+### Which build
+
+| | `work/all-locked/` | `work/all/` |
+|---|---|---|
+| for | the first tries on your camera | normal use, when the locked one has behaved well for you |
+| what you set (tracking, AF mode, everything else) | gone after switching off | remembered, as always |
+| name in the AF MODE list | ULTRATRACK TEST | ULTRATRACK |
+| if something of ours goes wrong | most of it is gone with the battery out | wrong settings can be stored; the camera's own menu resets usually help |
+
+The tracking is the same in both: only the lock differs. Without the lock, if the camera freezes, take the battery out instead of switching off, so that nothing is stored.
 
 ### The write lock
 
 In the locked build the firmware's four functions that erase and write flash (settings, counters, error log, firmware blocks) do nothing and report success. The change is made before the firmware starts. So what you set is gone after a restart. The limits of it:
 
-- **It can be taken back.** If a part of the firmware that is loaded later is not as expected, or its loading fails, all our changes are undone, the lock too, and the camera runs on as the ordinary firmware that writes as always. The AF MODE list tells: ULTRATRACK TEST means locked. If it is not there, nothing is locked.
+- **It can be taken back.** If a part of the firmware that is loaded later is not as expected, or its loading fails, all our changes are undone, the lock too, and the camera runs on as the ordinary firmware that writes as always. The AF MODE list tells: ULTRATRACK TEST means locked. Without the word TEST nothing is locked.
 - It is not there in a normal start either, which is what you get with the wrong keys.
 - It covers these four functions, not every way to change something: the date and a few bytes of the settings are in the power chip and are still written.
 - It has been checked in the emulator, not by reading the flash of a real camera.
@@ -65,10 +75,11 @@ More in `docs/testing.md`. The emulator of the whole camera is a project of othe
 Read `docs/card-test.md` first, above all "What can go wrong".
 
 1. Write down your settings, C1 to C7 too. Hold DISP/BACK while switching on: it has to say 4.41. Language English, auto power-off OFF, battery full, battery grip off, **no USB cable**.
-2. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked/` to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
+2. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked/` (later `work/all/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
 3. Camera off, **battery out and in again**, card in slot 1.
 4. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
-5. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST. If it doesn't, the camera runs its ordinary firmware without the write lock: a normal start, or our changes were taken back.
+5. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
+6. The start has to be made with the keys each time. Switched on without them, the camera runs Fujifilm's firmware, also with the card in.
 
 Dark or frozen: battery out, card out. Never leave a frozen camera alone or towards the sun, and never use PIXEL MAPPING or start a firmware update with this card in it. To end: off, battery out, card out.
 

@@ -40,13 +40,13 @@ The byte of the menu (`0x119357c`, 1 is WIDE/TRACKING chosen by hand, anything e
 - The memory check with the dial really on movie: both our places untouched (`room.md`).
 
 ## The write lock
-**Only a locked build goes on a camera.** The unlocked ones are for the emulator and the tests.
+The locked build is for the first tries on a camera, the unlocked one for normal use after that. Both work on one X-T2 with 4.41; without the lock the choices are remembered and the original firmware starts with the settings as before.
 `all/build.sh locked` (`work/all-locked/`): the first word of the four functions through which the firmware erases and writes its flash (`0xce3da4`, `0xce3f28`, `0xce3d40`, `0xce457c`) jumps to "nothing done, all went well". As long as it is in force, **whatever is chosen is gone after a restart**, settings, C1-C7, counters and error log included.
 - **In force before the firmware runs:** the four words are in the main part, changed at `0x69c`. At the first instruction of the firmware, on either core, they are there, and the second core is still in the loader then [E]. If the main part is not that of 4.41, the firmware is not started.
 - **It can be taken back while the camera runs:** if the second code segment or the menus are not as expected, or their loading fails, `segment_loaded` (`all/patch.c`) puts back every changed word, the four of the lock too. Then the ordinary firmware runs and writes as always.
 - **Not covered:** a normal start; the power chip (date, the 16-byte head of the settings); code that would write to flash without these four functions. The loader has a flash driver of its own; no erase or write was seen from it [E].
 - **Do not use PIXEL MAPPING or a firmware update with this card in.** Neither was tried, and both may write what exists only once.
-- **How to tell:** the menus say ULTRATRACK TEST. Without that name in the list there is no lock.
+- **How to tell:** the menus say ULTRATRACK TEST. ULTRATRACK without TEST: our changes are in, without the lock. Neither: the ordinary firmware.
 - **Tried** [E]: `all/try_all.py together locked`, and `all/try_lock.py`: from the flash of a used camera ULTRATRACK, WIDE/TRACKING, another setting, SHOOTING MENU RESET, OFF. It switches off by itself, asks twice to write, no command reaches the flash, which is the same byte for byte; the original starts from it as before. PIXEL MAPPING refuses in the emulator ("ensure the battery is fully charged"), so it was not tried.
 
 ## What our code writes outside of its own memory

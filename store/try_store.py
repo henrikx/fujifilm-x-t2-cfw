@@ -9,7 +9,7 @@ patches of before, each put in by itself: build arm/, afmode/ and menu/ first.
   ALL_BUILT=work/all emulator/python.sh store/try_store.py shooting      switched off straight from the shooting view, ours and the original
 Ends with the number of checks that failed. docs/stored-data.md
 """
-import functools, hashlib, json, operator, os, pickle, sys
+import hashlib, json, os, pickle, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 sys.path[:0] = [HERE, os.path.join(ROOT, 'emulator'), os.path.join(ROOT, 'afmode')]
@@ -20,7 +20,7 @@ if CARD:
     ARGS, sys.argv = sys.argv, sys.argv[:1]
     import files, try_card
     sys.argv = ARGS
-HEAD_CHECK = 0x5f                # of the power chip: the 15 registers in front of it, exclusive or. Started from the card the firmware reads them as they are, and resets the settings if this is wrong
+HEAD_CHECK = 0x5f                # of the power chip: with the 15 registers in front of it the sum is 0 (0xce9424). Started from the card the firmware reads them as they are, and resets the settings if this is wrong
 
 KEPT, LENGTH, CHOICE, NEW = 0x122064c, 0xe84, 0xd00, 0x6e0      # settings as they go to flash
 CUSTOM = 0x1221590                                              # C1 to C7 behind them, 7 x 0x100
@@ -59,7 +59,7 @@ class Run:
         c = s.c = start.c
         for pin, high in zip((9, 10), camera.FOCUS[focus]): c.pin((10, pin), bool(high))
         s.chip = flash['chip'][HEAD_CHECK]
-        kept.put(c, {'flash': dict(flash['flash']), 'chip': [*flash['chip'][:HEAD_CHECK], functools.reduce(operator.xor, flash['chip'][0x50:HEAD_CHECK]), *flash['chip'][HEAD_CHECK + 1:]]})
+        kept.put(c, {'flash': dict(flash['flash']), 'chip': [*flash['chip'][:HEAD_CHECK], -sum(flash['chip'][0x50:HEAD_CHECK]) & 0xff, *flash['chip'][HEAD_CHECK + 1:]]})
         s.stops = {a: s._note(a) for a in (RESET, STORE, PROGRAM, ERASE, POWER_OFF, *FIRMWARE)} | start.stops
         c.run(16500, s.stops)
         check(f'{s.name}: started from the card', any(int(x[2], 16) == try_card.APPLICATION for x in start.log) and all((c.word(a) == new) != stock for part in files.changes() for a, (_, new) in part.items()), hashlib.sha256(image).hexdigest()[:16])

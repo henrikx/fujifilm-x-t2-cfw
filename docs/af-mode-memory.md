@@ -1,6 +1,6 @@
 # AF-S and AF-C each with their own AF mode (X-T2 4.41)
 
-The write-locked build has been tried on one X-T2 with 4.41; everything on this page is from the emulator. It works there, chosen with the camera's own menu and focus switch. It is in the builds of `all/`.
+The builds with and without the write lock have been tried on one X-T2 with 4.41; everything on this page is from the emulator. It works there, chosen with the camera's own menu and focus switch. It is in the builds of `all/`.
 Marks: [R] read from the code, [E] measured in the whole firmware in the emulator, [U] the firmware's own functions in Unicorn, [I] assumed.
 
 ## How it is today

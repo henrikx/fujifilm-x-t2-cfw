@@ -6,7 +6,7 @@ Three things to know:
 - **The camera resets itself in some cases, patched or not:** no valid settings record, no valid C1-C7 record, or a bad 16-byte head in the power chip. One damaged store is enough: with C1-C7 unreadable, the ordinary settings were reset too [E].
 - Our bytes do reach flash, at power-off or standby. A first try without that: see "Memory only".
 
-Marks: [R] read in the code, [E] run in the emulator, [I] inferred, [A] assumed. Nothing on this page was read from a camera (the write-locked build has been tried on one X-T2 with 4.41). Sources: [FX] [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-secondary-menu), [OF] [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools). Scripts: `store/`, tests: `tests/test_stored_data.py`.
+Marks: [R] read in the code, [E] run in the emulator, [I] inferred, [A] assumed. The results here are not from a camera. On one X-T2 with 4.41 the unlocked build keeps the choices after switching off, and the original firmware then starts with the settings as before. Sources: [FX] [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-secondary-menu), [OF] [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools). Scripts: `store/`, tests: `tests/test_stored_data.py`.
 
 ## The flash, 64 MB
 From the firmware's own table at `0xf7ecc4` (blocks of 64 KB) [R]. "Two halves": records are added one after another, and a half is erased only when the newest record is in the other one.
@@ -81,7 +81,8 @@ Record store alone (`tests/test_stored_data.py`, firmware code in Unicorn): over
 `ALL_BUILT=work/all emulator/python.sh store/try_store.py make|control|starts|damaged|shooting`. The tables above are with our three patches put in one by one.
 - `make`, `control`, `starts`, `damaged`: no failed check. Choices, C1 to C7 and all settings kept; Fujifilm's firmware starts normally afterwards and leaves our bytes; damage is handled the same with and without ours; nothing written to the firmware or the adjustments.
 - A start like this puts one line into the camera's error log (code `0x50f01c`), Fujifilm's own firmware started the same way the identical one.
-- Repeat it on the version that is to be used.
+- The same on the flash of a used camera, whose next record goes to the other half of the store and erases it: no reset, the choice kept, adjustments and C1 to C7 the same byte for byte.
+- Repeat it on each version that is to be used without the write lock.
 
 ## Memory only, for a first try
 **Not built: it is more than a few lines.** The settings exist three times: in use `0x119287c`, as confirmed `0x1193fa0`, undo `0xffd0a0`. The firmware copies them as a whole, and our bytes go along. No free place that is copied but not stored was found: +0xe84 on holds other data, and the last 0xac bytes (+0x1678) are filled at start [R].

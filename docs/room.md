@@ -1,6 +1,6 @@
 # Room for our own code and memory (X-T2 4.41)
 
-**[R]** read in the code, **[E]** seen in the emulator, **[I]** concluded, **[A]** assumed. The write-locked build has been tried on one X-T2 with 4.41; everything on this page is from the code and the emulator.
+**[R]** read in the code, **[E]** seen in the emulator, **[I]** concluded, **[A]** assumed. The builds with and without the write lock have been tried on one X-T2 with 4.41; everything on this page is from the code and the emulator.
 
 ## Answer
 | for | place | size | rights | how sure |

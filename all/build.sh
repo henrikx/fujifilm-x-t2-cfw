@@ -1,10 +1,10 @@
 #!/bin/bash
 # Build work/all/ffboot.bin and ffsys.bin: the start from the memory card with follow/, square/, afmode/ and menu/ in it, all from their own sources, only at
-# other addresses. Writes to work/all/ only; needs work/card/ (card/build.sh). For the emulator, see docs/port.md.
+# other addresses. Writes to work/all/ only; needs work/card/ (card/build.sh). See docs/port.md.
 # Other builds, in folders of their own:
 #   all/build.sh fuji-wide|fuji-ultra       that entry of the menu is Fuji's untouched tracking, the other one ours: work/all-fuji-wide/ ...
 #   all/build.sh locked                     as without a name, but the functions that erase and write flash do nothing: what is chosen or goes wrong is gone with a restart (docs/port.md
-#                                           says when the lock is not there). The one for a camera; the menu shows ULTRATRACK TEST: work/all-locked/
+#                                           says when the lock is not there). The one for the first tries on a camera; the menu shows ULTRATRACK TEST: work/all-locked/
 # BOTH_SIDES=0 before any of them: the search at the side only goes nearer, without a look to both sides first. In folders with -near behind the name.
 # IMPROVED_WIDE=0 before it, with no name or locked: the menu's WIDE/TRACKING is Fuji's untouched tracking; about 10 KB less (docs/room.md). In folders with -fuji behind the name.
 # LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower. Not tried on a camera; not needed now. In folders with -long behind the name.
