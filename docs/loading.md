@@ -62,7 +62,7 @@ Sources: [FX] [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-seconda
 
 ## What a wrong AF patch could do
 - Our patch only moves where the follower starts to search. It does not send anything to the lens [0x189d91c, 0x1893c84]. The result is limited to one of the 91 points [0x17be594], and stock code then drives the lens.
-- Likely worst cases: focus on the wrong place, hunting, or a frozen camera [assumed]. Hunting is something the original can do too. The one wild write the review found is fixed (`ultratrack/docs/study/arm-movement.md`).
+- Likely worst cases: focus on the wrong place, hunting, or a frozen camera [assumed]. Hunting is something the original can do too. The one wild write that was found is fixed (`ultratrack/docs/study/arm-movement.md`).
 - Freeze: in live view the shutter is already open, so the sensor stays exposed as in live view, but nothing would time out. The camera stays on and warm until the battery is out [assumed]. **A frozen camera must not be left alone or pointed at the sun.**
 - Freeze or battery out while a picture or the settings are being written: lost pictures, a damaged card file system or damaged settings [assumed].
 - Lens motor: [FM] says changed code "potentially" can crash a lens or burn out AF motors. That needs code that commands the lens; ours does not. What limits the lens itself (end stops, current) was not found.

@@ -10,6 +10,7 @@ Everything runs from the project's folder. Python needs numpy, unicorn, pytest (
 | the other folders, after `ultratrack/follow/build.sh` and `all/build.sh measure` | `pytest measure boot-rom`; `ALL_BUILT=$PWD/work/all-measure pytest tests/test_all.py` | a minute |
 | in the emulator of the whole camera | `emulator/python.sh all/try_all.py together`, `damaged`; `ultratrack/emulator/guide.sh`; `emulator/python.sh measure/try_measure.py` | 3 to 25 minutes |
 
+- `tools/check` needs photographs, about which two of the scenes are: `ultratrack/scene/fetch_photos.py` once.
 - `tools/check quick` compares every block of the C code with the Python and fails at another result, a crash, an endless loop, or a byte written outside of UltraTrack's memory.
 - `tests/test_all.py` tests the build in `ALL_BUILT`, without it the unlocked one in `work/all/`.
 - Tests that need pictures, emulator results or a build that is not there are skipped or say what is missing. The photographs and scenes are fetched by `ultratrack/scene/fetch_*.py`.

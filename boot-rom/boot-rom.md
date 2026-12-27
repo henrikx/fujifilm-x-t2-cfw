@@ -15,7 +15,7 @@ Read: the first 32 KiB of `firmware/xt2-bootrom/rom-64k.bin` (sha256 632445259ac
 - Woken, it clears the call (`0xffff1f10`) and jumps to address 0. There is **no second check and no loop**: whatever wakes it, it goes. [R]
 - What can wake it: only calls between cores are let through after a reset; the ROM sends none (`0xffff1f00` is never written), nor does our code. In the loader there is one place, `0x584`. [R, E] An architecture allows a `wfi` to end without reason, though; that is what our wait covers. [A]
 - Tried: core 1 woken with our file in memory and `0xe974` = 1 stays in our wait; with 0 it goes on to the loader. [E]
-- It is the same for a start from flash: core 1 sleeps in the same place. The first review's fear (both cores at once) does not come from the ROM. [R]
+- It is the same for a start from flash: core 1 sleeps in the same place. The fear of both cores at once, from before this was read, does not come from the ROM. [R]
 - The wait hangs only if core 0 stops before `0x550`: then a dark camera is wanted.
 
 ## 2. Keys
