@@ -9,16 +9,18 @@ Our own additions to the X-T2's firmware 4.41, and everything needed to build th
 
 ## The additions
 
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C and the write lock run on the camera; the measuring build runs in the emulator; bad pixels in video, face detection and the boot ROM are studies](docs/features.svg)
+
 | | what | state |
 |---|---|---|
-| **UltraTrack** ([`ultratrack/`](ultratrack/docs/ultratrack.md)) | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | works on the camera |
-| **Improved Wide/Tracking** (`ultratrack/follow/`) | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | in the build that works on the camera |
-| **AF mode for S and C** ([`afmode/`](docs/af-mode-memory.md)) | AF-S and AF-C each remember their own AF mode | in the build that works on the camera |
-| **Write lock** ([`all/`](docs/port.md)) | the locked build: the firmware's functions that erase and write flash do nothing | the locked build works on the camera; what the lock blocks was checked in the emulator only |
-| **Measuring build** ([`measure/`](measure/README.md)) | times and checks of our code, shown in the AF MODE list | a build of its own, shown in the emulator |
-| **Bad pixels in video** ([`pixels/`](pixels/README.md)) | why mapped pixels stay visible in videos, and a change to try | study, in no build |
-| **Face detection** ([`face-detection/`](face-detection/README.md)) | where false faces come from | study |
-| **Boot ROM** ([`boot-rom/`](boot-rom/README.md)) | what the camera does before our file runs | study |
+| 🎯 **[UltraTrack](ultratrack/docs/ultratrack.md)** | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | 🟢 works on the camera |
+| ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
+| 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
+| 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |
+| ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list | 🔵 a build of its own, shown in the emulator |
+| ✨ **[Bad pixels in video](pixels/README.md)** | why mapped pixels stay visible in videos, and a change to try | 🟠 study, in no build |
+| 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
+| 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
 
 "The camera" is **one** X-T2.
 
