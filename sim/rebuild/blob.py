@@ -66,6 +66,7 @@ def part(box, x, y, reach):
 
 class Blob:
     mate, time = None, 0                # the time of the frame, set before find
+    lit = 4096                          # the light against that in which the tones were learned, 1/4096; set before Tones.find
     every = 0                           # the subject has several tones: how much it differs, whichever way
 
     def __init__(s, pyramid, x, y, most=SIZES[-1]):
@@ -342,7 +343,8 @@ class Tones(Blob):
 
     def number(s, img):
         s.ops += cost.TONE * img.shape[0] * img.shape[1]
-        return (img[..., 0] >> 4) * 64 + np.clip((img[..., 1] - 112) >> 2, 0, 7) * 8 + np.clip((img[..., 2] - 112) >> 2, 0, 7)
+        y = np.minimum((np.arange(16) * 16 + 8) * 4096 // s.lit, 255)[img[..., 0] >> 4]             # as bright as it was in the light in which they were learned
+        return (y >> 4) * 64 + np.clip((img[..., 1] - 112) >> 2, 0, 7) * 8 + np.clip((img[..., 2] - 112) >> 2, 0, 7)
 
     def count(s, k):
         """How often each tone occurs, EACH in all, spread a little to the neighbouring tones."""

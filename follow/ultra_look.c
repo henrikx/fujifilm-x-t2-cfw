@@ -90,7 +90,7 @@ static uint8_t *put(uint8_t *to, const uint8_t *from, int wide, int step, int w,
 {
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            const int p = from[(y * wide + min(x, o->last)) * step], v = o->k == UNLIT ? p : ((p - o->grey) * o->k >> 12) + o->grey;
+            const int p = from[(y * wide + min(x, o->last)) * step], v = clamp(((p - o->grey) * o->k >> 12) + o->grey, 0, 255);        /* white stays white */
             o->low = min(o->low, v);
             o->high = max(o->high, v);
             o->sum += v;
@@ -130,8 +130,6 @@ static void pack(struct appearance *l, int area, int k)
     l->sum[area] = o.sum;
     l->least[area] = o.low;
     l->greatest[area] = o.high;
-    if (o.low < 0 || o.high > 255 || c.low < 0 || c.high > 255)
-        l->least[area] = 255, l->greatest[area] = 0;
 }
 
 /* The samples of a look in the light of now, into s; returns the sum of their brightness. loose: between what they may lie if the picture moves by up to
@@ -150,10 +148,8 @@ static int in_this_light(struct appearance *l, int area, int loose, struct sampl
             pack(l, area, light);
         s->least = l->least[area];
         s->greatest = l->greatest[area];
-        if (s->least <= s->greatest) {
-            s->packed = l->packed + packed_at[area];
-            sum = l->sum[area];
-        }
+        s->packed = l->packed + packed_at[area];
+        sum = l->sum[area];
     }
     for (int c = 0; c < 3 && !s->packed; c++) {
         const uint8_t *a = l->samples + starts[area] + c * wide * wide + wide + 1;
@@ -168,11 +164,11 @@ static int in_this_light(struct appearance *l, int area, int loose, struct sampl
                     v[2] = (*p + max(*p, max(max(p[-1], p[1]), max(p[-wide], p[wide]))) + 1) >> 1;
                 }
                 for (int i = 0; i < 3 && !as_before; i++)
-                    v[i] = ((v[i] - grey) * k >> 12) + grey;
+                    v[i] = clamp(((v[i] - grey) * k >> 12) + grey, 0, 255);
                 if (!c)
                     sum += v[0];
-                *low++ = clamp(v[1], -1000, 1000);          /* no sample comes near that */
-                *high++ = clamp(v[2], -1000, 1000);
+                *low++ = v[1];
+                *high++ = v[2];
             }
     }
     if (!as_before)

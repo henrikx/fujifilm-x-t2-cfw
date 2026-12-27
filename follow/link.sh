@@ -9,9 +9,10 @@ files="$files $(ls ultra*.c | grep -v pixels | sed "s/\.c//" | tr "\n" " ")"; pi
 less="-fno-tree-loop-im -fno-tree-sra -fno-schedule-insns2 -fipa-pta -fno-tree-dominator-opts -fno-move-loop-invariants -fno-if-conversion -fno-reorder-blocks -fno-tree-scev-cprop -fno-caller-saves -fno-tree-ter -fno-shrink-wrap"
 # And these for one file each: 270 bytes together, and 114 for wait and vote. Such a choice for the other files would save about 900 more
 fewer() { case $1 in ultra|ultra_size) echo -fira-algorithm=priority;; ultra_press) echo -fno-tree-loop-optimize;; ultra_scene) echo -fno-inline-functions-called-once;;
+    ultra_light) echo -fno-tree-vrp -fno-optimize-sibling-calls;;
     wait|vote) echo -fno-forward-propagate -fno-inline-functions-called-once -fno-ipa-pta -fno-tree-vrp -fno-tree-phiprop;; esac; }
-# With BOTH_SIDES, which needs the room: 790 bytes, chosen in the same way. UltraTrack's frames are not dearer (sim/rebuild/speed.py: 6.49 ms with and without)
-room() { [ "${BOTH_SIDES:-1}" = 0 ] || case $1 in
+# For BOTH_SIDES, which needs the room, and since 2026-12-27 for all: 790 bytes, chosen in the same way. UltraTrack's frames are not dearer (sim/rebuild/speed.py: 6.49 ms with and without)
+room() { case $1 in
     choose) echo -fno-optimize-sibling-calls -fno-tree-tail-merge;;
     follow) echo -fno-ipa-modref -fno-tree-loop-ivcanon -fno-tree-tail-merge -fno-forward-propagate -fno-optimize-sibling-calls -fno-guess-branch-probability -fno-tree-coalesce-vars;;
     look) echo -fno-inline -fno-tree-coalesce-vars -fno-tree-forwprop;;
@@ -23,9 +24,22 @@ room() { [ "${BOTH_SIDES:-1}" = 0 ] || case $1 in
     ultra_scene) echo -fno-tree-fre -fno-section-anchors -fno-tree-forwprop -fno-tree-vrp -fno-guess-branch-probability -fno-tree-loop-optimize -fno-late-combine-instructions -fno-tree-coalesce-vars;;
     ultra_size) echo -fno-tree-loop-optimize -fno-ipa-cp -fno-tree-forwprop -fno-tree-sink;;
     vote) echo -fno-cse-follow-jumps -fira-algorithm=priority -fno-if-conversion2;;
-    wait) echo -fno-optimize-sibling-calls -fno-tree-coalesce-vars -fno-guess-branch-probability -fno-tree-reassoc;;
+    wait) echo -fno-optimize-sibling-calls -fno-tree-coalesce-vars -fno-guess-branch-probability -fno-tree-tail-merge -fno-late-combine-instructions -fira-region=all -fno-tree-dce -fno-tree-fre -fweb;;
     esac; }
-for f in $files; do small="-Os -mthumb $less $(fewer $f) $(room $f)"; arm-none-eabi-gcc $common $small -DNEON=$n -DORIGINAL=${3:--1} $general -c $f.c -o $own/$f.o; done
+# Chosen again in the same way when the subject's size and the light had come together (2026-12-27): 200 bytes. They come last, so -f.. takes back a -fno-.. from above
+again() { case $1 in
+    look) echo -ftree-partial-pre -flive-range-shrinkage -fgcse-after-reload;;
+    ultra) echo -fno-ssa-phiopt -fno-dce -fno-early-inlining -fno-ipa-vrp -flive-range-shrinkage -ftree-sra -fguess-branch-probability;;
+    ultra_blob) echo -fno-ipa-sra;;
+    ultra_grown) echo -fno-tree-forwprop -fschedule-insns -fmove-loop-invariants -freorder-blocks;;
+    ultra_light) echo -fno-late-combine-instructions -ftree-dominator-opts;;
+    ultra_look) echo -flive-range-shrinkage -fno-forward-propagate -fno-ipa-pta -ftree-ter;;
+    ultra_press) echo -fschedule-fusion;;
+    ultra_scene) echo -fschedule-fusion -ftree-fre;;
+    ultra_size) echo -fno-tree-vrp -ftree-dominator-opts -freorder-blocks;;
+    vote) echo -ftree-dominator-opts;;
+    esac; }
+for f in $files; do small="-Os -mthumb $less $(fewer $f) $(room $f) $(again $f)"; arm-none-eabi-gcc $common $small -DNEON=$n -DORIGINAL=${3:--1} $general -c $f.c -o $own/$f.o; done
 for f in $pixels; do small="-Os -mthumb"; if [ $n = 1 ]; then arm-none-eabi-gcc $common $small $neon -c $f.c -o $own/$f.o; else arm-none-eabi-gcc $common $small -DNEON=0 $general -c $f.c -o $own/$f.o; fi; done
 arm-none-eabi-gcc $common -DNEON=$n -c hooks.S -o $own/hooks.o
 arm-none-eabi-gcc $common $([ "${LONG_FILE:-0}" = 0 ] || echo -Wl,--defsym=LONG_FILE=1) -Wl,-T,follow.ld,$drop--build-id=none $own/hooks.o $(for f in $pixels $files; do echo $own/$f.o; done) -o $2.elf

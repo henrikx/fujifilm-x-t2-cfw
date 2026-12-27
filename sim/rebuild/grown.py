@@ -46,7 +46,7 @@ class Size:
         """The picture around (x, y), 1/16 pixel, as if it were so large."""
         wide = s.base * size // s.taken                 # between two samples, 1/256 pixel
         k = 0
-        while k < 3 and wide > FINER << k:
+        while k < 3 and max(wide, s.base) > FINER << k:         # never finer than the look was: that alone made any smaller size unlike it
             k += 1
         w = 320 >> k
         c = anchor.cut(pyramid.level[w][..., :1], w, CROP, x, y, pyramid.rows[w], pyramid.cols[w])[..., 0].astype(np.int32)
@@ -98,7 +98,7 @@ class Size:
         s.missed = 0
         clear = same[0] - s.cost >= GAIN + s.cost // 8
         s.wants = s.wants + 1 if clear else 0
-        if s.rate < MOVING and s.wants < TIMES:         # at rest one that is clear, and three times
+        if s.rate < MOVING and (s.rate > -MOVING or best > 2) and s.wants < TIMES:      # at rest one that is clear, and three times; so also a larger one while it becomes smaller
             s.cost, new, size, shift = same[0], s.total, s.total, same[1:]
         else:
             new, size, shift = min(max(sizes[best] + (middle * 12 * (anchor.vertex(costs, best) if best < 4 else 0) >> 12), LEAST), MOST), sizes[best], found[best][1:]

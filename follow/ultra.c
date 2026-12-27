@@ -8,8 +8,6 @@ enum { LOCK_RECENT = 150, LOCK_FIRST = 200, FAR_RECENT = 150, FAR_FIRST = 165, S
 struct tracker tracker;
 #define t tracker
 static struct appearance looks[3];
-static uint8_t bright[2][ROWS_40 * 40];         /* of this frame and of the last one that showed something, by turns */
-static int newest;
 
 static int apart(int x, int y, int u, int v) { return farther(x - u, y - v); }
 int large(const int32_t v[2]) { return farther(v[0], v[1]); }
@@ -38,7 +36,7 @@ void begin_tracker(int x, int y)
         *p++ = 0;
     t.at[0] = x;
     t.at[1] = y;
-    t.owed = picture_light = UNLIT;
+    picture_light = UNLIT;
     begin_scene();
     t.size.total = AS_PRESSED;
     square_side = USUAL / 2 | 1 << 8;               /* no place yet */
@@ -57,7 +55,7 @@ static void grow(void)
     const int now = t.size.total;
     if (t.state != LOCKED) {                    /* perhaps it doesn't look like itself because it has grown */
         int32_t x = t.at[0] + t.size.off[0], y = t.at[1] + t.size.off[1];
-        if (16 * now <= 17 * t.learned || t.size.steady < max(t.unseen, 3) || t.size.cost > 80 || t.gone >= 3 || inside(&x, &y, 0))           /* left behind, or outside of the picture: that stays so */
+        if ((16 * now <= 17 * t.learned && 17 * now >= 16 * t.learned) || t.size.steady < max(t.unseen, 3) || t.size.cost > 80 || t.gone >= 3 || inside(&x, &y, 0))           /* left behind, or outside of the picture: that stays so */
             return;
         t.shown[0] = t.at[0] = x;
         t.shown[1] = t.at[1] = y;
@@ -478,8 +476,7 @@ static void meet(void)
 /* The next frame; the pictures are open. */
 void step_tracker(uint32_t time)
 {
-    const uint8_t *const last = bright[newest];
-    uint8_t *const now = bright[!newest];
+    uint8_t *const now = bright[!bright_kept];
     const int size = columns(W40) * (pyramid.end[W40] - pyramid.top[W40]);
     int mean = 0;
     take_brightness(now);
@@ -517,13 +514,12 @@ void step_tracker(uint32_t time)
                 }
             t.dt = dt;
         }
-        const int k = brighter(last, now, 0, 0);
+        const int k = mean * UNLIT / max(t.mean, 1);
         if (k < UNLIT / 2 || k > 2 * UNLIT)
             relight_scene(k);
     }
     t.time = time;
     t.mean = mean;
-    newest = !newest;
     struct shift shift;
     move_scene(t.at, t.unseen > 0, &shift);
     const int sure = shift.sure;
@@ -533,16 +529,13 @@ void step_tracker(uint32_t time)
     if (t.dt && large(t.shift) * 33 >= BLURS * SUB * t.dt)
         t.turned = time;
     if (!t.first) {
+        t.middle = now[clamp((t.at[1] >> 8) - pyramid.top[W40], 0, rows_of(W40) - 1) * columns(W40) + clamp((t.at[0] >> 8) - pyramid.left[W40], 0, columns(W40) - 1)];
+        keep_light();
         meet();
         finish(1);
         return;
     }
-    t.owed = (t.owed * brighter(last, now, t.shift[0], t.shift[1]) + UNLIT / 2) >> 12;          /* small changes are added up until they count */
-    if (away_from_zero(t.owed - UNLIT) > UNLIT / 100) {
-        const uint32_t light = ((uint64_t)picture_light * t.owed + UNLIT / 2) >> 12;
-        picture_light = clamp(light, UNLIT / 16, 16 * UNLIT);
-        t.owed = UNLIT;
-    }
+    measure_light();
     const int32_t was[2] = { t.at[0], t.at[1] }, put[2] = { was[0] + t.shift[0], was[1] + t.shift[1] };         /* where the scene puts it */
     expected.x = put[0];
     expected.y = put[1];

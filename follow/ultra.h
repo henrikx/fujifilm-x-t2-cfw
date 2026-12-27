@@ -21,6 +21,7 @@ static inline int farther(int x, int y) { return max(away_from_zero(x), away_fro
 extern struct pyramid { const uint8_t *at[LEVELS]; int32_t top[LEVELS], end[LEVELS], left[LEVELS], right[LEVELS], band, side; } pyramid;    /* 4:2:2; rows top to end - 1
                                                    and columns left to right - 1 hold the picture; what is black above and below, and at the sides, of 640 */
 static inline int columns(int k) { return pyramid.right[k] - pyramid.left[k]; }
+static inline int rows_of(int k) { return pyramid.end[k] - pyramid.top[k]; }
 void open_pyramid(const uint8_t *const at[LEVELS], int shape);
 struct shift { int32_t x, y, sure; };           /* 1/16 pixel */
 enum { PLACES = 6 };                            /* so many of them must have detail for a movement */
@@ -33,9 +34,14 @@ void begin_scene(void);
 void move_scene(const int32_t at[2], int bridge, struct shift *out);    /* the next frame; at may be 0 */
 void relight_scene(int light);
 void take_brightness(uint8_t to[ROWS_40 * 40]);
-int brighter(const uint8_t *a, const uint8_t *b, int dx, int dy);
 int vertex(const int32_t c[3]);
 uint32_t nth(const uint16_t *v, int count, int n);
+
+/* ultra_light.c */
+extern uint8_t bright[2][ROWS_40 * 40];         /* the brightness of this frame, and of the one that the light is measured against */
+extern int32_t bright_kept;                     /* the latter */
+void keep_light(void);                          /* this frame is that from now on */
+void measure_light(void);
 
 /* ultra_look.c: how the subject looks, and where it is seen. Three areas around it, INNER 12 x 12 samples of the picture 320 wide, OUTER 20 x 20 of 160,
    FAR_OFF 9 x 9 of 80; the first two are compared in patches of 4 x 4. */
@@ -71,7 +77,8 @@ void cut_out(int level, int left, int top, int w, int h, uint8_t *to, int stride
    (Tones, `toned`; there is one of these, its table is `tones`) */
 enum { CELL = 2 * SUB, TONES = 1024, LARGEST_SPOT = 32 };       /* a sample of the picture 320 wide; the largest half size, samples */
 struct blob {
-    int32_t r, mass, dx, dy, even, every, rough, tone[3], toned;        /* r: half size, 0 none; dx, dy: from the place that is followed to its middle; rough: -1 not known */
+    int32_t r, mass, dx, dy, even, every, rough, tone[3], toned, light;       /* r: half size, 0 none; dx, dy: from the place that is followed to its middle; rough: -1 not known;
+                                                                           light: of the tones, when they were learned */
     struct { int32_t x, y, time, vx, vy, count; } mate;                 /* another one like it, seen from it; count 0: none */
 };
 struct spot { int32_t x, y, mass, ring, core[2]; };
@@ -109,7 +116,7 @@ struct tracker {
     int32_t at[2], v[2], u[2];                  /* the place; the subject's own movement; the one in the picture */
     int32_t steady[2], course[2];               /* the own one over the last frames; in 1024 ms */
     struct { int32_t at[2], set; } ahead, ghost, trial;         /* where it is if it went on like that; if the spot was none; where a spot has to show that it moves like it */
-    int32_t time, dt, gap, owed, agreed, still, walked, part, whole, adrift, known, unseen, seen_at, pressed, tried, gone, sure_at, own, turned, renewed, changed, kept_for, slow, shift[2], plain;    /* as in Tracker */
+    int32_t time, dt, gap, lit_at, lit[2], lit_seen, middle, agreed, still, walked, part, whole, adrift, known, unseen, seen_at, pressed, tried, gone, sure_at, own, turned, renewed, changed, kept_for, slow, shift[2], plain;    /* as in Tracker */
     int32_t started, mean, running;             /* a frame was there; brightness of the last one that showed something; a picture was followed in this frame */
     struct appearance *origin, *first, *recent; /* 0: no press yet */
     struct blob blob, tones;

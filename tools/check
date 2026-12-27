@@ -10,11 +10,12 @@ case ${1-} in quick|full) ;; *) sed -n 2,4p "$0" >&2; exit 1;; esac
 follow/build.sh
 $py -I sim/rebuild/ultra_arm.py --equal --first "${SEED:-3329}" --jobs 4
 [ "$1" = quick ] && exit
-$py -m pytest -q tests/test_ultra_arm.py & a=$!
-$py -m pytest -q tests/test_follow_arm.py -k "not rules and not dearest_frame" & b=$!        # the dearest frames: follow_cost.py below
-$py -m pytest -q tests/test_follow_arm.py -k rules & c=$!
-$py -m pytest -q tests/test_ultra_camera.py tests/test_square.py tests/test_wait_arm.py tests/test_all.py & d=$!        # the last one: after all/build.sh
-$py -m pytest -q tests/test_grown.py tests/test_nearer_focus.py tests/test_both_ways.py tests/test_short_search.py tests/test_size_arm.py tests/test_size_signal.py & e=$!
-bad=0; for p in $a $b $c $d $e; do wait $p || bad=1; done
+$py -m pytest -q --tb=short tests/test_ultra_arm.py > work/check-a.txt 2>&1 & a=$!
+$py -m pytest -q --tb=short tests/test_follow_arm.py -k "not rules and not dearest_frame" > work/check-b.txt 2>&1 & b=$!        # the dearest frames: follow_cost.py below
+$py -m pytest -q --tb=short tests/test_follow_arm.py -k rules > work/check-c.txt 2>&1 & c=$!
+$py -m pytest -q --tb=short tests/test_ultra_camera.py tests/test_square.py tests/test_wait_arm.py tests/test_all.py > work/check-d.txt 2>&1 & d=$!        # the last one: after all/build.sh
+$py -m pytest -q --tb=short tests/test_grown.py tests/test_nearer_focus.py tests/test_away_focus.py tests/test_scene_colours.py tests/test_both_ways.py tests/test_short_search.py tests/test_size_arm.py tests/test_size_signal.py > work/check-e.txt 2>&1 & e=$!
+# A file each: written together, nobody could tell which test had failed.
+bad=0; for g in a b c d e; do wait ${!g} || bad=1; grep -E '^(FAILED|ERROR)|passed|failed' work/check-$g.txt || tail -5 work/check-$g.txt; done
 $py sim/follow_cost.py --jobs 4 --dearest
 exit $bad

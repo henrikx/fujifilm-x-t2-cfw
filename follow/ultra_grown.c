@@ -20,7 +20,7 @@ static uint8_t *window(int x, int y, int size, int *mean, int *detail)
 {
     const int wide = spacing(size);
     int k = 0;
-    while (k < 3 && wide > FINER << k)
+    while (k < 3 && max(wide, s->base) > FINER << k)          /* never finer than the look was: that alone made any smaller size unlike it */
         k++;
     const int across = min(wide >> (k + 1), 440);
     uint8_t *const rows = read_as(k, x, y, across, across);
@@ -87,7 +87,7 @@ int size_known(int x, int y, int seen, int small)
     s->missed = 0;
     s->wants = (int)(same >> 5) - s->cost >= GAIN + s->cost / 8 ? s->wants + 1 : 0;
     int new = s->total, size = new;
-    if (s->rate < MOVING && s->wants < TIMES) {             /* at rest one that is clear, and three times */
+    if (s->rate < MOVING && (s->rate > -MOVING || best > 2) && s->wants < TIMES) {          /* at rest one that is clear, and three times; so also a larger one while it becomes smaller */
         s->cost = same >> 5;
         shift = same;
     } else {

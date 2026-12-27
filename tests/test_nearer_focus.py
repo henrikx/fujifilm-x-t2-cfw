@@ -138,3 +138,107 @@ def test_a_leap_nearer_is_believed_sooner_if_it_has_grown(kind, size, records):
         w.until(w.t + 1, read=lambda w: readings(MIDDLE, 3200), size=size)
         n += 1
     assert n == records
+
+@KINDS
+@pytest.mark.parametrize('known', (False, True))
+def test_a_refusal_does_not_hold_off_the_scan_for_good(kind, known):
+    """Nothing within one of its point can be read any more, but what is behind it can. If the points beside it have led the focus away before, its distance is not known,
+    and only the camera's own scan finds it again. If it is known the focus stays, as always."""
+    w = Walk(kind, 1)
+    w.until(2000)
+    if not known:
+        w.until(3000, read=lambda w: readings(MIDDLE, FAR + 8 * DEPTH, False), sure=False)       # beside it something nearer, not sure: it leads
+        w.until(5000, read=lambda w: readings(MIDDLE, FAR + 8 * DEPTH, False))
+    assert (w.both.wait.goal is None) != known
+    start = w.t
+    while w.t < start + 9000 and w.both.python.uses_phase:
+        w.until(w.t + 1, read=lambda w: readings(MIDDLE, 0, False, False))
+    assert w.t > start + 8900 if known else 1000 < w.t - start < 3500
+
+def leaves(t, near=7100, far=2850):
+    """From 0.4 to 1 m in a second, in the lens's units with 40 to a depth of field: 177 depths, 71 of them left. It stands until 2000."""
+    k = min(max(t - 2000, 0) / 1000, 1)
+    return round(near / (1 + (near / far - 1) * k * k * (3 - 2 * k)))
+
+def gone_away(kind, until):
+    """(time, depths off) of a subject that goes away; its own point reads until then, those beside it always."""
+    w, off = Walk(kind, 1), []
+    w.lens = leaves(0)
+    while w.t < 4000:
+        d = leaves(w.t)
+        w.until(w.t + 1, read=lambda w: readings(MIDDLE, d, w.t < until))
+        off.append((w.t, abs(w.lens - d) / DEPTH))
+    return off
+
+@KINDS
+@pytest.mark.parametrize('until', (9999, 2200))
+def test_the_lens_goes_along_when_the_readings_go_away_step_by_step(kind, until):
+    """The picture is blurred by then, so the size says nothing. The original takes each of these readings for an outlier, for most of a second. The points beside its own one can go on with it."""
+    off = gone_away(kind, until)
+    assert max(o for t, o in off if t < 2500) < 45
+    assert max(o for t, o in off if t > 2500) < 8, off
+    assert max(o for t, o in off if t > 3300) < 3
+
+@KINDS
+def test_the_points_beside_its_own_one_do_not_begin_to_go_away(kind):
+    """Its own point is silent since before: a wall that slopes away beside a subject at rest reads the same. The price of the next test."""
+    assert gone_away(kind, 1900)[-1][1] > 50
+
+@KINDS
+@pytest.mark.parametrize('slope', (1.5, 2.5, 4))
+@pytest.mark.parametrize('own', (0, .3))
+def test_a_wall_that_slopes_away_beside_a_subject_at_rest_does_not_lead_the_lens_away(kind, slope, own):
+    """He swings a little: the columns beside its own point read the wall farther and farther away, `slope` depths a record, its own one nothing or now and then the subject."""
+    for seed in range(6):
+        rng, w = np.random.default_rng(seed), Walk(kind, 1)
+        def wall(w):
+            k, points = max(min(w.t, 2700) - 2000, 0) / 33, {}
+            for p in pc.POINTS:
+                d = FAR if p == MIDDLE else max(FAR - DEPTH * slope * (k + .5 * (p[0] - 6) * (k > 0)), 700)
+                ok = p != MIDDLE or w.t < 2000 or w.t >= 4500 or rng.random() < own
+                points[p] = 0 if ok else 2, round(d + rng.normal(0, .3 * DEPTH))
+            return points
+        assert abs(w.until(4500, read=wall)).max() < 4, seed          # as before the step by step rule: 3
+        assert abs(w.until(5000, read=wall)[3:]).max() < 3, seed
+
+@KINDS
+def test_the_first_reading_is_no_step(kind):
+    """Distances below 0, as some lenses have them far away: against nothing, 0, the first one would be a step away, and the largest of all."""
+    w = Walk(kind, 1)
+    w.lens = -400
+    w.both.wait.INFINITY = -2000
+    w.both.arm.infinity(-2000)
+    for d in (-400, -400, -400, -441, -482, -482):
+        w.until(w.t + 1, read=lambda w: readings(MIDDLE, d))
+        assert w.both.wait.steps <= 2 and w.both.wait.leaving < 0
+
+@KINDS
+@pytest.mark.parametrize('beside', (True, False))
+def test_a_point_on_the_edge_of_something_at_rest_does_not_go_away(kind, beside):
+    """It reads the subject, what is behind it, and anything between: as in readings from a camera. The points beside it read the subject, or nothing."""
+    rng, w, far = np.random.default_rng(5), Walk(kind, 1), 0
+    w.until(2000)
+    for _ in range(1500):
+        def edge(w):
+            points = readings(MIDDLE, FAR, True, beside)
+            points[MIDDLE] = 0, round(FAR - DEPTH * (rng.random() < .5) * rng.uniform(0, 10))
+            return points
+        far += abs(w.until(w.t + 1, read=edge)[-1]) > 4
+    assert far <= (20 if beside else 40)                     # as before that rule: 18 and 28
+
+@pytest.mark.parametrize('seed', range(6))
+def test_the_camera_code_goes_after_the_same_readings(seed):
+    """Up and down between 0.4 and 3 m, with points that are silent, noisy or read what is behind it, and a follower that isn't sure: record by record, and often enough that it goes away step by step."""
+    rng, w, there, n = np.random.default_rng((seed, 41)), Walk('neon', 1), 0., 0
+    ms, own, ring, behind, sure = 1000, 1, 1, 0, 1
+    for k in range(700):
+        if k % 60 == 0:
+            ms, own, ring, behind, sure = rng.choice([500, 1000, 3000]), rng.choice([0, .5, 1]), rng.choice([0, .5, 1]), rng.choice([0, 0, .2, .5]), rng.choice([.3, 1, 1])
+        there += (1 if k // 60 % 2 else -1) * 33 / ms
+        there = min(max(there, 0), 1)
+        d, far = (round(7100 / (1 + v * there)) for v in (6.5, 9))
+        points = {p: (0 if rng.random() < (own if p == MIDDLE else ring) else 2, round((far if rng.random() < behind or max(abs(p[0] - 6), abs(p[1] - 3)) > 1 else d) + rng.normal(0, .3 * DEPTH))) for p in pc.POINTS}
+        w.lens = w.both(w.t, points, MIDDLE, sure=bool(rng.random() < sure), lens=w.lens, size=4096 if seed % 2 else round(4096 / (1 + 6.5 * there))).output
+        n += w.both.wait.leaving == w.t
+        w.t += 33
+    assert n > 5

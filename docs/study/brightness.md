@@ -93,3 +93,77 @@ So the wider limits after a refusal let other things through. That was the condi
 3. Not run: 1.5 and 4 stops/s at 30 pictures/s, 60 pictures/s, focus scans, more than 1.7 stops, colder or warmer light, the whole firmware with either version.
 
 Scripts: `sim/exposure_bench.py` (turns), `sim/exposure_checks.py wrong|hold|cost`, `emulator/matched.py` (recordings), `emulator/exposure.py` (the firmware's exposure steps).
+
+## UltraTrack and the light [simulator, `sim/rebuild/light.py`]
+The version with this in it has been used on one X-T2. The numbers below are all from the simulator.
+
+**What was wrong.** UltraTrack compares the subject with how it looked at the press, brought to the light of now. That light was a product of ratios, each of the whole picture against the one before. Exposure makes dark things brighter by more
+than bright ones, and white ones not at all. So the fall when a window comes in was seen smaller than the rise after it, and every swing left an error. After 8 s with the exposure free it was 0.38 stops off (median; 1.58 for the worst tenth), with the lock 0.07.
+Samples above 240 and below 8 left out: about half of that. Only samples about as bright as the subject as well, and their middle ratio instead of the sum's: 0.04.
+
+**What was changed** (`usual` and `measure` in `sim/rebuild/anchor.py`; in the camera `follow/ultra_light.c`):
+1. The light is measured against a kept picture until the content has moved by 64 pixels, so errors add up less often.
+2. Only samples of 8 to 239 that are half to one and a half times as bright as the subject; the middle one of their ratios.
+3. If fewer than a third of them agree with it within an eighth (two thirds for a jump, unless it is a jump back to the kept picture's light), the two pictures don't show the same, and the light stays as it was.
+   The picture is kept for another second then (added after the first proof, see below).
+4. A look brought to more light is cut off at white, as the camera does.
+5. The tones of the subject and its surroundings (`Tones`) are counted as in the light of the press.
+6. (Taken out again, see "Green on something else".) The limit for how uneven a spot's surroundings may be goes with the light when it gets brighter. It was the only limit of the spot that failed because of the light alone (44 pictures in 2 scenes). Most refusals (`ring`: something else beside it) are the same with the lock.
+
+**Fixed before the proof.** Everything above was chosen on seeds 6 to 29. The proof is one run, closed loop, on seeds from 30 on, each scene four times (lock and 8 stops/s, `LIGHT=before` and now):
+- `light.py`, 8 s: swing and pan with asis, sun, window, seeds 30-53, every third scene (48). 3.6 s: the same and shade, seeds 54-77, every sixth (32).
+- What counts: square white with the exposure free, now against before. And it must not get worse with the lock, nor "green on something else".
+- `ultra.py` with constant light on look-alikes, crossings and covered subjects, seeds from 5000; `nearer.py`, seeds 30-41, 3:.4:2000 and 3:.4:3:1000.
+
+**The first proof, and what it found.** [1.] Seeds 30-53, 8 s: white 23.4 -> 21.3 % with the exposure free (-2.1 +- 1.8), 20.0 -> 18.1 % with the lock. Seeds 54-77, 3.6 s: 21.4 -> 16.8 % free (-4.6 +- 2.1), 19.4 -> 19.8 % locked.
+[2.] Something that fills the view for 0.85 s (`covered`): one run of 12 was lost that wasn't before. On 96 more (seeds 5012-5059, `covered:95` and `covered:70`) 27 were lost, before none, **with constant light**. The picture that covered the view
+became the kept one, and against that the scene that came back looked darker by a quarter. So now the picture is kept for a second when nothing agrees, whatever movement is seen meanwhile. After that 0 of the 96 were lost.
+Known limit: a cover only a quarter darker than the scene is still taken for a change of the light, and if the picture moved meanwhile, the way back may not be seen (an expected failure in `tests/test_steady_light.py`).
+
+**Fixed before the second proof.** As the method changed, the first proof doesn't count for it. The same again, all of it on new seeds: `light.py` 8 s seeds 78-101, 3.6 s seeds 102-125; `ultra.py` 12 seeds from 6000;
+`covered:70`, `:95` and `:140` with 48 seeds from 6100; `nearer.py` seeds 42-53. What counts is the same, and the two lengths are also taken together.
+
+**The second proof.** Mean of the scenes, +- one standard error; "off" is out of focus:
+
+| | white, lock before / now | white, free before / now | green on something else, free before / now | off, free before / now |
+|---|---|---|---|---|
+| 8 s, 48 scenes | 19.7 / 20.2 % | 30.5 / **24.0 %** (-6.5 +- 2.0; 18 less, 2 more) | 1.3 / 1.8 % (+0.5 +- 0.3) | 41.5 / 41.2 % |
+| 3.6 s, 32 scenes | 21.8 / 18.7 % | 16.0 / 15.1 % (-0.9 +- 2.1) | 1.8 / 3.2 % (+1.4 +- 0.8) | 33.3 / 35.3 % |
+| both, 80 scenes | 20.6 / 19.6 % (-1.0 +- 1.0) | 24.7 / **20.4 %** (-4.3 +- 1.5; 24 less, 4 more) | 1.5 / **2.4 %** (+0.9 +- 0.4; 10 more, 2 less) | 38.2 / 38.8 % (+0.6 +- 1.1) |
+
+- **Better:** white squares with the exposure free, now about as few as with the lock (+0.8 +- 1.8). The light is 0.09 stops off instead of 0.46.
+- **Worse:** green on something else with the exposure free. The plan said it must not get worse, so that point is **not met**. Eight of the ten scenes were lost for most of the time anyway, and one has 3 % where it had none; in the last (`pan:window`, seed 102) a subject that was mostly held is now mostly lost (white 18 -> 72 %).
+- **No better:** the focus. Without the lock it is still off 3.1 +- 1.3 points more of the time than with it.
+- **With the lock** nothing got worse: green on something else 1.0 and 1.0 %. With constant light, 13 cases of look-alikes, crossings and hidden subjects (12 seeds from 6000) give the same table.
+  `covered`: 143 of 144 kept, before 144: one run of `covered:95` is lost, the only loss with constant light that is left.
+- **Going nearer** (12 seeds each): 12 and 12 kept, and 10 before, 11 now.
+- All of this rests on the model of the camera: its S curve, and an exposure that moves by 8 stops/s. How fast the X-T2 really moves it is not measured. An aperture that moves or pulses is not in it either.
+- **In the camera code:** 496 bytes more, 568 were free then ([room.md](../room.md)). Equal to the model on the 17 scenes of `tools/check quick`. Measuring the light takes at most 0.47 million instructions in three scenes; with the 13.5 million of the dearest later frame known that is about 14 (added up, not measured together). The dearest press stays below 14.5.
+  Bringing the tones to the light of the press costs besides, which was missing here: a division for each pixel, up to 2 million in a press and 1.7 in the full search for a lost subject known by its tones. Now a table of the 16 steps of brightness for each row, with the same results: presses 0.1 to 0.6 million less (`flat:plain:10` 9.97 -> 9.35), that search 0.4 to 0.6 less (9.36 -> 8.81).
+
+**Green on something else: where it came from.** [the 80 scenes of the second proof, taken apart]
+- `pan:window` seed 102 goes wrong at 817 ms before and now alike, with the right light: the subject slips to what is beside it, whose looks are just below the limit. The new version finds it again sooner (1183 ms instead of 1433), and it slips a second time.
+  `swing:window` seed 106 is 100 ms at 31 to 34 pixels, just over the 30 that count as something else. In neither did a wrong light let it through.
+- In all of them together: 2.6 of the 3.2 s more start from a white square, with a wrong place taken in the search. 1.9 of the 3.2 s are small spots. Spots taken without a look at how they look: 17 wrong ones before, 40 now.
+- One change at a time, 40 scenes with spots and boxes (green on something else: 2.4 % before, 4.1 now): without point 6, 3.5 (26 wrong spots); with it only while the subject is seen, 3.5; tones not brought to the light of the press, 3.7.
+- So point 6 is out: it was to keep hold of a subject, and it let wrong places through in the search. White there 32.8 -> 33.8 % (+1.0 +- 0.6).
+- Stricter when the light has changed since it was seen: no use. Most of the wrong places are taken when it has changed by less than a quarter of a stop. A match of the looks below 100 was never wrong (119 right), from 100 up both happen.
+- The rest has no single gate: with the old, wrong light less matched at all, right or wrong.
+
+**Fixed before the third proof.** `light.py` on new seeds, once: 8 s seeds 126-149, 3.6 s seeds 150-173, the same cases (80 scenes), each with the lock (now), free before and free now.
+Wanted, free now against free before, both lengths together: green on something else no worse within one standard error, and white clearly less (more than two).
+
+**The third proof: both met, white only just.** Free, before / now; +- one standard error:
+
+| | white | green on something else | off |
+|---|---|---|---|
+| new, 8 s, 48 scenes | 27.5 / 21.1 % (-6.4 +- 2.9) | 2.6 / 2.3 % (-0.3 +- 0.4) | 37.2 / 36.5 % |
+| new, 3.6 s, 32 scenes | 18.1 / 18.2 % (+0.1 +- 1.0) | 0.7 / 0.3 % (-0.5 +- 0.4) | 33.0 / 32.4 % |
+| **new, both, 80 scenes** | 23.8 / **19.9 %** (-3.8 +- 1.8; 19 less, 8 more) | 1.8 / **1.5 %** (-0.3 +- 0.3; 5 less, 4 more) | 35.5 / 34.8 % (-0.7 +- 1.2) |
+| the old 80 again, only a check | 24.7 / 20.9 % (-3.8 +- 1.4) | 1.5 / 2.1 % (+0.6 +- 0.3; was +0.9) | 38.2 / 38.8 % |
+
+- The old scenes still have a little more green on something else, the new ones a little less. Part of the difference between the two is chance; over all 160 it is about +0.1 +- 0.2.
+- The gain is in the 8 s, and mostly in subjects from photos (14.0 -> 7.7 %). After 3.6 s there is none in the new scenes.
+- **Not as good as with the lock** (new scenes): white 19.9 against 18.9 % is within the error, but green on something else is 1.5 against 0.4 % (+1.1 +- 0.5), and lost 20.8 against 17.8 %.
+- Room: 52,120 bytes, 608 free; that is 456 more than before the light was changed. The size given under the second proof was before point 6 went out.
+

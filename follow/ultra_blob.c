@@ -112,6 +112,18 @@ static struct tone_scale scale(const struct blob *b)
 
 static int inside(const struct area *a, const struct area *of) { return a->l >= of->l && a->t >= of->t && a->r <= of->r && a->b <= of->b; }
 
+/* The tones of a row in the light in which they were learned first. */
+static void number_in_light(const struct blob *b, int y, int from, int to, uint16_t *numbers)
+{
+    const int k = UNLIT * picture_light / b->light;
+    uint16_t lit[16];                                   /* a division for each of the 16 steps of brightness, not for each pixel */
+    for (int i = 0; i < 16; i++)
+        lit[i] = min((i * 16 + 8) * UNLIT / k, 255) / 16 * 64;
+    number_row(row_of(y), from, to, numbers);
+    for (uint16_t *p = numbers + from; p < numbers + to; p++)
+        *p = lit[*p / 64] + *p % 64;
+}
+
 /* The weights in `ready`, and if there is room sizes_at(), how large the differences are. near: 0, or a part of `ready`: returns the largest size there. */
 static int weigh_all(const struct blob *b, const struct area *near)
 {
@@ -125,7 +137,7 @@ static int weigh_all(const struct blob *b, const struct area *near)
         uint16_t *const p = weights(y);
         if (b->toned) {
             static uint16_t numbers[COLUMNS];
-            number_row(row_of(y), ready.l, ready.r, numbers);
+            number_in_light(b, y, ready.l, ready.r, numbers);
             for (int x = ready.l; x < ready.r; x++)
                 p[x] = tones.weight[numbers[x]];
         } else if (y < w.t || y >= w.b || w.l == w.r) {
@@ -589,7 +601,7 @@ static int count_row(const uint16_t *numbers, const uint16_t *weight, int l, int
 
 /* Counts the tones in box: often[0] within r samples of (i, j), if the weight there is at least `least`; often[1] farther off than `from`, not farther than `to`, if the
    weight is less than `below`. n: how many each. */
-static void count_tones(int i, int j, int r, int least, int from, int to, int below, int n[2])
+static void count_tones(const struct blob *b, int i, int j, int r, int least, int from, int to, int below, int n[2])
 {
     enum { ANY = 1 << 16 };
     static uint16_t numbers[COLUMNS];
@@ -600,7 +612,7 @@ static void count_tones(int i, int j, int r, int least, int from, int to, int be
     for (int y = box.t; y < box.b; y++) {
         const uint16_t *w = weights(y);
         const int d = away_from_zero(y - j), gap = d <= from ? from : -1;           /* the columns left out in the middle: 2 * gap + 1, or none */
-        number_row(row_of(y), box.l, box.r, numbers);
+        number_in_light(b, y, box.l, box.r, numbers);
         if (d <= r)
             n[0] += count_row(numbers, w, i - r, i + r + 1, least, ANY, often[0]);
         if (d <= to) {
@@ -652,14 +664,14 @@ void new_tones(struct blob *b, int x, int y, const struct blob *spot)
 {
     int n[2], i = cell(x), j = cell(y);
     struct spot s;
-    *b = (struct blob){ .rough = -1, .even = spot->even, .toned = 1 };
+    *b = (struct blob){ .rough = -1, .even = spot->even, .toned = 1, .light = picture_light };
     if (spot->r) {
         i = cell(x + spot->dx);
         j = cell(y + spot->dy);
         look_at(x, y, 5 * spot->r);
         counted = box;
         weigh_all(spot, 0);
-        count_tones(i, j, spot->r, 128, spot->r, 1 << 20, 128, n);
+        count_tones(b, i, j, spot->r, 128, spot->r, 1 << 20, 128, n);
         take_tones();
         weigh_all(b, 0);
         if (settle(spot->r, x + spot->dx, y + spot->dy, 1, &s)) {
@@ -673,7 +685,7 @@ void new_tones(struct blob *b, int x, int y, const struct blob *spot)
     for (int k = 1; sizes[k] <= LARGE; k++) {
         const int r = sizes[k];
         look_at(x, y, 3 * r + 6);
-        count_tones(i, j, r, 0, r + 1 + r / 4, 2 * r + 6, 1 << 16, n);          /* any weight counts: read, but not written yet */
+        count_tones(b, i, j, r, 0, r + 1 + r / 4, 2 * r + 6, 1 << 16, n);          /* any weight counts: read, but not written yet */
         if (n[0] < 9 || n[1] < 32)
             return;
         take_tones();
@@ -700,7 +712,7 @@ void learn_tones(struct blob *b, int x, int y, int seen)
     if (min(box.r - box.l, box.b - box.t) < r)
         return;
     weigh_all(b, 0);
-    count_tones(i, j, r, 1, r + 1 + r / 4, 1 << 20, 1 << 16, n);
+    count_tones(b, i, j, r, 1, r + 1 + r / 4, 1 << 20, 1 << 16, n);
     if (n[1] >= 32) {
         spread_tones(scratch.spot.often[1]);
         for (int t = 0; t < TONES; t++)

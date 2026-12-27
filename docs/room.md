@@ -26,10 +26,10 @@
 | `0x23b00`-`0x23d80` | `afmode/` | 640 | 542 |
 | `0x23d80`-`0x24000` | `square/`; its first word is written while the camera runs | 640 | 504 |
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed | 512 | 512 |
-| `0x24200`-`0x30ff8` | **the follower, `follow/`, one region** | 52,728 | with the subject's size and the look to both sides 51,664: **1,064 free** |
+| `0x24200`-`0x30ff8` | **the follower, `follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,608: **120 free** (without the look to both sides 51,824) |
 | `0x30ff8`, `0x30ffc` | empty, sum of the file | 8 | 8 |
 
-With `LONG_FILE=1` the follower's region ends at `0x3fff8` and the sums follow it: 114,168 bytes, 65,078 free. Nothing else moves.
+With `LONG_FILE=1` the follower's region ends at `0x3fff8` and the sums follow it: 114,168 bytes, 61,592 free. Nothing else moves.
 - The places are in `all/early.ld`, `all/build.sh`, `square/square.ld` and `follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own; `tests/test_all.py` checks it for each build.
 - **What keeps the distance to the stacks:** they start at `0x210a0` and grow away from us, only a function that gives back more than it took could write above. We begin 7,520 bytes farther up.
 

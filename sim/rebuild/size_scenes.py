@@ -20,7 +20,7 @@ import multiprocessing, os, sys
 import numpy as np
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'),
                 os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'scene')]
-import anchor, bench, chase, hand, pan, photos, seeds
+import anchor, bench, chase, hand, pan, photos, scene3d, seeds
 from session import point_xy
 from distance import blurred
 
@@ -266,8 +266,8 @@ class Scene:
         n = 1 if smear < 1 else min(6, int(smear / 3) + 2)
         img = sum(s.render(u) for u in ([t] if n == 1 else np.linspace(t - exposure / 2, t + exposure / 2, n))) / n
         img = img + np.random.default_rng((s.seed, int(t * 1000))).normal(0, 2, img.shape)
-        out = np.clip(img + .5, 0, 255).astype(np.uint8)
-        out[:chase.BAND] = out[H - chase.BAND:] = 0
+        out = scene3d.ycc(np.clip(img, 0, 255).astype(np.float32))
+        out[:chase.BAND] = out[H - chase.BAND:] = 0, 128, 128
         return out
 
 FINE, COARSE = 112, 64                      # samples kept of the 320 and the 160 wide picture: 224 and 256 pixels

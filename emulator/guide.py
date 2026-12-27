@@ -269,10 +269,9 @@ def picture(size, x, y=213, half=45, w=640, h=426):
     return b'BM' + struct.pack('<IIIIiiHHIIiiII', 54 + len(pixels), 0, 54, 40, w, h, 1, 24, 0, len(pixels), 2835, 2835, 0, 0) + pixels
 PLANES = []
 
-def nearer(s, side=False, then=None, column=6):
-    """The button is held on a subject that becomes three times as large in 1.5 s; side: it goes to column 11 after that, where its distance is held. then: what is done when it is near.
+def nearer(s, side=False, then=None, column=6, sizes=(1., 3.)):
+    """The button is held on a subject that becomes three times as large in 1.5 s, or as large as `sizes` say, one after the other; side: it goes to column 11 after that, where its distance is held. then: what is done when it is near.
     column 11: it is at the side from the press on, where there are only the camera's slow scans: in focus some time after it stands."""
-    size, first = 1., s.at[0]
     def show(z, x=None):
         x = middle if x is None else x
         s.at, s.where = (round(x), s.at[1]), round(o.units(500) + (start - o.units(500)) * z)       # as far from infinity as it is large
@@ -285,17 +284,19 @@ def nearer(s, side=False, then=None, column=6):
     s.start_at(column); s.at = (320 if column == 6 else 521), s.at[1]
     middle = s.at[0]
     start = WHERE[0]
-    show(1.); s.go(600)
+    show(sizes[0]); s.go(600)
     seen, white = [], []
-    s.down(); start = s.where; s.go(1200); green('at the press'); s.say('at the press: sure, side', seen[-1])
+    s.down(); start = round(o.units(500) + (s.where - o.units(500)) / sizes[0]); s.go(1200); green('at the press'); s.say('at the press: sure, side', seen[-1])
     asked = s.count['requests'], len(s.results)
-    for k in range(1, 46):                                      # as somebody who walks: the distance changes evenly
-        show(1 / (1 - 2 / 3 * k / 45)); s.go(33); green(f'while it grows, {k}')
-        if k % 9 == 0:
-            now = s.count['requests'], len(s.results)
-            s.say(f'{s.c.word(s.sym["shared"] + 4 * SIZE) / 4096 if not STOCK else 0:.2f} times as large, sure and side', seen[-1], 'requests', now[0] - asked[0], 'results', now[1] - asked[1])
-            if column == 6 and (now[0] == asked[0] or now[1] == asked[1]): s.bad('the requests stop while it grows')
-            asked = now
+    for a, b in zip(sizes, sizes[1:]):
+        if a != sizes[0]: s.go(500)
+        for k in range(1, 46):                                      # as somebody who walks: the distance changes evenly
+            show(1 / (1 / a + (1 / b - 1 / a) * k / 45)); s.go(33); green(f'on its way to {b:.0f}, {k}')
+            if k % 9 == 0:
+                now = s.count['requests'], len(s.results)
+                s.say(f'{s.c.word(s.sym["shared"] + 4 * SIZE) / 4096 if not STOCK else 0:.2f} times as large, sure and side', seen[-1], 'requests', now[0] - asked[0], 'results', now[1] - asked[1])
+                if column == 6 and (now[0] == asked[0] or now[1] == asked[1]): s.bad('the requests stop on its way')
+                asked = now
     s.go(1000 if column == 6 else 4000); green('at the end')
     s.say('at the end: sure, side', seen[-1])
     if side:
@@ -306,10 +307,15 @@ def nearer(s, side=False, then=None, column=6):
         if not STOCK and not s.shared('held'): s.bad('the distance is not held at the side')
     if not STOCK:
         if white: s.bad(f'not green {len(white)} times:', white[0])
-        if not 2.4 * seen[0][1] <= seen[-1][1] <= 3.6 * seen[0][1]: s.bad(f'the square has {seen[-1][1]} pixels, {seen[0][1]} at the press')
+        larger = sizes[-1] / sizes[0]
+        if not .8 * larger * seen[0][1] <= seen[-1][1] <= max(1.2 * larger * seen[0][1], 24): s.bad(f'the square has {seen[-1][1]} pixels, {seen[0][1]} at the press')
+    if len(sizes) > 2 or sizes[1] < sizes[0]:
+        if abs(s.lens.now() - s.where) > 100: s.bad(f'the lens is at {s.lens.now():.0f}, the subject at {s.where}')
     if then: return then(show)
     s.up(1000)
 def grows(s): nearer(s)
+def shrinks(s): nearer(s, sizes=(3., 1.))
+def there_and_back(s): nearer(s, sizes=(1., 3., 1.))
 def grows_side(s): nearer(s, True)
 def grows_at_side(s): nearer(s, column=11)
 def grows_picture(s):

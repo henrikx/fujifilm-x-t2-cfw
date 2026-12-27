@@ -302,6 +302,7 @@ def between(a):
 class Look:
     """Samples of the subject at three scales, and how much contrast each has."""
     GREY = np.array([0, 128, 128])
+    clip = os.environ.get('LIGHT') != 'before'  # white stays white; LIGHT=before: the light as before docs/brightness.md, "UltraTrack", for comparisons
 
     def __init__(s, pyramid, x, y, light=ONE):
         s.at, s.wide, s.scale, s.light = {}, {}, {}, light
@@ -320,7 +321,8 @@ class Look:
         changes of the light stay in: they are errors of the measurement as well."""
         a = np.stack([s.at[w], *(between(s.wide[w]) if loose else (s.at[w], s.at[w]))]).astype(np.int32)
         k = ONE * light // s.light
-        return a if abs(k - ONE) < ONE // 16 else (a - s.GREY) * k // ONE + s.GREY
+        a = a if abs(k - ONE) < ONE // 16 else (a - s.GREY) * k // ONE + s.GREY
+        return np.clip(a, 0, 255) if s.clip else a
 
     def contrast(s, w, light):
         k = ONE * light // s.light
@@ -340,6 +342,30 @@ def brighter(a, b, dx, dy):
         return ONE
     u = max(int(u.sum(dtype=np.int64)), 1)
     return min(max((int(v.sum(dtype=np.int64)) * ONE + u // 2) // u, ONE // 16), 16 * ONE)
+
+def usual(a, b, dx, dy, middle, until=ONE):
+    """How much brighter b is than a, in ONE, as `brighter`, but that of the middle sample: the largest that more than half of them reach. What
+    came into the picture, or went by a little beside the movement as measured, says nothing then. And only samples about as bright as `middle`, the subject:
+    a camera makes dark things brighter by more than bright ones, and white ones not at all, so with other samples the way up and the way down differ, and
+    the light doesn't come back to where it was (docs/brightness.md). until: the same
+    for the picture before b. None if both show too little of the same."""
+    x, y = (dx + 8 * SUB) // (16 * SUB), (dy + 8 * SUB) // (16 * SUB)
+    h, w = a.shape
+    if min(h - abs(y), w - abs(x)) < 4:
+        return None
+    u = a[max(0, -y):h - max(0, y), max(0, -x):w - max(0, x)].astype(np.int32)
+    v = b[max(0, y):h - max(0, -y), max(0, x):w - max(0, -x)].astype(np.int32)
+    ok = (u >= 8) & (v >= 8) & (u < 240) & (v < 240)
+    like = ok & (u + v >= middle) & (u + v <= 3 * middle)
+    take = like if like.sum() >= 32 else ok
+    if take.sum() < 32:
+        return None
+    u, v = u[take], v[take]
+    k = min(max(int(np.sort(v * ONE // u)[(len(u) - 1) // 2]), ONE // 16), 16 * ONE - 1)
+    n = int((np.abs(v * ONE - u * k) * 8 <= u * k + 8 * ONE).sum())                    # within an eighth and a level
+    if (3 * n < 2 * len(u)) if 4 * abs(k - until) > until and 4 * abs(k - ONE) > ONE else (3 * n < len(u)):       # it is not the same that they show: something is in front of it, or the movement was too fast or is not known.
+        return None
+    return k
 
 def corner(w, n, x, y):
     """Top left sample of an n x n area centred on (x, y)."""
@@ -606,7 +632,8 @@ class Tracker:
         a, b = s.pyramid.rows[40]
         l, r = s.pyramid.cols[40]
         if s.last is not None:
-            k = brighter(s.last, s.pyramid.level[40][a:b, l:r, 0], 0, 0)
+            now, was = (int(v.sum(dtype=np.int64)) // v.size for v in (s.pyramid.level[40][a:b, l:r, 0], s.last))
+            k = now * ONE // max(was, 1) if s.steady_light else brighter(s.last, s.pyramid.level[40][a:b, l:r, 0], 0, 0)
             if not ONE // 2 <= k <= 2 * ONE:
                 s.scene.relit(k)
         dx, dy, sure = s.scene.step(s.pyramid, (s.px, s.py), s.unseen > 0)
@@ -617,7 +644,9 @@ class Tracker:
         if s.dt and max(abs(dx), abs(dy)) * 33 >= s.t.blurs * SUB * s.dt:
             s.turned = time
         last, s.last = s.last, s.pyramid.level[40][a:b, l:r, 0]
-        if last is not None:
+        if s.steady_light:
+            s.measure(last is None, dx, dy)
+        elif last is not None:
             k = brighter(last, s.last, dx, dy)
             s.owed = (s.owed * k + ONE // 2) // ONE       # small changes are added up until they count
             if abs(s.owed - ONE) > ONE // 100:
@@ -633,6 +662,7 @@ class Tracker:
             else:
                 s.scene.places = 0
             s.tones = blob.Tones(s.pyramid, s.px, s.py, s.blob)
+            s.tones_light = s.light
             if s.grain:                         # that says more than its tones, of which there are some all around
                 s.tones.r = 0
             s.seen_at = s.renewed = s.sure_at = time
@@ -647,6 +677,8 @@ class Tracker:
         s.blob.ops = s.tones.ops = 0
         s.known = (min(s.known + 1, 8) if not s.unseen else s.known) if sure else 0
         s.blob.time = time
+        if s.steady_light:
+            s.tones.lit = max(ONE * s.light // s.tones_light, 1)
         # not seen for a while, both are looked for all over the picture, and the looks far away: too much for one frame, so they take turns
         turns = s.gap > s.t.briefly and s.blob.r and s.tones.r
         for cue in (s.blob, s.tones):
@@ -800,6 +832,26 @@ class Tracker:
             s.renewed = time
         return s.result(a, b)
 
+    steady_light = Look.clip                    # for tests: False as before
+    LIT = 64 * SUB                              # the light is measured against a picture until the content has moved so far: errors add up only then
+    def measure(s, begins, dx, dy):
+        """The light of this frame. The content has moved by (dx, dy) since the last one."""
+        if begins:
+            a, b = s.pyramid.rows[40]
+            s.middle = int(s.last[min(max(s.py >> 8, a), b - 1) - a, min(max((s.px >> 8) - s.pyramid.cols[40][0], 0), s.last.shape[1] - 1)])
+            s.lit, s.lit_at, s.lit_x, s.lit_y, s.lit_seen = s.last, s.light, 0, 0, s.time
+            return
+        s.lit_x, s.lit_y = s.lit_x + dx, s.lit_y + dy
+        until = s.light * ONE // s.lit_at
+        for _ in range(2):                      # the second time by how bright the subject is between the two: then there and back are the same
+            k = usual(s.lit, s.last, s.lit_x, s.lit_y, s.middle * ((s.lit_at + s.light) // 2) // ONE, until)
+            if k:
+                s.light = min(max(s.lit_at * k // ONE, ONE // 16), 16 * ONE)
+        if k:
+            s.lit_seen = s.time
+        if k and max(abs(s.lit_x), abs(s.lit_y)) >= s.LIT or s.time - s.lit_seen >= 1000:     # not at once: what covers the view goes away again, and looks like a movement
+            s.lit, s.lit_at, s.lit_x, s.lit_y, s.lit_seen = s.last, s.light, 0, 0, s.time
+
     def follow_on(s, dx, dy):
         """Where a subject that is not seen would be by now if it went on as before."""
         if s.ahead:
@@ -873,9 +925,9 @@ class Tracker:
         if not s.size.step(s.pyramid, s.time, s.px, s.py, s.state == LOCKED, 0 < max(s.blob.r, s.tones.r) < 8):
             return
         now = s.size.total
-        if s.state != LOCKED:                   # perhaps it doesn't look like itself because it has grown
+        if s.state != LOCKED:                   # perhaps it doesn't look like itself because it has grown, or become smaller
             x, y = s.px + s.size.off[0], s.py + s.size.off[1]
-            if 16 * now <= 17 * s.learned or s.size.steady < max(s.unseen, 3) or s.size.cost > 80 or s.gone >= 3 or s.inside(x, y, 0) != (x, y):         # left behind, or outside of the picture: that stays so
+            if 16 * now <= 17 * s.learned and 17 * now >= 16 * s.learned or s.size.steady < max(s.unseen, 3) or s.size.cost > 80 or s.gone >= 3 or s.inside(x, y, 0) != (x, y):         # left behind, or outside of the picture: that stays so
                 return
             s.px, s.py = x, y
             s.state, s.unseen, s.seen_at, s.sure_at, s.learned = LOCKED, 0, s.time, s.time, 0
@@ -889,6 +941,7 @@ class Tracker:
             if s.blob.r:
                 s.blob = blob.Blob(s.pyramid, s.px, s.py)
             if s.tones.r:
+                s.tones_light = s.light
                 s.tones = blob.Tones(s.pyramid, s.px, s.py, s.blob)
             if now > s.learned_from:           # as large as a spot can be: its looks are better from now on
                 for spot in s.blob, s.tones:

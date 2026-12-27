@@ -8,7 +8,7 @@ THIRD only to judge it.
 Case: photo:<panorama>.<number>:<turn, pixels per frame; 0: held still>."""
 import functools, os
 import numpy as np
-import chase
+import chase, scene3d
 from chase import Frame, H, W
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'work', 'scenes', 'photos')
@@ -100,6 +100,6 @@ class Photo:
         img = sum(s._render(u) for u in ([t] if n == 1 else np.linspace(a, b, n))) / n
         img = img + np.random.default_rng((s.seed, int(t * 1000))).normal(0, s.noise, img.shape)
         x, y = s.where(t)
-        out = np.clip(img + .5, 0, 255).astype(np.uint8)
-        out[:chase.BAND] = out[H - chase.BAND:] = 0
+        out = scene3d.ycc(np.clip(img, 0, 255).astype(np.float32))
+        out[:chase.BAND] = out[H - chase.BAND:] = 0, 128, 128
         return Frame(out, int(round(t)), x, y, s.size, bool(0 < x < W and chase.BAND < y < H - chase.BAND))

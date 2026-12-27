@@ -3,7 +3,7 @@ import os, sys
 import numpy as np
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'sim', 'rebuild'))
-import anchor, shown, ultra_arm
+import anchor, grown, shown, ultra_arm
 
 KINDS = pytest.param('plain', marks=pytest.mark.skipif(not os.path.exists('work/follow/plain.bin'), reason='follow/build.sh was not run')), 'neon', 'near'
 START = 330, 235
@@ -64,12 +64,30 @@ def nearer(to, frames, still=12, after=20):
     """At one speed, as somebody who walks."""
     return [1] * still + [1 / (1 + (1 / to - 1) * k / frames) for k in range(1, frames + 1)] + [to] * after
 
-@pytest.mark.parametrize('to, frames', ((1.6, 60), (3, 80), (7.5, 120), (.6, 60), (.4, 80)))
+@pytest.mark.parametrize('to, frames', ((1.6, 60), (3, 80), (7.5, 120), (.8, 14), (.6, 60), (.4, 80), (.4, 30)))
 def test_the_size_is_known_all_the_way(to, frames):
     for z, r, t in track(nearer(to, frames)):
-        assert abs(t.size.total / 4096 / z - 1) < (.12 if to > 1 else .2)
-        assert r.state == anchor.LOCKED or z < 1
-    assert abs(t.size.total / 4096 / to - 1) < (.08 if to > 1 else .12)
+        assert abs(t.size.total / 4096 / z - 1) < .12
+        assert r.state == anchor.LOCKED
+    assert abs(t.size.total / 4096 / to - 1) < .08
+
+def test_a_little_smaller_is_no_more_unlike_than_a_little_larger():
+    """Smaller sizes were read in a finer picture than the look: that alone kept the size where it was."""
+    z, p = grown.Size(), picture(1)
+    z.look(p, START[0] * 16, START[1] * 16)
+    for size in (.8, .7):
+        p = picture(size)
+        cost = lambda k: z.unlike(z.window(p, START[0] * 16, START[1] * 16, int(4096 * k)))[0]
+        assert cost(size) + 10 < cost(.96) <= cost(1) + 1
+
+@pytest.mark.parametrize('half, to', ((60, .4), (110, .15), (110, .5)))
+def test_the_square_shrinks_with_it_and_grows_again(half, to):
+    way = nearer(to, 60, after=10)
+    out = [(z, r.drawn.side, r.state) for z, r, _ in track(way + way[::-1], half=half)]
+    before, there = out[0][1], out[len(way) - 1][1]
+    assert abs(there - max(before * to, shown.SMALLEST)) <= .08 * before * to + 2
+    assert abs(out[-1][1] / before - 1) < .15
+    assert all(v[2] == anchor.LOCKED for v in out)
 
 def test_the_square_grows_with_it():
     out = [(z, r.drawn.side) for z, r, _ in track(nearer(3, 80))]
@@ -98,9 +116,9 @@ def covered(cover, to, frames, first, last, half=60, start=START, noise=.7):
         yield k, t.step(picture(z, half=half, seed=k, noise=noise, cover=cover if first <= k < last else False), 1000 + 25 * k), t
 
 @pytest.mark.parametrize('half', (25, 60))
-@pytest.mark.parametrize('to', (1.1, 1.3, 1.5))
+@pytest.mark.parametrize('to', (.6, .75, .9, 1.1, 1.3, 1.5))
 @pytest.mark.parametrize('cover, frames', (('plain', 14), ('black', 3)))
-def test_a_plain_or_black_picture_is_not_the_subject_grown(cover, frames, to, half):
+def test_a_plain_or_black_picture_is_not_the_subject_grown_or_shrunk(cover, frames, to, half):
     """Any look fits something plain once its contrast is taken down to that. After it the subject is found again."""
     for k, r, t in covered(cover, to, 24, 34, 34 + frames, half):
         assert (r.state == anchor.LOCKED) == (not 34 <= k < 34 + frames) or 0 <= k - 34 - frames < 4, k
@@ -110,9 +128,10 @@ def test_a_plain_or_black_picture_is_not_the_subject_grown(cover, frames, to, ha
             assert t.first is first and t.size.total == size
     assert max(abs(r.x - place[0]), abs(r.y - place[1])) < 8
 
+@pytest.mark.parametrize('to', (1.3, .7))
 @pytest.mark.parametrize('what', ('left behind', 'outside'))
-def test_the_size_does_not_make_a_place_green_that_was_given_up(what):
-    for *_, t in track(nearer(1.3, 12)):
+def test_the_size_does_not_make_a_place_green_that_was_given_up(what, to):
+    for *_, t in track(nearer(to, 12)):
         pass
     t.state, t.learned, t.size.steady, t.size.cost, t.size.off = anchor.ANCHORED, 4096, 20, 10, (0, 0)
     t.size.step = lambda *a: True
@@ -146,7 +165,7 @@ def test_the_squares_limits_and_its_slack():
     assert side(12) <= shown.LARGEST and side(.05) >= shown.SMALLEST
 
 @pytest.mark.parametrize('kind', KINDS)
-@pytest.mark.parametrize('to, frames, kw', ((7.5, 110, {}), (.35, 60, {}), (2.5, 60, dict(half=16)), (3, 40, dict(cover=True)), (1.5, 25, dict(half=9, start=(337, 239))), (2, 40, dict(dt=90))))
+@pytest.mark.parametrize('to, frames, kw', ((7.5, 110, {}), (.35, 60, {}), (.15, 60, dict(half=110)), (2.5, 60, dict(half=16)), (3, 40, dict(cover=True)), (1.5, 25, dict(half=9, start=(337, 239))), (2, 40, dict(dt=90))))
 def test_the_camera_code_does_the_same(kind, to, frames, kw):
     with ultra_arm.Beside(kind, only=('step',)) as b:
         for _ in track(nearer(to, frames), **kw):
@@ -154,13 +173,14 @@ def test_the_camera_code_does_the_same(kind, to, frames, kw):
         assert b.whole.others() == b.whole.before
         assert len(b.calls['step']) == 32 + frames
 
-def test_the_camera_code_does_the_same_when_it_is_covered_and_moves():
+@pytest.mark.parametrize('to', (4, .4))
+def test_the_camera_code_does_the_same_when_it_is_covered_and_moves(to):
     rng = np.random.default_rng(4)
     with ultra_arm.Beside('neon', only=('step',)) as b:
         t, at = anchor.Tracker(START), np.array(START, float)
-        for k, z in enumerate(nearer(4, 90)):
+        for k, z in enumerate(nearer(to, 90)):
             at += rng.normal(0, 6, 2)
-            t.step(picture(z, at, seed=k, cover=k in range(50, 60)), 1000 + (11, 23, 34)[k % 3] * k)
+            t.step(picture(z, at, seed=k, cover=k in range(50, 60)), 1000 + 68 * (k // 3) + (0, 11, 34)[k % 3])
 
 @pytest.mark.parametrize('half', (16, 60))
 def test_a_frame_in_which_the_looks_are_taken_anew_is_not_too_dear(half):

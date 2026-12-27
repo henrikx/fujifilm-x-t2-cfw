@@ -28,7 +28,13 @@ def test_the_same_on_a_scene(kind, case):
 @pytest.mark.parametrize('kind', KINDS)
 def test_the_same_when_the_light_changes_at_once(kind):
     b = ultra_arm.follow('turn:hard:200', 3324, kind=kind, spoil=lambda k, p: light(p, .3) if 5 <= k < 9 else light(p, .2, 200) if k == 12 else light(p, 0) if k == 15 else p)
-    assert b.calls['light']
+    assert len(b.calls['step']) == b.frames
+
+@pytest.mark.parametrize('kind', KINDS)
+@pytest.mark.parametrize('case', ['turn:hard:200', 'bird:tones:45', 'bird:clear:215', 'walkhidden:hard:800'])
+def test_the_same_while_the_exposure_changes(kind, case):
+    """Up and down by a stop and a half, with white that stays white."""
+    ultra_arm.follow(case, 3326, kind=kind, frames=40 if kind == 'neon' else 15, spoil=lambda k, p: light(p, 2. ** (1.5 * np.sin(k / 4))))
 
 @pytest.mark.parametrize('kind', KINDS)
 @pytest.mark.parametrize('case', ['turn:hard:200', 'bird:clear:25:0.5+press'])
@@ -300,7 +306,7 @@ def test_the_search_for_a_spot_leaves_the_part_that_was_done_first(kind):
                 if count:
                     mate = [32 * (v - w) for v, w in zip(other, at)] + [1000, 0, 0, count]
                     spot.mate = ultra_arm.blob.Mate(*mate)
-                    spot.arm = spot.arm[:44] + np.array(mate, '<i4').tobytes() + spot.arm[68:]
+                    spot.arm = spot.arm[:48] + np.array(mate, '<i4').tobytes()                 # behind `light`, last in struct blob
                 for _ in range(3):
                     spot.time = 1033
                     x, y = (int(32 * v + 16 + 32 * spot.r * rng.uniform(-2, 2)) for v in at)

@@ -33,14 +33,13 @@ void open_pyramid(const uint8_t *const at[LEVELS], int shape)
     }
 }
 
-static int rows(int k) { return pyramid.end[k] - pyramid.top[k]; }
 static int8_t *level(struct detail *d, int k) { return k == W160 ? d->wide : k == W80 ? d->small->half : d->small->quarter; }
 static struct detail *set(int number) { return &kept[number - 1]; }
 
 static void add_up(struct detail *d, int smallest)
 {
     for (int k = W160; k <= smallest; k++)
-        d->total[k] = sum_of_sizes(level(d, k), columns(k), columns(k), rows(k));
+        d->total[k] = sum_of_sizes(level(d, k), columns(k), columns(k), rows_of(k));
 }
 
 /* The light has changed by so much at once: what is kept of the last frames is brought to it. */
@@ -51,7 +50,7 @@ void relight_scene(int light)
             continue;
         const int smallest = i == scene.last || i == scene.before.set ? W40 : W160;
         for (int k = W160; k <= smallest; k++)
-            for (int8_t *p = level(set(i), k), *end = p + rows(k) * columns(k); p != end; p++)
+            for (int8_t *p = level(set(i), k), *end = p + rows_of(k) * columns(k); p != end; p++)
                 *p = clamp(*p * light >> 12, -127, 127);
         add_up(set(i), smallest);
     }
@@ -60,7 +59,7 @@ void relight_scene(int light)
 /* Mean truncated difference, 1/256 level, where both pictures overlap, b shifted by (dx, dy) against a. every: that many rows apart, 1 or 2; apart: and every second column. */
 static int difference(int a, int b, int k, int dx, int dy, int cap, int every, int apart)
 {
-    const int all = columns(k), w = all - away_from_zero(dx), h = (rows(k) - away_from_zero(dy) + every - 1) >> (every - 1);
+    const int all = columns(k), w = all - away_from_zero(dx), h = (rows_of(k) - away_from_zero(dy) + every - 1) >> (every - 1);
     const int8_t *p = level(set(a), k) + max(0, -dy) * all + max(0, -dx), *q = level(set(b), k) + max(0, dy) * all + max(0, dx);
     const uint32_t sum = apart ? cut_difference_apart(p, q, every * all, w, h, cap) : cut_difference(p, q, every * all, w, h, cap);
     return sum * 256 / (h * (apart ? (w + 1) / 2 : w));
@@ -101,7 +100,7 @@ static int full(int number, int least, uint8_t which[ROWS_80 / BLOCK][80 / BLOCK
     const int8_t *p = set(number)->small->half;
     const int w = columns(W80);
     int count = 0;
-    for (int j = 0; j < rows(W80) / BLOCK; j++, p += BLOCK * w)
+    for (int j = 0; j < rows_of(W80) / BLOCK; j++, p += BLOCK * w)
         for (int i = 0; i < w / BLOCK; i++) {
             count += which[j][i] = sum_of_sizes(p + i * BLOCK, w, BLOCK, BLOCK) * 256 >= (uint32_t)least * BLOCK * BLOCK;
         }
@@ -112,7 +111,7 @@ static int full(int number, int least, uint8_t which[ROWS_80 / BLOCK][80 / BLOCK
 static int enough(int number, int x, int y)
 {
     uint8_t which[ROWS_80 / BLOCK][80 / BLOCK];
-    const int all = full(number, DETAIL, which), h = rows(W80) / BLOCK, w = columns(W80);
+    const int all = full(number, DETAIL, which), h = rows_of(W80) / BLOCK, w = columns(W80);
     int stay = 0;
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w / BLOCK; i++) {
@@ -138,12 +137,12 @@ static struct found fine(int a, int b, int x, int y, int cap, const int32_t *at)
         int32_t c[5][5];
         const int8_t *m = 0, *n = 0;
         if (at) {
-            const int l = first_near((at[0] >> 6) - pyramid.left[W160], x, w, AROUND_X), t = first_near((at[1] >> 6) - pyramid.top[W160], y, rows(W160), AROUND_Y);
+            const int l = first_near((at[0] >> 6) - pyramid.left[W160], x, w, AROUND_X), t = first_near((at[1] >> 6) - pyramid.top[W160], y, rows_of(W160), AROUND_Y);
             if (l >= 0 && t >= 0) {
                 m = set(a)->wide + t * w + l;
                 n = set(b)->wide + (t + y) * w + l + x;
                 const uint32_t sum = sum_of_sizes(m, w, 2 * AROUND_X, 2 * AROUND_Y);
-                if ((uint64_t)(4 * sum) * (rows(W160) * w) < (uint64_t)(3 * set(a)->total[W160]) * (4 * AROUND_X * AROUND_Y))
+                if ((uint64_t)(4 * sum) * (rows_of(W160) * w) < (uint64_t)(3 * set(a)->total[W160]) * (4 * AROUND_X * AROUND_Y))
                     m = 0;                      /* too little there */
             }
         }
@@ -192,7 +191,7 @@ static void between(int last, int now, const int32_t *at, struct shift *out)
     }
     int cap[LEVELS];
     for (int k = W160; k <= W40; k++)
-        cap[k] = clamp(3 * (set(last)->total[k] / (rows(k) * columns(k)) + 1), 6, 60);
+        cap[k] = clamp(3 * (set(last)->total[k] / (rows_of(k) * columns(k)) + 1), 6, 60);
     /* all shifts at 40 wide. A far one is judged on a small overlap, where chance does better: it has to be clearly better */
     enum { ALL = (2 * REACH_X + 1) * (2 * REACH_Y + 1) };
     uint16_t *const c = scratch.shifts[0], *to = c;
@@ -303,7 +302,7 @@ void move_scene(const int32_t at[2], int bridge, struct shift *out)
         small++;
     set(now)->small = small;
     for (int k = W160; k <= W40; k++)
-        detail_of(pyramid.at[k] + pyramid.top[k] * (640 >> k) + 2 * pyramid.left[k], 640 >> k, columns(k), rows(k), level(set(now), k));
+        detail_of(pyramid.at[k] + pyramid.top[k] * (640 >> k) + 2 * pyramid.left[k], 640 >> k, columns(k), rows_of(k), level(set(now), k));
     add_up(set(now), W40);
     const int old = bridge ? scene.before.set : 0, x = scene.before.x, y = scene.before.y, frames = scene.before.frames, last = scene.last;
     scene.before.set = 0;
@@ -327,23 +326,7 @@ void move_scene(const int32_t at[2], int bridge, struct shift *out)
 void take_brightness(uint8_t to[ROWS_40 * 40])
 {
     const uint8_t *p = pyramid.at[W40] + pyramid.top[W40] * 80 + 2 * pyramid.left[W40];
-    for (int j = rows(W40); j; j--, p += 80 - 2 * columns(W40))
+    for (int j = rows_of(W40); j; j--, p += 80 - 2 * columns(W40))
         for (int i = columns(W40) / 2; i; i--, p += 4)
             *to++ = p[0], *to++ = p[1];
-}
-
-/* How much brighter b is than a, both from take_brightness(), counted only where both show the same if the content moved by (dx, dy). */
-int brighter(const uint8_t *a, const uint8_t *b, int dx, int dy)
-{
-    const int x = (dx + 8 * SUB) >> 8, y = (dy + 8 * SUB) >> 8, all = columns(W40), w = all - away_from_zero(x), h = rows(W40) - away_from_zero(y);
-    if (min(w, h) < 4)
-        return UNLIT;
-    a += max(0, -y) * all + max(0, -x);
-    b += max(0, y) * all + max(0, x);
-    uint32_t dark = 0, light = 0;
-    for (int j = 0; j < h; j++, a += all - w, b += all - w)
-        for (const uint8_t *end = a + w; a != end; )
-            dark += *a++, light += *b++;
-    dark = max(dark, 1);
-    return clamp((light * UNLIT + dark / 2) / dark, UNLIT / 16, 16 * UNLIT);
 }

@@ -88,12 +88,12 @@ SET = 160 * 106 + 16 + 4 * 4 + 4          # bytes of struct detail; the last wor
 LOOKS, LOOK_BYTES = tracker.STACK + 0x10000, 44 + 3 * (14 ** 2 + 22 ** 2 + 11 ** 2) + 1 + 2 * 2 * 34 + 2 * 4 * 3 + 2 * 3 + 6 + 1024      # struct appearance: x, y, light, kept[2], scale[3][2], samples, stayed, made, sum, least, greatest, packed
 AREAS = 0, 2 * (33 * 33 * 9 + 8), 0                   # bytes in union scratch where surface() leaves the costs of the three areas
 
-SPOT = 'r', 'mass', 'dx', 'dy', 'even', 'every', 'rough', 'tone', 'tone_cb', 'tone_cr', 'toned', 'mate_x', 'mate_y', 'mate_time', 'mate_vx', 'mate_vy', 'mate_count'     # words of struct blob
+SPOT = 'r', 'mass', 'dx', 'dy', 'even', 'every', 'rough', 'tone', 'tone_cb', 'tone_cr', 'toned', 'light', 'mate_x', 'mate_y', 'mate_time', 'mate_vx', 'mate_vy', 'mate_count'     # words of struct blob
 TRACKER = ('x', 'y', 'state', 'px', 'py', 'vx', 'vy', 'ux', 'uy', 'steady_x', 'steady_y', 'course_x', 'course_y', 'ahead_x', 'ahead_y', 'ahead_set', 'ghost_x', 'ghost_y', 'ghost_set', 'trial_x', 'trial_y', 'trial_set',
-           'time', 'dt', 'gap', 'owed', 'agreed', 'still', 'walked', 'part', 'whole', 'adrift', 'known', 'unseen', 'seen_at', 'pressed', 'tried', 'gone', 'sure_at', 'own', 'turned', 'renewed', 'changed', 'kept_for', 'slow',
+           'time', 'dt', 'gap', 'lit_at', 'lit_x', 'lit_y', 'lit_seen', 'middle', 'agreed', 'still', 'walked', 'part', 'whole', 'adrift', 'known', 'unseen', 'seen_at', 'pressed', 'tried', 'gone', 'sure_at', 'own', 'turned', 'renewed', 'changed', 'kept_for', 'slow',
            'shift_x', 'shift_y', 'plain')            # words of struct tracker
 SIZE = 'total', 'rate', 'base', 'taken', 'detail', 'mean', 'time', 'missed', 'steady', 'wants', 'cost', 'fits'          # words of struct grown, and behind them off; in front of it learned and known_at
-SPOTS, SPOT_BYTES = tracker.STACK + 0x18000, 4 * 17
+SPOTS, SPOT_BYTES = tracker.STACK + 0x18000, 4 * 18
 
 def same(what, a, b):
     """The same for arrays."""
@@ -195,11 +195,6 @@ class Beside:
             arm.run('relight_scene', k)
             compare(m)
         s.put_beside(anchor.SceneMotion, 'relit', relit)
-        def brighter(r, a, b, dx, dy):
-            arm.uc.mem_write(ROOM + 0x100, a.astype(np.uint8).tobytes())
-            arm.uc.mem_write(ROOM + 0x600, b.astype(np.uint8).tobytes())
-            equal('brighter', r, s.run('light', 'brighter', ROOM + 0x100, ROOM + 0x600, dx, dy))
-        s.put_beside(anchor, 'brighter', brighter)
 
     # the looks ----------------------------------------------------------------------------------------
     def put_look(s, slot, look):
@@ -295,9 +290,10 @@ class Beside:
     def put_spot(s, slot, b):
         """The spot (or the tones) as the ARM code has it, at a place of the test's. What the tracker writes into it is taken over."""
         at = SPOTS + SPOT_BYTES * slot
-        v = list(struct.unpack('<17i', b.arm[:68]))
-        v[0], v[2], v[3] = b.r, b.dx if b.r else v[2], b.dy if b.r else v[3]
-        s.arm.uc.mem_write(at, struct.pack('<17i', *v) + b.arm[68:])
+        v = list(struct.unpack('<18i', b.arm[:72]))
+        v[0], v[2], v[3], v[11] = b.r, b.dx if b.r else v[2], b.dy if b.r else v[3], anchor.ONE
+        s.arm.uc.mem_write(at, struct.pack('<18i', *v) + b.arm[72:])
+        s.arm.put('picture_light', b.lit)
         arm_tones = getattr(b, 'arm_tones', None)
         if arm_tones:
             s.arm.uc.mem_write(s.arm.sym['tones'], arm_tones)
@@ -307,7 +303,7 @@ class Beside:
         b.arm = bytes(s.arm.uc.mem_read(SPOTS + SPOT_BYTES * slot, SPOT_BYTES))
         if isinstance(b, blob.Tones):
             b.arm_tones = bytes(s.arm.uc.mem_read(s.arm.sym['tones'], 6 * 1024))
-        v = dict(zip(SPOT, struct.unpack('<17i', b.arm)))
+        v = dict(zip(SPOT, struct.unpack('<18i', b.arm)))
         equal('r', int(b.r), v['r'])
         if not b.r:
             return
@@ -317,7 +313,7 @@ class Beside:
         if type(b) is blob.Blob:
             equal('tone', [int(t) for t in b.tone], [v['tone'], v['tone_cb'], v['tone_cr']])
             m = b.mate
-            equal('mate', tuple(map(int, dataclasses.astuple(m))) if m else 0, tuple(v[n] for n in SPOT[11:]) if m else v['mate_count'])
+            equal('mate', tuple(map(int, dataclasses.astuple(m))) if m else 0, tuple(v[n] for n in SPOT[12:]) if m else v['mate_count'])
         else:
             for k, a in enumerate((b.own, b.other, b.table)):
                 same('tones', np.asarray(a), np.frombuffer(b.arm_tones, '<u2')[k * 1024:][:1024])
@@ -326,6 +322,7 @@ class Beside:
         arm, B, T = s.arm, blob.Blob, blob.Tones
         def made(before, _, b, pyramid, x, y, most=blob.SIZES[-1]):
             s.open(pyramid)
+            arm.put('picture_light', anchor.ONE)
             s.run('Blob', 'new_blob', SPOTS, x, y, most, cost=b.ops)
             s.got_spot(0, b)
         s.shadow(B, '__init__', lambda *_, **kw: 0, made)
@@ -369,6 +366,7 @@ class Beside:
             s.open(pyramid)
             b, u, v, g = r
             arm.put(ROOM + 32, x, y)
+            arm.put('picture_light', anchor.ONE)
             s.run('press', 'press_spot', SPOTS, ROOM + 64, ROOM + 32, cost=b.ops)
             equal('meant', (u, v), arm.ints(ROOM + 32, 2))
             equal('grain', tuple(map(int, (g.r, g.usual, g.x, g.y, g.dx, g.dy))) if g else 0, arm.ints(ROOM + 64, 6) if g else arm.ints(ROOM + 64, 1)[0])

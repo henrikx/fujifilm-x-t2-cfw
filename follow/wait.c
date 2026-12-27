@@ -21,6 +21,7 @@ enum { NEAR = 3, MOST = 4,              /* depths of field that fit; the subject
        IN_FOCUS = 1, NOT_IN_FOCUS = 2, PICKED = 4,      /* PICKED too: our distance has taken the place of the sensor stage's pick */
        REST = 500, ASIDE = 10,          /* ms and depths of field: so long at rest so near to the goal, the lens is there */
        NOWHERE = 1 << 20,
+       STEPS = 3, AWAY = 12, LEAVES = 500,       /* readings, each farther than the one before; depths of field, all three times one, of four two times; ms for which the lens goes after them */
        GREW = 8, BEFORE = 1000,         /* by an eighth against the mean of so many ms: the subject has come nearer */
        /* the short search */
        REACH = 10, STEP = 250,          /* depths of field: how far at most; a hundred times that from picture to picture at most, if the lens can go so slowly */
@@ -132,6 +133,10 @@ static struct {
     int32_t first, first_size;          /* its distance at the press, and its size then; or a reading that was believed against the size */
     int32_t size, usual, goal_size;     /* the subject's against the press, 1/4096, told by the follower; its mean over the last BEFORE ms; what it was when `goal` was read */
     int32_t infinity;                   /* the lens's place for it */
+    int32_t recent, top;                 /* the last reading; where those began */
+    uint32_t steps;                     /* of which so many in a row went farther, step by step */
+    uint32_t left;                      /* when it last went away so */
+    uint32_t going;                     /* the lens goes after a subject that goes away */
     uint32_t real, heard;               /* this record's choice is from readings at the subject; the goal was read in it */
     uint32_t record;                    /* the last one that was ours, also one without any reading: the follower's clock then, */
     uint32_t last_time;                 /* and its time */
@@ -260,6 +265,28 @@ static __attribute__((noinline)) int as_large(int32_t four, int32_t depth)
     return four <= 4 * (at + ((at - w.goal) >> 2) + NEAR * depth);
 }
 
+/* It has become smaller since its distance was read: it has gone away. */
+static __attribute__((noinline)) int shrank(void) { return w.has_goal && (GREW + 1) * w.size < GREW * w.goal_size; }
+
+/* This distance, times 4, is no farther than the size says, about: it lags a little behind. */
+static __attribute__((noinline)) int no_farther(int32_t four, int32_t at, int32_t near)
+{
+    const int32_t most = (at - w.infinity) >> 3;
+    return four >= 4 * (at - (most > near ? most : near));
+}
+
+/* Its readings went away step by step until a moment ago. */
+static __attribute__((noinline)) int leaves(void) { return w.asked - w.left <= LEAVES; }
+
+/* It has become smaller lately, and what its own point read is, or was once when the lens was sent there since then, no farther than it is smaller than at the press, about. */
+static int goes(int32_t near)
+{
+    const int32_t way = w.first > w.infinity ? w.first - w.infinity : 0;
+    const int lately = (GREW + 1) * w.size < GREW * w.usual;
+    w.going &= lately;
+    return leaves() || w.going || (lately && no_farther(4 * w.goal, w.infinity + (int32_t)divide((uint64_t)way * w.size, w.first_size), near));
+}
+
 /* It has grown since the press, and this is much farther than it can be then: the point is on its edge, and reads something of what is behind it. */
 static int is_short(int32_t distance)
 {
@@ -269,11 +296,11 @@ static int is_short(int32_t distance)
 
 static void begin_with(int32_t distance) { w.first = distance, w.first_size = w.size; }
 
-/* How far a reading is from the expected distance, or, if it has come nearer, from anywhere between that and the recent one: it may have stopped any time since. In misfit()'s units. */
+/* How far a reading is from the expected distance, or, if it has come nearer or gone away, from anywhere between that and the recent one: it may have stopped any time since. In misfit()'s units. */
 static int64_t beside_the_way(const struct expected *e, int32_t twice)
 {
     const int64_t m = misfit(e, twice), here = m + (int64_t)e->way * e->ms;
-    if (!grew())
+    if (!grew() && !shrank() && !leaves())
         return size(m);
     if ((m > 0) != (here > 0))
         return 0;
@@ -310,7 +337,8 @@ static uint32_t allowed(const struct record *r, uint32_t has, uint32_t near, int
                 if (near >> k & 1 && (first < 0 || away[k] < away[first] || (away[k] == away[first] && p[k].distance > p[first].distance)))
                     first = k;
         w.settling = time;
-        begin_with(w.early[0] = p[first].distance);
+        begin_with(w.early[0] = w.recent = w.top = p[first].distance);
+        w.steps = 0;
         w.early_count = 1;
         forget();
         w.seen.count = 0;
@@ -328,6 +356,32 @@ static uint32_t allowed(const struct record *r, uint32_t has, uint32_t near, int
         }
         near &= ~(1u << follower);
         own = 0;
+    }
+    /* The size is late when it goes away from very near: the picture becomes blurred first. But then the readings go away step by step, which nothing behind a subject at rest does. See Wait.allowed(). */
+    int best = -1;
+    int32_t most = INT32_MIN;
+    for (int k = 0; k < POINTS; k++)
+        if (near >> k & 1) {
+            const int32_t d = p[k].distance;
+            if (d > most)
+                most = d, best = k;
+        }
+    if (own)
+        best = follower;
+    const int going = w.steps >= STEPS;
+    if (near && (own || going)) {                       /* only its own point can begin it: beside something at rest a wall may slope away */
+        const int32_t d = p[best].distance, step = w.recent - d;
+        if ((sure || going) && step >= depth && step <= (w.recent - w.infinity) >> (going ? 1 : 2) && most <= (w.steps ? w.top - (int32_t)w.steps * depth : w.recent))
+            w.steps++;
+        else
+            w.steps = 0, w.top = d;
+        w.recent = d;
+        if (w.steps >= STEPS && (int32_t)(w.steps - 2) * (w.top - d) >= AWAY * depth) {
+            w.left = time;
+            forget();
+            w.own = own ? time : w.own;
+            return use(time, 2 * d, best);
+        }
     }
     if (own) {
         const uint32_t ms = time - w.own;
@@ -348,13 +402,15 @@ static uint32_t allowed(const struct record *r, uint32_t has, uint32_t near, int
     expect(&e, &w.seen, (int32_t)(time - last) < 0 ? time : last, depth, 2);
     const int64_t unit = 4 * (int64_t)depth * e.per, moved = e.moved < (MOST - 1) * unit ? e.moved : (MOST - 1) * unit;
     uint32_t fits = 0;
-    for (int k = POINTS; k--;)
-        if (near >> k & 1 && beside_the_way(&e, 2 * p[k].distance) <= NEAR * unit + moved)
+    for (int k = POINTS; k--;) {
+        const int32_t four = 4 * p[k].distance;
+        if (near >> k & 1 && (beside_the_way(&e, four / 2) <= NEAR * unit + moved
+            || ((!own || k == follower) && four > e.at && as_large(four, depth))))              /* or nearer, and as much larger */
             fits |= 1u << k;
-    const uint32_t larger = own ? 1u << follower : near;
-    for (int k = POINTS; k--;)                          /* nearer, and as much larger */
-        if (larger >> k & 1 && 4 * p[k].distance > e.at && as_large(4 * p[k].distance, depth))
-            fits |= 1u << k;
+    }
+    if (own && 4 * p[follower].distance < e.at && shrank() && no_farther(4 * p[follower].distance, by_size(), NEAR * depth))        /* farther, and as much smaller; only its own point: those beside it see what is behind something small */
+        if (!(fits >> follower & 1))
+            w.seen.count = 0, fits |= 1u << follower;                   /* from here on it is there, not on its way between the two */
     if (own) {
         const int32_t d = p[follower].distance;
         if (fits >> follower & 1) {
@@ -370,7 +426,7 @@ static uint32_t allowed(const struct record *r, uint32_t has, uint32_t near, int
             return use(time, 2 * d, follower);
     } else if (near && (!w.has_own || time - w.own > SILENT)) {
         const uint32_t from = fits ? fits : near;
-        int best = -1;
+        best = -1;
         for (int k = 0; k < POINTS; k++)
             if (from >> k & 1 && (best < 0 || size(misfit(&e, 2 * p[k].distance)) < size(misfit(&e, 2 * p[best].distance))))
                 best = k;
@@ -438,14 +494,15 @@ void on_choose(struct record *r)
     const uint32_t may = allowed(r, has, near, follower, away, sure);
     w.real = may && !(may & ~near);
     const int own = follower >= 0 && may >> follower & 1;
-    if (own && sure) {
+    const int stepped = w.left == r->time;
+    if (stepped || (own && (sure || leaves()))) {
         w.heard = w.has_goal = 1;
-        w.goal = r->point[follower].distance;
+        w.goal = stepped ? w.recent : r->point[follower].distance;
         w.goal_size = w.size;
     } else if (w.real && (own || !outside(r))) {
         const int32_t now = own ? 4 * r->point[follower].distance : recent_distance(&w.seen);
         if (away_from_zero(now - 4 * w.goal) > 4 * NEAR * r->depth) {
-            if (!as_large(now, r->depth))
+            if (!as_large(now, r->depth) && !(shrank() && no_farther(now, by_size(), NEAR * r->depth)))
                 w.has_goal = 0;         /* the focus goes somewhere else, and nobody is sure that this is the subject */
             else if (sure && GREW * (w.size - w.usual) <= w.usual) {            /* it stands again */
                 const int32_t last = w.seen.seen[w.seen.count - 1].distance / 2, at = by_size();
@@ -456,7 +513,7 @@ void on_choose(struct record *r)
     }
     if (burst && !may && !at_side(r, sure))
         return;
-    if (!burst && has && !may && w.used && !outside(r)) {
+    if (!burst && (w.has_goal ? has : near) && !may && w.used && !outside(r)) {     /* its distance not known, and nothing near it: only a scan finds it again */
         w.has_refused = 1;
         w.refused = r->time;
     }
@@ -758,11 +815,14 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
                 else if (side && time - v->off > HELD)
                     v->has_goal = side = 0;                      /* it does not get there */
             }
+            const int32_t output = o->output;
             if (!side && r->request == AF_C && sure && !r->status && grew()) {              /* it comes nearer: the original takes that for an outlier, or nothing can be read so far out of focus */
                 const int32_t to = by_subject && !heard ? recent_distance(&v->seen) / 4 : by_size();
                 if (to - o->output > near)
                     o->output = to;
             }
+            if (goes(near) && !side && r->request == AF_C && (sure || leaves()) && !r->status && (heard || !by_subject) && output - v->goal > near)
+                o->output = v->goal, v->going = 1;      /* the same when it goes away, but only to what its own point has read; also if nothing can be read while the lens is on its way there */
             if (side) {
                 held = there ? v->press : shared.held;           /* once the lens has been there, not before: the size would be taken out of focus */
                 if (v->away && !SEARCHED(scan) && (away <= depth || time - v->last > HELD)) {

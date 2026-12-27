@@ -727,6 +727,11 @@ class Wait:
     one. While the follower is not sure a farther one counts an eighth: so no refusal of the follower's own point lasts.
     The same eighth lets the points beside it speak when its own is silent, but not while the follower is sure: then the subject looks
     as sharp as at the press, and what is measured beside it is something else.
+    Going away is the dangerous direction: the edge of a point sees what is behind the subject all the time. So a farther reading is right at once only when it is the follower's own point's,
+    and when the subject has become smaller by a ninth since its distance was read, and the reading is no farther than that says (as_small()); the lens is sent only to what was read (goes()).
+    The size is late: from very near it becomes blurred before it has become smaller by a ninth. But then the readings go away step by step (allowed(), leaves()): three in a row, each
+    farther than the one before by a depth of field and by no more than a quarter of the way to infinity, and no point beside it that still reads where that began. Something behind a subject
+    at rest comes as one leap, or up and down. These are right at once, also of the points beside it if they agreed with its own when that was read last, and the lens is sent there.
     When it has grown by an eighth since the press, a reading of its own point that is much farther than it can be then (short()) counts an eighth too, and else as
     no reading: a point on the subject's edge sees half of the background.
     lost, sure_of_it: set by the caller for every record: the follower has no match, and its match looks like the subject as
@@ -736,7 +741,8 @@ class Wait:
 
     What the original does with a refusal: as with a point that could not be measured. After about 2 s of that it would give up phase
     detection and move the lens through its range (record +0x158c = 0). holds() says when that must not happen: it is this rule that
-    left out readings, not the measurement that failed. If nothing at all can be measured the original goes on as always.
+    left out readings, not the measurement that failed. If nothing at all can be measured the original goes on as always; also if the subject's distance is not known
+    and only points farther than one from the follower's can be measured, else nothing would ever find it again (docs/going-nearer.md).
 
     In a burst (records of kind 2, after a half press of the same press) the rule goes on, but only ever prefers: where it would allow
     nothing, the original has all its points. Refused there, a subject lost for 2 s would send the camera into a contrast scan
@@ -772,6 +778,7 @@ class Wait:
     HELD = 1000                 # ms for which a refusal keeps the original from its scan
     REST, ASIDE = 500, 10       # ms and depths of field
     GREW, BEFORE = 8, 1000      # by an eighth against the mean of so many ms: it has come nearer
+    STEPS, AWAY, LEAVES = 3, 12, 500    # readings, each farther than the one before; depths, all three times one, of four two times; ms for which the lens goes after them
     GONE, GAP = 1000, 250     # ms without a result of the follower: it has stopped; and the most that such a time counts for the follower
 
     def __init__(s):
@@ -783,6 +790,9 @@ class Wait:
         s.since = s.own = s.asked = None                # times: of the last reading used, of the follower's point, of the last record
         s.start = None                                  # time of the first record
         s.base = 0, 4096                                # the subject's distance at the press, and its size then; or a reading that was believed against the size
+        s.recent, s.steps, s.top = 0, 0, 0              # the last reading; so many in a row went farther, step by step; where they began
+        s.leaving = -float('inf')                       # time of the last record in which it went away so
+        s.going = False                                 # the lens goes after a subject that goes away
         s.known = s.beside = -float('inf')              # times: of the last record with a sure follower (by its clock), of the last one held at the side
         s.refused = -float('inf')                       # time of the last record in which something was measured, and nothing allowed, or that was held at the side
         s.goal = s.steer = s.off = None                 # the subject's distance; where the lens shall go now; since when it is not at the goal
@@ -815,19 +825,19 @@ class Wait:
         s.depth = choice.depth
         allowed = s.allowed(choice, time, window, points, follower)
         s.real = bool(allowed) and all(max(abs(p[0] - follower[0]), abs(p[1] - follower[1])) <= 1 for p in allowed)
-        s.read = follower in allowed and s.sure_of_it
+        s.read = s.leaving == time or follower in allowed and (s.sure_of_it or s.leaves(time))
         if s.read:
-            s.goal, s.goal_size = points[follower][1], s.size
+            s.goal, s.goal_size = s.recent if s.leaving == time else points[follower][1], s.size
         elif s.real and s.goal is not None and (follower in allowed or not s.outside(follower)):
             now = points[follower][1] if follower in allowed else np.median([d for _, d in s.vote.seen[-3:]])
             if abs(now - s.goal) > s.NEAR * s.depth:
-                if not s.as_large(now):
+                if not s.as_large(now) and not s.as_small(now):
                     s.goal = None                                       # the focus goes somewhere else, and nobody is sure that this is the subject
                 elif s.sure_of_it and s.GREW * (s.size - s.usual) <= s.usual and s.confirms(s.vote.seen[-1][1]):
                     s.goal, s.goal_size = int(s.vote.seen[-1][1]), s.size         # it stands again, and its distance is known: nothing much nearer is right from here on
         if burst:
             return allowed if allowed or s.at_side(follower, s.sure_of_it) else None
-        if window and not allowed and s.since is not None and not s.outside(follower):
+        if window and not allowed and s.since is not None and not s.outside(follower) and (s.goal is not None or any(max(abs(p[0] - follower[0]), abs(p[1] - follower[1])) <= 1 for p in window)):
             s.refused = time
         return allowed
 
@@ -844,6 +854,29 @@ class Wait:
     def as_large(s, distance):
         """It has come nearer, and that is no nearer than it has become larger, about."""
         return s.grew() and distance <= s.by_size() + (s.by_size() - s.goal) // 4 + s.NEAR * s.depth
+
+    def shrank(s):
+        """Since its distance was read."""
+        return s.goal is not None and (s.GREW + 1) * s.size < s.GREW * s.goal_size
+
+    def no_farther(s, distance, at):
+        """Than the size says, about: it lags a little behind."""
+        return distance >= at - max((at - s.INFINITY) // 8, s.NEAR * s.depth)
+
+    def as_small(s, distance):
+        """It has gone away, and that is no farther than it has become smaller, about."""
+        return s.shrank() and s.no_farther(distance, s.by_size())
+
+    def leaves(s, time):
+        """Its readings went away step by step until a moment ago."""
+        return time - s.leaving <= s.LEAVES
+
+    def goes(s):
+        """It has become smaller lately, and what its own point read is, or was once when the lens was sent there since then, no farther than it is smaller than at the press, about."""
+        first, size = s.base
+        lately = (s.GREW + 1) * s.size < s.GREW * s.usual
+        s.going = s.going and lately
+        return s.leaves(s.asked) or s.going or lately and s.no_farther(s.goal, s.INFINITY + max(first - s.INFINITY, 0) * s.size // size)
 
     def confirms(s, distance):
         """It has come about as much nearer as it has become larger."""
@@ -907,6 +940,8 @@ class Wait:
                     target = int(np.median([d for _, d in s.vote.seen[-3:]])) if by_subject and not read else s.by_size()
                     if target - output > s.NEAR * s.depth:
                         s.steer = target                                # it comes nearer: the original takes that for an outlier, or nothing can be read so far out of focus
+                if s.goes() and not side and mode == pc.MODE and (s.sure_of_it or s.leaves(time)) and not s.lost and (read or not by_subject) and output - s.goal > s.NEAR * s.depth:
+                    s.steer, s.going = s.goal, True                     # the same when it goes away, but only to what its own point has read; also if nothing can be read while the lens is on its way there
                 if side:
                     s.refused = s.beside = time
                     if not real:
@@ -935,6 +970,7 @@ class Wait:
                 return set()
             first = follower if own is not None else min(near, key=lambda p: (away(p), -points[p][1]))
             s.pressed, s.early = time, [points[first][1]]
+            s.recent, s.steps, s.top = s.early[0], 0, s.early[0]
             s.forget()
             s.vote.seen = []
             s.own = time if own is not None else None
@@ -949,6 +985,19 @@ class Wait:
         if own is not None:
             passed = min(time - s.own, s.LONGEST)               # the records between without a reading count for this one
             s.own = time
+        going = s.steps >= s.STEPS
+        if own is not None or near and going:                   # only its own point can begin it: beside something at rest a wall may slope away
+            best = follower if own is not None else max(near, key=lambda p: points[p][1])
+            d, most = points[best][1], max(points[p][1] for p in near)
+            if (s.sure_of_it or going) and depth <= s.recent - d <= (s.recent - s.INFINITY) // (2 if going else 4) and most <= (s.top - s.steps * depth if s.steps else s.recent):
+                s.steps += 1
+            else:
+                s.steps, s.top = 0, d
+            s.recent = d
+            if s.steps >= s.STEPS and (s.steps - 2) * (s.top - d) >= s.AWAY * depth:
+                s.leaving = time
+                s.forget()
+                return s.use(time, d, best)
         if own is not None and s.sure_of_it and (time - s.pressed < s.SETTLE or len(s.early) < s.SOME and time - s.pressed < 3 * s.SETTLE):
             s.early.append(own)
             s.vote.seen = []
@@ -959,11 +1008,15 @@ class Wait:
         gate = (s.NEAR - 1 + min(slack, 4)) * depth
         here = np.median([d for _, d in s.vote.seen[-3:]])
         off = lambda p: points[p][1] - x
-        if s.grew():                                    # it may have stopped any time since: anywhere between the recent distance and the expected one is right
+        if s.grew() or s.shrank() or s.leaves(time):  # it may have stopped any time since: anywhere between the recent distance and the expected one is right
             off = lambda p: 0 if min(here, x) <= points[p][1] <= max(here, x) else min(points[p][1] - x, points[p][1] - here, key=abs)
         fits = {p for p in near if abs(off(p)) <= gate + 1e-6}                      # the camera code counts in whole numbers
         if s.grew():                                    # nearer, and as much larger
             fits |= {p for p in ([follower] if own is not None else near) if here < points[p][1] and s.as_large(points[p][1])}
+        if own is not None and own < here and s.as_small(own):      # farther, and as much smaller; only its own point: those beside it see what is behind something small
+            if follower not in fits:
+                s.vote.seen = []                                    # from here on it is there, not on its way between the two
+            fits |= {follower}
         if own is not None:
             if follower in fits:
                 s.spoken -= passed / 2

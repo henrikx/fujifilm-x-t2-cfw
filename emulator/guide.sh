@@ -41,6 +41,6 @@ scene() {                                                      # Fuji's only onc
 wrong() { sed -n 's/^ *[0-9]* WRONG: \(.*\) | lens .*/\1/p' "$1"; }
 export -f one scene wrong
 rm -f work/guide/*.txt work/guide/*.lock
-for s in ${SCENES:-lists sides middle long side_0 side_1 side_11 side_12 in_a_scan after_full after_burst next_press on_first half_first on_first_no_ae half_first_no_ae on_picture both_picture on_burst both_burst both_focus side_again side_picture grows grows_side grows_at_side grows_picture grows_again from_side between_scans}; do
+for s in ${SCENES:-lists sides middle long side_0 side_1 side_11 side_12 in_a_scan after_full after_burst next_press on_first half_first on_first_no_ae half_first_no_ae on_picture both_picture on_burst both_burst both_focus side_again side_picture grows shrinks there_and_back grows_side grows_at_side grows_picture grows_again from_side between_scans}; do
   for b in "${builds[@]}"; do [ "$b $s" = 'stock from_side' ] || [ "$b $s" = 'stock between_scans' ] || echo "$s $b"; done
 done | xargs -P "${JOBS:-4}" -L 1 bash -c 'one "$0" "$1"' && echo 'THE GUIDE: all good' || { echo 'THE GUIDE: WRONG, see above'; exit 1; }

@@ -2,11 +2,12 @@
 """Going nearer fast: the camera goes from one distance to another, in a closed loop. The lens goes where the focus says, the pictures are blurred by where it is,
 and the readings come from these pictures.
 
-  nice work/venv/bin/python -I sim/rebuild/nearer.py FILE FIRST LAST [CASE ...]        seeds FIRST to LAST - 1; JOBS processes; results are added to FILE (json lines)
+  nice work/venv/bin/python -I sim/rebuild/nearer.py FILE FIRST LAST [CASE ... | away]        seeds FIRST to LAST - 1; JOBS processes; results are added to FILE (json lines)
   nice work/venv/bin/python -I sim/rebuild/nearer.py show FILE [FILE ...]
   nice work/venv/bin/python -I sim/rebuild/nearer.py one WHO CASE SEED                 record by record
 
-CASE: FROM:TO:MS in metres, e.g. 3:.4:2000; WHO=ultra,fuji,single of the environment; also far away again (.4:3:2000), still (1:1:1000), and :cross behind it, something goes by.
+CASE: FROM:TO:MS in metres, e.g. 3:.4:2000; WHO=ultra,fuji,single of the environment; also away (.4:3:2000), still (1:1:1000), there and back
+(3:.4:3:1000: a second each way and PAUSE between), and :cross behind it, something goes by.
 The subject is flat: a photograph's detail of 700 to 1000 pixels on 15 to 45 cm, so that detail appears when near; every third one is a narrow box with a plain dark panel. Behind it another photograph.
 The hand shakes and walks. The lens as a 35 mm f/2 has it, 5 units in a depth of field; a picture every 16.7 ms of which 45 % are left out.
 ASSUMED: the lens goes 600 depths of field a second (SPEED) after 20 ms; a record every 33 ms, from the picture before; phase detection as far as sim/readings.py can shift, 60 depths (SHIFTS=17: 170).
@@ -18,7 +19,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', '
 import point_choice as pc
 DEPTH, UNIT = 5, 344                        # the lens: units in a depth of field, 1/100 um in one
 pc.DEPTH, pc.UNIT, pc.LENS = DEPTH, UNIT, 35 * 35 * 10000 // UNIT
-import anchor, bench, chase, guard, guard_bench, photos, readings
+import anchor, bench, chase, guard, guard_bench, photos, readings, scene3d, shown
 from size_scenes import ease
 
 readings.PER_UNIT = .424 * UNIT / 100 / 2 / (1000 * readings.SENSOR / 640)
@@ -26,8 +27,9 @@ readings.SHIFTS = int(os.environ.get('SHIFTS', 6))
 SPEED = float(os.environ.get('SPEED', 600)) * DEPTH / 1000          # units a ms
 MODEL = os.environ.get('MODEL', 'likely')
 W, H, FOCAL, START, HOLD, EVERY = 640, 480, photos.FOCAL, 1200, 2000, 28
-SCAN = 2000                                 # ms of a contrast scan
+SCAN = 2000                                 # ms of a contrast scan; the lens is there before the first picture after it
 RIGHT = 3                                   # depths of field
+PAUSE = 500                                 # ms, before it goes back
 PANORAMAS = {**photos.FIRST, **photos.SECOND, **photos.THIRD}
 
 def place_of(metres):
@@ -78,10 +80,20 @@ class Plane:
         i = j * n + i
         return (flat[i] * (1 - e) + flat[i + 1] * e) * (1 - f) + (flat[i + n] * (1 - e) + flat[i + n + 1] * e) * f, inside
 
+def parts(case):
+    """The distances, then the ms from one to the next; and what else."""
+    p = case.split(':')
+    more = p[-1:] if p[-1].isalpha() else []
+    return [float(v) for v in p[:len(p) - len(more)]], more
+
+def lasts(case):
+    *places, ms = parts(case)[0]
+    return (len(places) - 1) * (ms + PAUSE) - PAUSE
+
 class Scene:
     def __init__(s, case, seed):
-        a, b, ms, *more = case.split(':')
-        s.a, s.b, s.ms, s.seed = float(a), float(b), float(ms), seed
+        (*s.way_points, s.leg), more = parts(case)
+        s.a, s.b, s.ms, s.seed = s.way_points[0], s.way_points[-1], lasts(case), seed
         rng = np.random.default_rng((seed, 71))
         names = sorted(PANORAMAS)
         def detail(name, w, h):
@@ -104,19 +116,19 @@ class Scene:
                     picture[y:y + 26, x:x + int(rng.integers(5, 14))] = 200
         s.front, s.wide, s.high = Plane(picture, wide), wide, wide * h / w
         s.behind = float(rng.uniform(.8, 4))                                                # m behind it
-        s.back = Plane(detail(names[two], 2400, 1400), 2.6 * (s.a + s.behind))
+        s.back = Plane(detail(names[two], 2400, 1400), 2.6 * (max(s.way_points) + s.behind))
         s.cross = Plane(detail(names[two], 700, 1000), .3) if more else None      # :cross: something 30 cm wide goes by, half as far away, 1 m a second
         s.way = 1 if rng.random() < .5 else -1
         s.aim = float(rng.uniform(-.25, .25) * s.wide), float(rng.uniform(-.25, .25) * s.high)      # what is pressed on, from its middle
         s.cam, s.roll = bench.with_tremor((seed, 'nearer').__repr__(), bench.tremble(rng, 1))
         p, q = rng.uniform(0, 6, 3), rng.uniform(.6, 1.3, 2)
-        moves = lambda t: ease(t, START - 100, 300) * (1 - ease(t, START + s.ms - 100, 400)) if s.ms and s.a != s.b else 0.
+        moves = lambda t: ease(t, START - 100, 300) * (1 - ease(t, START + s.ms - 100, 400)) if s.ms and len(set(s.way_points)) > 1 else 0.
         s.sway = lambda t: (.012 * q[0] * np.sin(2 * np.pi * .95 * t / 1000 + p[0]) * moves(t) + .002 * np.sin(t / 500 + p[2]), .010 * q[1] * np.sin(2 * np.pi * 1.9 * t / 1000 + p[1]) * moves(t))
         s.end = START + s.ms + HOLD
         s.zero = s.cam(0), s.sway(0)
 
     def distance(s, t):
-        return s.a + (s.b - s.a) * ease(t, START, s.ms)
+        return s.a + sum((b - a) * ease(t, START + k * (s.leg + PAUSE), s.leg) for k, (a, b) in enumerate(zip(s.way_points, s.way_points[1:])))
 
     def off(s, t):
         """Of the picture's middle from the pressed place: pixels by turning, metres by moving. The photographer keeps the subject about in the middle, with half of the sway left."""
@@ -164,8 +176,8 @@ class Scene:
             img = img * (1 - a[..., 3:]) + a[..., :3]
             places = np.where(inside > .5, place_of(n), places).astype(np.float32)
         img = img + np.random.default_rng((s.seed, int(t * 1000))).normal(0, 2, img.shape)
-        out = np.clip(img + .5, 0, 255).astype(np.uint8)
-        out[:chase.BAND] = out[H - chase.BAND:] = 0
+        out = scene3d.ycc(np.clip(img, 0, 255).astype(np.float32))
+        out[:chase.BAND] = out[H - chase.BAND:] = 0, 128, 128
         return out, places
 
 class Lens:
@@ -277,11 +289,11 @@ def run(a, tell=None):
             records.append((round(t), own if own is None else round(own, 1), why, r.ok, r.state, round((r.output - place_of(s.distance(t))) / DEPTH, 1), phase, s.on(before[0], *pc.point_xy(p))))
             if not phase:
                 scan = t + SCAN
-                lens.go(t + SCAN - 100, place_of(s.distance(t + SCAN) if s.on(t, *pc.point_xy(p)) else s.distance(t + SCAN) + s.behind))
+                lens.go(t + SCAN - 400, place_of(s.distance(t + SCAN) if s.on(t, *pc.point_xy(p)) else s.distance(t + SCAN) + s.behind))
         fx, fy = s.where(t)
         x, y, sure, side = f.frame(chase.Frame(img, int(round(t)), fx, fy, s.side(t), True), t)
         seen, before = (x, y, sure), (t, img, places, at)
-        rows.append((round(t), round(x - fx, 1), round(y - fy, 1), bool(sure), bool(s.on(t, x, y)), round((at - place_of(s.distance(t))) / DEPTH, 2), side, round(s.side(t), 1)))
+        rows.append((round(t), round(x - fx, 1), round(y - fy, 1), bool(sure), bool(s.on(t, x, y)), round((at - place_of(s.distance(t))) / DEPTH, 2), side, round(s.side(t), 1), round(getattr(f, 'told', 4096) / 4096, 3)))
         if tell:
             tell(rows[-1], records[-1] if records and last == t else None, f)
     return dict(who=who, case=case, seed=seed, box=s.box, side=round(s.side(0)), rows=rows, records=records)
@@ -289,17 +301,18 @@ def run(a, tell=None):
 def marks(r):
     """In numbers: see the head of the table."""
     a = np.array([[float(v) for v in x] for x in r['rows']])
-    start, stop = START, START + float(r['case'].split(':')[2])
+    start, stop = START, START + lasts(r['case'])
     t, on, sure, err = a[:, 0], a[:, 4] > 0, a[:, 3] > 0, abs(a[:, 5])
     way, after = (t >= start) & (t < stop), t >= stop
     wrong = np.flatnonzero(after & (err > RIGHT))
     ready = 0 if not len(wrong) else t[wrong[-1] + 1] - stop if wrong[-1] + 1 < len(t) else np.inf
     left = np.flatnonzero(~on)
     white = np.flatnonzero(~sure & (t > start))
-    grown = a[:, 6] / a[0, 6] / (a[:, 7] / a[0, 7])
+    grown = a[:, 6] / np.maximum(a[0, 6] * a[:, 7] / a[0, 7], min(shown.SMALLEST, a[0, 6]))         # the square has a least size
     return dict(on=on[after].mean(), end=float(on[-1]), left=t[left[0]] - start if len(left) else np.inf, green=sure[way].mean(), green_end=sure[t > t[-1] - 1000].mean(), white=t[white[0]] - start if len(white) else np.inf,
                 late=np.median(err[way]), worst=err[way].max(), sharp=(err[way] <= RIGHT).mean(), ready=ready, error_end=np.median(err[t > t[-1] - 500]), scans=sum(not x[6] for x in r['records']),
-                shift=float(np.hypot(*a[-1, 1:3]) / a[-1, 7]), size=float(np.median(grown[t > t[-1] - 500])), size_way=float(np.median(grown[way])))
+                shift=float(np.hypot(*a[-1, 1:3]) / a[-1, 7]), size=float(np.median(grown[t > t[-1] - 500])), size_way=float(np.median(grown[way])),
+                known=float(np.median((a[:, 8] / (a[:, 7] / a[0, 7]))[t > t[-1] - 500])) if a.shape[1] > 8 else 1.)      # the tracker's size, against the true one
 
 def show(files):
     rows = [json.loads(l) for f in files for l in open(f)]
@@ -315,6 +328,7 @@ def show(files):
                   f'{(q <= 300).sum()} / {(q <= 1000).sum()} / {np.isfinite(q).sum()} | {np.median(q):.0f} | {g("scans", sum):.0f} | {g("size_way", np.median):.2f} / {g("size", np.median):.2f} |')
 
 CASES = '3:.4:1000', '3:.4:2000', '3:.4:3000', '3:1:1000', '1:.4:1000'
+AWAY = '.4:3:1000', '.4:3:2000', '.4:1:1000', '1:3:1000', '3:.4:3:1000'
 
 def main():
     a = sys.argv[1:]
@@ -324,7 +338,7 @@ def main():
         def tell(row, record, f):
             print(*row, '|', *(record or ()))
         return print({k: v if not isinstance(v, float) else round(v, 2) for k, v in marks(run((a[1], a[2], int(a[3])), tell)).items()})
-    jobs = [(w, c, n) for n in range(int(a[1]), int(a[2])) for c in a[3:] or CASES for w in os.environ.get('WHO', 'ultra,fuji,single').split(',')]
+    jobs = [(w, c, n) for n in range(int(a[1]), int(a[2])) for c in (AWAY if a[3:] == ['away'] else a[3:] or CASES) for w in os.environ.get('WHO', 'ultra,fuji,single').split(',')]
     with multiprocessing.Pool(int(os.environ.get('JOBS', 6))) as pool, open(a[0], 'a') as out:
         for r in pool.imap_unordered(run, jobs, 1):
             print(json.dumps(r, default=float), file=out, flush=True)
