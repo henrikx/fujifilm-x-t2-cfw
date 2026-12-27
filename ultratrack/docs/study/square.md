@@ -1,6 +1,8 @@
 # One square on the subject: why it trailed, and how it follows now (X-T2 4.41)
 **[F]** here: measured on a recording of a test camera's screen. Other marks: [README.md](README.md). Continues part B of [stay-on-subject.md](stay-on-subject.md).
 
+In AF-S (long file only) the same code draws our square in place of the focus point's frame: `hook_frame` at `0x24f8f90`, where the rows are half as far apart, see [ultratrack-af-s.md](../ultratrack-af-s.md).
+
 ## Answer
 1. **The 330 ms were the emulator's, not the camera's.** [E, sure] Its 2D graphics chip took 144 ms for each of the two passes over the screen, a made-up speed. Meanwhile the ui waits.
    A second made-up time gave the follower only one picture in five. Both are corrected; the ui now draws again within 1-31 ms of a follower result.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # What a user does with the camera, run in the emulated one: before every build that goes to a camera, after all/build.sh. About 25 minutes (12 of them the back button scenes; they have not all been run together yet); 0 only if everything is good.
-#   ultratrack/emulator/guide.sh [BUILD ...]     BUILD: the word given to all/build.sh, locked if none is given; stock: Fuji's firmware alone
+#   ultratrack/emulator/guide.sh [BUILD ...]     BUILD: the word given to all/build.sh, locked if none is given; stock: Fuji's firmware alone. A build with the long file (locked-long) also gets the scenes af_s_...: UltraTrack in AF-S, ultratrack/emulator/single.py
 # Where a scene is wrong Fuji's firmware does the same scene: after many presses the emulator may take no more, with that one as well. The same from the same press on is told and doesn't count.
 # The scenes are in guide.py and, the last two, in ours_short_search.py. SCENES="side_1 long" for some only, JOBS=2 with little memory (one takes 0.7 GB). What each did: work/guide/SCENE-BUILD.txt
 set -uo pipefail
@@ -25,7 +25,7 @@ one() {
     *) scene "$1" "$2";;
   esac
   if tail -n 1 "$out" | grep -q "^$2 $1: good"; then tail -n 1 "$out"; return; fi
-  if [ "$2" != stock ] && [ "$1" != from_side ] && [ "$1" != between_scans ]; then
+  if [ "$2" != stock ] && [[ $1 != af_s_* ]] && [ "$1" != from_side ] && [ "$1" != between_scans ]; then
     scene "$1" stock
     if [ "$(wrong "$out")" = "$(wrong "work/guide/$1-stock.txt")" ] && wrong "$out" | grep -q 'no request' && ! wrong "$out" | grep -qv 'no request or no result\|no picture'; then
       echo "$2 $1: presses stop working, from the same one on as with Fuji's firmware alone: not ours. $(wrong "$out" | head -n 1)"; return
@@ -41,6 +41,7 @@ scene() {                                                      # Fuji's only onc
 wrong() { sed -n 's/^ *[0-9]* WRONG: \(.*\) | lens .*/\1/p' "$1"; }
 export -f one scene wrong
 rm -f work/guide/*.txt work/guide/*.lock
-for s in ${SCENES:-lists sides middle long side_0 side_1 side_11 side_12 in_a_scan after_full after_burst next_press on_first half_first on_first_no_ae half_first_no_ae on_picture both_picture on_burst both_burst both_focus side_again side_picture grows shrinks there_and_back grows_side grows_at_side grows_picture grows_again from_side between_scans}; do
-  for b in "${builds[@]}"; do [ "$b $s" = 'stock from_side' ] || [ "$b $s" = 'stock between_scans' ] || echo "$s $b"; done
+af_s=$(grep -o '^def af_s_[a-z_]*' ultratrack/emulator/single.py | cut -c5-)
+for s in ${SCENES:-lists sides middle long side_0 side_1 side_11 side_12 in_a_scan after_full after_burst next_press on_first half_first on_first_no_ae half_first_no_ae on_picture both_picture on_burst both_burst both_focus side_again side_picture grows shrinks there_and_back grows_side grows_at_side grows_picture grows_again from_side between_scans $af_s}; do
+  for b in "${builds[@]}"; do [[ $s = af_s_* && $b != *-long ]] || [ "$b $s" = 'stock from_side' ] || [ "$b $s" = 'stock between_scans' ] || echo "$s $b"; done
 done | xargs -P "${JOBS:-4}" -L 1 bash -c 'one "$0" "$1"' && echo 'THE GUIDE: all good' || { echo 'THE GUIDE: WRONG, see above'; exit 1; }

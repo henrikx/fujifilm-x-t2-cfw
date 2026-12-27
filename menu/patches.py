@@ -2,7 +2,7 @@
 """The changes to firmware 4.41 for a second tracking in the AF MODE lists, in memory only: {address: bytes}. menu/build.sh runs this."""
 import json, os, struct
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-BUILT = os.path.join(ROOT, 'work', 'menu')
+BUILT = os.environ.get('MENU_BUILT') or os.path.join(ROOT, 'work', 'menu')
 SEGMENTS = {0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 'seg_820000.bin'}
 SLOT, SLOT_LEN, CHOICE = 0x119287c, 0x1724, 0xd00       # settings: in use, and as confirmed right behind it; the choice in both
 DEFAULTS, STORED = 0xf98000, 0x10                       # what a reset copies to +0x10 of the settings

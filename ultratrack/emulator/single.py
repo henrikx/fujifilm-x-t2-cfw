@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""UltraTrack in AF-S in the whole emulated camera, started from the card's file (ultratrack/docs/ultratrack-af-s.md). guide.py runs these scenes by their names, SCENES; one alone:
+
+  emulator/python.sh ultratrack/emulator/guide.py SCENE BUILD       BUILD: with the long file, as locked-long
+
+Made up: that a measurement succeeds (s.good), and the pictures: something with detail that moves together with what is behind it, as when one recomposes. Wrong is: a point beside the subject after
+letting go, a request or an order to the lens that is not Fuji's, a square that is not at the subject, a next press that asks for nothing, more than one move for each time, anything written to flash.
+"""
+import collections, os, struct, sys
+import numpy as np
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, '..', '..', d) for d in ('all', 'menu', 'card', 'emulator')]
+import camera
+from follow import RUNNING
+
+AF_L, STEP = (6, 4), 22.4
+CHOSEN, POINT, AREA_SIZE = (0x119357e, 0x1194ca2, 0x122134e), 0x119f2e8, 0x119f2ea
+REQUEST, RESULT, SEND_EVENT, SETTINGS_SENT, PLACE = 0x1769fc8, 0x1769a44, 0xbf9df4, 0x14e5510, 0x154f9d8
+LENS = 0xd49634, 0xd493f4, 0xd49324                       # lens.py: the original's orders to the lens
+FLASH = 0xce3da4, 0xce3f28
+KIND, INDEX = 0x1d20c84, 0x1b1d78c
+
+def clouds(seed, w=1600, h=1200):
+    rng = np.random.default_rng(seed)
+    f = np.hypot(np.fft.fftfreq(h)[:, None], np.fft.rfftfreq(w)[None]); f[0, 0] = 1
+    a = np.fft.irfft2(np.fft.rfft2(rng.normal(size=(h, w))) / f ** 1.1)
+    return np.clip(120 + 40 * (a - a.mean()) / a.std(), 30, 210)
+
+class Single:
+    def __init__(s, build, focus='S', chosen=1):
+        os.environ['ALL_BUILT'] = os.path.join(HERE, '..', '..', 'work', 'all-' + build)
+        import files, try_card
+        s.start = try_card.Start(files.read('ffboot.bin')); s.c = c = s.start.c; s.sym = files.symbols('follower')
+        s.switch(focus)
+        s.world = np.stack([clouds(k) for k in range(3)], 2)
+        y, x = np.mgrid[-45:45, -45:45]
+        on = np.hypot(x, y) < 40
+        s.world[555:645, 755:845][on] = clouds(9)[:90, :90][on][:, None] * [.35, .6, 1.15] + [0, 10, 40]
+        s.count, s.good, s.steps, s.wrong, s.presses, s.zero = collections.Counter(), True, [], [], 0, 0
+        s.look(320, 240)
+        s.start.run(17000)
+        s.zero, s.built = c.ms, build
+        for at in CHOSEN if chosen is not None else (): c.write(at, [chosen])          # in use, confirmed, for flash
+        def add(at, name): s.stops[at] = lambda core: s.count.update([name])
+        s.stops = {RESULT: s.result}
+        for at in LENS: add(at, 'lens')
+        for at in FLASH: add(at, 'flash')
+        add(REQUEST, 'requests'); add(SETTINGS_SENT, 'settings'); add(PLACE, 'moves'); add(0xc3c340, 'exposures'); add(0x1885258, 'follower on')
+        s.stops[0x17b059c] = lambda core: s.count.update([f'end {c.reg(core, "lr") - 4:x}'])
+        s.stops[SEND_EVENT] = lambda core: s.count.update(['events'] if c.reg(core, 'r0') == 0x33 else [])
+        s.go(300)
+    def switch(s, mode):
+        for pin, high in zip((9, 10), camera.FOCUS[mode]): s.c.pin((10, pin), bool(high))
+    def result(s, core):
+        p = s.c.reg(core, 'r0')
+        s.count['results'] += 1
+        if s.good: s.c.write(p, bytes((1, 1, 0, 0)) + struct.pack('<3hB', 500, 500, 0, 1))
+    def look(s, x, y):
+        """The subject is at (x, y) of the 640x480 working picture."""
+        s.at = x, y
+        l, t = 800 - round(x), 600 - round(y) + 27
+        pixels = s.world[t:t + 426, l:l + 640].astype(np.uint8)[::-1].tobytes()
+        s.c.b.set_scene_picture(bmp=b'BM' + struct.pack('<IIIIiiHHIIiiII', 54 + len(pixels), 0, 54, 40, 640, 426, 1, 24, 0, len(pixels), 2835, 2835, 0, 0) + pixels)
+    def go(s, ms): s.c.run(ms, s.stops)
+    def turn(s, x, y, ms=1000):
+        a, b = s.at
+        n = max(1, round(ms / 33))
+        for k in range(1, n + 1):
+            e = (1 - np.cos(np.pi * k / n)) / 2
+            s.look(a + (x - a) * e, b + (y - b) * e); s.go(33)
+    def say(s, *text): s.steps.append(f'{s.c.ms - s.zero:7.0f} ' + ' '.join(map(str, text)))
+    def bad(s, *text): s.say('WRONG:', *text); s.wrong.append(s.steps[-1])
+    def point(s): return struct.unpack('2b', s.c.read(POINT, 2))
+    def recorded(s):
+        p = camera.SETTINGS + s.c.word(0x10c2fe0) * camera.SETTINGS_LEN
+        return s.c.word(p + 4) - 12, 6 - s.c.word(p + 8)
+    def place(s):
+        k = STEP * (1 + (s.c.word(0x119f2bc, 'B') == 5))        # in Wide/Tracking the menus count in steps of 91 points
+        x, y = s.point(); return 320 + k * x, 240 - k * y
+    def square(s):
+        w = s.c.word(s.sym['square_side']); return (w >> 10 & 2047) / 2, (w >> 21) / 2, w >> 8 & 1
+    fine = False                                                # the camera starts with 91 points
+    def nearest(s):
+        coarse = not s.fine
+        k = STEP * (1 + coarse); x, y = s.at
+        return tuple(int(np.clip(round(v / k), -m, m)) * (1 + coarse) for v, m in ((x - 320, 12 >> coarse), (240 - y, 6 >> coarse)))
+    def task(s, core): return s.c.word(s.c.word(RUNNING + 4 * core) + 0xcc)
+    frames = None,
+    def show(s, frames, ms, extra): s.c.run(ms, s.stops | extra)
+    def call(s, address, *args):
+        import af_s
+        af_s.Probe.call(s, address, *args)
+    def lever(s): s.call(SEND_EVENT, 0x33, 0)
+    def drive(s, position):
+        """The drive dial, as in room/survey.py."""
+        low, high = sorted(struct.unpack('<HH', s.c.read(s.c.word(camera.CONFIGURATION) + 0x37c0 + 4 * position, 4)))
+        s.c.b.xpp_adc_input('adc', 1, (low + high) // 2); s.go(2500); s.say('drive', hex(s.c.word(0x119f25c, 'B')))
+    # ---- what the user does; each returns nothing and tells what is wrong
+    def buttons(s, what):
+        s.c.pin(AF_L, not set(what) & set('BL')); s.c.half_press('S' in what); s.c.pin(camera.S2, 'F' not in what)
+    def press(s, what='S', ms=600, subject=True, asks=1):
+        """subject: it is where the point is."""
+        if subject: s.look(*s.place()); s.go(100)
+        s.before, s.presses = s.count.copy(), s.presses + 1
+        s.buttons(what); s.go(ms)
+        n = s.count['requests'] - s.before['requests']
+        s.say(f'PRESS {s.presses} ({what}), point {s.point()}: {n} requests')
+        if asks is not None and n != asks: s.bad(f'{n} requests at the press, not {asks}')
+        s.held = s.count.copy()
+    def still(s, near=16):
+        """Held: nothing is asked for, the square is at the subject."""
+        for name in 'requests', 'lens', 'moves':
+            if s.count[name] != s.held[name]: s.bad(f'{name} during the lock: {s.count[name] - s.held[name]}')
+        x, y, unsure = s.square()
+        s.say(f'subject at {s.at[0]:.0f}, {s.at[1]:.0f}, square {x}, {y}' + ' white' * unsure)
+        if near is not None and max(abs(x - s.at[0]), abs(y - s.at[1])) > near: s.bad(f'the square is at {x}, {y}')
+    def let_go(s, want, ms=500, moves=1):
+        """want: the point after it; None: whatever it was."""
+        was, before = s.point(), s.count.copy()
+        s.buttons(''); s.go(ms)
+        want = want or was
+        n = s.count['moves'] - before['moves']
+        s.say(f'LET GO: point {was} to {s.point()}, recorded {s.recorded()}, {s.count["events"] - before["events"]} events, {n} moves')
+        if s.point() != want or s.recorded() != want: s.bad(f'the point is at {s.point()}, recorded {s.recorded()}, not {want}')
+        if n != (moves if want != was else 0): s.bad(f'{n} moves of the point')
+        if s.c.word(0x1cfb398, 'B') and s.sym and s.running(): s.bad('the follower goes on')
+        if s.count['flash']: s.bad('flash is written')
+    def running(s): return s.c.word(0x1cfb398, 'B')
+    def round(s, x, y, what='S', ms=1000):
+        s.press(what); s.turn(x, y, ms); s.go(200); s.still(); s.let_go(s.nearest())
+    def end(s):
+        if s.c.b.failure() not in (None, 'null'): s.bad('failure', str(s.c.b.failure())[:200])
+        return s.steps, s.wrong, s.presses, dict(s.count)
+
+PLACES = (450, 155), (190, 325), (320, 240), (545, 150), (95, 330)
+
+def af_s_turns(s):
+    """Focus, recompose, let go, five times; each next one starts at the subject's new point."""
+    for k, at in enumerate(PLACES):
+        s.press(); s.turn(*at); s.go(200); s.still(); s.c.screenshot(f'single-{k}-held'); s.let_go(s.nearest())
+        s.c.screenshot(f'single-{k}-after')
+
+def keys(s, names, wait=700):
+    for n in names.split():
+        s.c.key(n); s.go(150); s.c.key(n, False); s.go(wait)
+
+def choose(s, moves, name, first=False):
+    """In the menu's list; the cursor starts on the mode in use."""
+    keys(s, ('menu left down right down right ' if first else 'menu right ') + moves); s.c.screenshot('single-list-' + name); keys(s, 'menu menu menu'); s.go(1500)
+    s.say(name, 'the bytes', [s.c.read(a, 1)[0] for a in CHOSEN], 'mode', s.c.word(0x119f2bc, 'B'))
+
+def af_s_menu(s):
+    """Off until it is chosen in the list of AF-S, off again when single point is."""
+    for a in CHOSEN: s.c.write(a, [0])
+    def plain(what):
+        s.press(); s.turn(450, 155); s.go(200); s.still(None); s.let_go(None)
+        if s.count['follower on'] != s.before['follower on'] or s.count['events'] != s.before['events']: s.bad('ours runs with', what)
+    plain('nothing chosen')
+    choose(s, 'down down down', 'ultratrack', first=True)
+    if [s.c.read(a, 1)[0] for a in CHOSEN] != [1, 1, 1] or s.c.word(0x119f2bc, 'B') != 2: s.bad('not chosen')
+    s.round(450, 155)
+    choose(s, 'up up up', 'single')
+    if s.c.read(CHOSEN[0], 1)[0] or s.c.word(0x119f2bc, 'B') != 2: s.bad('single point not chosen')
+    plain('single point chosen')
+
+def af_s_names(s):
+    """The name wherever the chosen mode is shown: pictures only (single-name-*.png)."""
+    shot = lambda n: s.c.screenshot('single-name-' + n)
+    keys(s, 'menu left down right down'); shot('row'); keys(s, 'right'); shot('list'); s.go(1500); shot('list-later'); keys(s, 'menu'); s.go(1000); s.c.half_press(); s.go(300); s.c.half_press(False); s.go(2500)
+    keys(s, 'up'); shot('button'); s.go(1500); shot('button-later'); keys(s, 'menu'); s.go(2500)
+    KEYS = camera.KEYS; KEYS['q'] = 14332
+    keys(s, 'q'); s.go(800); shot('q')
+    for k in range(1, 5): keys(s, 'right'); shot(f'q-{k}')
+    s.say('mode', s.c.word(0x119f2bc, 'B'), [s.c.read(a, 1)[0] for a in CHOSEN])
+
+def af_s_af_on(s):
+    """AF-ON instead of the half press, four times; then a half press while it is held: Fuji's camera focuses anew, at the point as it still is."""
+    keys(s, 'back', 500); s.c.key('back'); s.go(3000); s.c.key('back', False); s.go(500)
+    keys(s, 'down ' * 7 + 'right down down menu'); s.go(1000); s.c.half_press(); s.go(400); s.c.half_press(False); s.go(6000)
+    for _ in 1, 2: keys(s, 'back', 4500)
+    for at in PLACES[:4]: s.round(*at, 'B')
+    s.press('B'); s.turn(320, 240); s.go(200); s.still()
+    s.look(*s.place()); s.press('BS', subject=False); s.buttons('B'); s.go(300); s.let_go(None)
+    s.round(320, 240, 'B')
+
+def af_s_af_l(s):
+    """AF-L takes the lock over from the half press, twice; the point moves only when it is let go too. Then AF-L alone: nothing of ours."""
+    for at in PLACES[:2]:
+        s.press(); s.turn(400, 200, 500); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(300); s.turn(*at); s.go(200); s.still(); s.let_go(s.nearest())
+    s.press('L', asks=0); s.turn(320, 240); s.go(200); s.still(None); s.let_go(None)
+    s.round(320, 240)
+
+def af_s_short(s):
+    """Let go after 20 to 300 ms, before or just after the focus; a press that finds no focus; after each the next one works."""
+    for ms in 20, 60, 120, 200, 300:
+        s.look(*s.place()); s.go(100); s.before = s.count.copy(); s.buttons('S'); s.go(ms); s.buttons(''); s.go(500)
+        s.say(f'{ms} ms:', dict(s.count - s.before))
+        if s.count['moves'] != s.before['moves'] or s.running(): s.bad('moved or still running')
+    s.good = False
+    s.press(); s.turn(450, 155); s.go(200); s.still(None); s.let_go(None)
+    s.good = True
+    s.round(450, 155)
+
+def af_s_full(s):
+    """The full press at once, a picture during the lock, and a burst."""
+    s.press('SF', ms=300); s.buttons('S'); s.go(2500); s.turn(450, 155); s.go(300); s.held = s.count.copy(); s.let_go(None if not s.running() else s.nearest(), 1500)
+    for what in 'picture', 'burst':
+        if what == 'burst': s.drive(6)
+        s.press(); s.turn(400, 200, 500); s.buttons('SF'); s.go(300 if what == 'picture' else 900); s.buttons('S'); s.go(2500)
+        s.say(what, s.count['exposures'] - s.before['exposures'], 'exposures, runs', s.running())
+        s.held = s.count.copy()                                 # Fuji's own request of kind 9 after it is over
+        s.turn(190, 325, 1500); s.go(300); s.still(None)
+        x, y, _ = s.square()
+        if max(abs(x - s.at[0]), abs(y - s.at[1])) > 16: s.bad(f'after the {what} the square is at {x}, {y}')
+        s.let_go(s.nearest(), 1500); s.round(320, 240)
+
+def af_s_menus(s):
+    """The menu, playback and the lever during the lock: let go there, and back."""
+    for name in 'menu', 'play':
+        was = s.point(); s.press(); s.turn(400, 200, 500); s.c.key(name); s.go(150); s.c.key(name, False); s.go(1000); s.buttons(''); s.go(1000)
+        s.c.half_press(); s.go(300); s.c.half_press(False); s.go(2500)
+        s.say('after', name, 'the point is', s.point(), 'follower', s.running())
+        if s.running(): s.bad('the follower goes on')
+        if name == 'play':                                      # after it Fuji's camera takes no half press at first, without ours too: not until the third one
+            for _ in 1, 2: s.buttons('S'); s.go(500); s.buttons(''); s.go(1500)
+            if s.point() != was: s.bad('moved long after it was let go')
+        s.round(320 if s.point()[0] else 450, 240 if s.point()[0] else 155)
+
+def af_s_lever(s):
+    """The point is moved by the lever during the lock."""
+    s.press(); s.turn(450, 155); s.go(100); was = s.point(); s.lever(); s.go(300)
+    s.say('lever in the lock:', was, 'to', s.point())
+    s.let_go(s.nearest() if s.point() == was else s.point(), moves=1 if s.point() == was else 0); s.lever(); s.go(400); s.say('after one step more', s.point()); s.round(320, 240)
+
+def af_s_switch(s):
+    """The focus switch turned during the lock and back; the point moved in S is where C begins."""
+    s.press(); s.turn(450, 155); s.switch('C'); s.go(1500); s.buttons(''); s.go(1000)
+    s.say('in C: point', s.point(), 'follower', s.running())
+    if s.running(): s.bad('the follower goes on')
+    s.switch('S'); s.go(1500); s.round(450 if s.point() == (0, 0) else 320, 155 if s.point() == (0, 0) else 240)
+    s.round(190, 325); at = s.point()
+    s.switch('C'); s.go(1500)
+    if s.point() != at or s.recorded() != at: s.bad('the point in C is', s.point(), s.recorded())
+    s.look(*s.place()); s.buttons('S'); s.go(800); s.say('AF-C: ours', s.c.word(s.sym['one_box'])); s.buttons(''); s.go(800)
+    if s.point() != at: s.bad('AF-C moved the point')
+    s.switch('S'); s.go(1500); s.round(450, 155)
+
+def af_s_grid(s):
+    """325 points; the subject beyond the outermost point; a large frame, which can't go as far."""
+    s.call(0xb51098, 0x34d, 1, 0); s.go(300); s.fine = True
+    for at in (433, 170), (212, 301), (320, 240): s.round(*at)
+    s.fine = False; s.call(0xb51098, 0x34d, 0, 0); s.go(300)
+    for at in (610, 60), (30, 420), (320, 240): s.round(*at)
+
+def af_s_large(s):
+    """A large frame can't go as far as a small one: the firmware's own limits, no more."""
+    s.press(); s.turn(610, 60); s.go(200); s.c.write(AREA_SIZE, [5, 5]); s.buttons(''); s.go(500)
+    s.say('a frame of 5 x 5 at', s.point())
+    if not (0 < s.point()[0] <= 10 and 0 < s.point()[1] <= 4) or s.recorded() != s.point(): s.bad('too far', s.recorded())
+
+def af_s_and_c(s):
+    """ULTRATRACK in both: S, C, S, C, each with its own tracking. The point as S left it."""
+    s.switch('C'); s.go(1500); keys(s, 'menu left down right down right down down down menu back back'); s.go(1500)
+    s.say('C: mode', s.c.word(0x119f2bc, 'B'), 'choice', s.c.word(0x119357c, 'B'))
+    for at in (450, 155), (190, 325):
+        s.switch('S'); s.go(1500); s.say('S: mode', s.c.word(0x119f2bc, 'B'), [s.c.read(a, 1)[0] for a in CHOSEN]); s.round(*at)
+        s.switch('C'); s.go(1500); was = s.point(); s.count['moves'] = s.count['events'] = 0
+        s.look(*s.place()); s.go(100); s.buttons('S'); s.go(900); s.turn(320, 240); s.go(200); x, y, _ = s.square()
+        s.say('C: mode', s.c.word(0x119f2bc, 'B'), 'one box', s.c.read(s.sym['one_box'], 1)[0], 'square', x, y)
+        if s.c.read(s.sym['one_box'], 1)[0] != 1 or max(abs(x - 320), abs(y - 240)) > 16: s.bad('no UltraTrack in C')
+        s.buttons(''); s.go(1000)
+        if s.point() != was or s.count['moves'] or s.count['events'] or s.running(): s.bad('C moved the point')
+
+def af_s_displays(s):
+    """Every display that BACK goes through, with and without a frame at rest."""
+    for k in range(4):
+        keys(s, 'back'); s.go(2500); s.round(*PLACES[k % 3])
+
+def af_s_lost(s):
+    """The subject disappears: the point goes where the square last stood."""
+    s.press(); s.turn(450, 155); s.go(200)
+    s.world = np.stack([clouds(k) for k in (20, 21, 22)], 2); s.look(*s.at); s.go(700)
+    x, y, unsure = s.square(); s.say('lost, the square at', x, y, 'white' if unsure else 'green'); s.at = x, y
+    s.let_go(s.nearest())
+
+def af_s_movie(s):
+    """On the movie screen nothing of ours."""
+    s.drive(7); s.press(asks=None); s.turn(450, 155); s.go(200)
+    s.say('running', s.running()); s.buttons(''); s.go(800)
+    if s.count['follower on'] != s.before['follower on'] or s.count['events'] or s.point() != (0, 0): s.bad('ours runs in a movie')
+
+def af_s_faces(s):
+    """Face detection on. No face: as ever. One beside the point: Fuji's focuses on it, so ours stays out and the point stays. The face is made up, as in faces.py: the detector sees none in our pictures."""
+    keys(s, 'menu left down right ' + 'down ' * 8 + 'right up menu back back'); s.go(1500); s.say('face detection', s.c.word(0x10cd5e0 + s.c.word(0x10c2fe0) * camera.SETTINGS_LEN + 0xc8, 'B'))
+    face = []
+    s.stops[0x18db388] = lambda core: s.c.write(0x22ec260, struct.pack(f'<{1 + 3 * len(face)}I', len(face), *[w for f in face for w in f]))
+    def used(core):
+        s.say('AT THE RESULT', [s.c.word(a) for a in (0x1dae394, 0x1dae708, 0x1daea7c)], s.c.read(0x1be11a1, 1).hex(), s.c.read(s.c.reg(core, 'r0'), 12).hex(), 'kind', s.c.word(KIND, 'B'))
+        s.result(core)
+    s.stops[RESULT] = used
+    s.round(450, 155)
+    face[:] = [(4 | 20 << 16, 0x5000, 0x3800)]; s.go(1000)
+    s.press(); s.c.screenshot('single-face'); s.turn(190, 325); s.go(200); s.still(None); s.let_go(None)
+    if s.count['follower on'] != s.before['follower on'] or s.count['events'] != s.before['events']: s.bad('ours runs with a face')
+    face.clear(); s.go(1500); s.round(320, 240)
+
+MAGNIFIED, REAR_DIAL = 0x119f785, (0, 13)
+def af_s_kept(s):
+    """AF-L has taken the lock over, then playback or the menu, and AF-L let go there: the follower stops there, and back in the shooting view the point isn't moved long after."""
+    for name in 'play', 'menu':
+        was = s.point(); s.press(); s.turn(400, 200, 300); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(500)
+        if not s.running(): s.bad('AF-L did not take over')
+        s.c.key(name); s.go(150); s.c.key(name, False); s.go(1500); s.buttons(''); s.go(1000)
+        s.say('in', name, 'follower', s.running(), 'point', s.point())
+        if s.running(): s.bad('the follower goes on in', name)
+        s.go(4500); s.c.half_press(); s.go(300); s.c.half_press(False); s.go(3500)
+        for _ in 1, 2: s.buttons('S'); s.go(500); s.buttons(''); s.go(1500)
+        s.say('back', 'follower', s.running(), 'point', s.point())
+        if s.running() or s.point() != was: s.bad('moved long after it was let go')
+        s.round(*((450, 155) if name == 'play' else (190, 325)))
+
+def af_s_magnified(s):
+    """The magnified view: during a lock ours stops and the point stays; nothing of ours starts in it. That press is the last: the emulator's live view stands still after it, with Fuji's alone too."""
+    def dial():
+        s.c.pin(REAR_DIAL, False); s.go(150); s.c.pin(REAR_DIAL, True); s.go(1500); s.say('rear dial: magnified', s.c.word(MAGNIFIED, 'B'), 'follower', s.running())
+        return s.c.word(MAGNIFIED, 'B')
+    for what in 'S', 'L':                                       # while the half press holds, and AF-L
+        s.press(); s.turn(420, 180, 300); s.go(200); s.still()
+        if what == 'L': s.buttons('SL'); s.go(300); s.buttons('L'); s.go(300)
+        was, there = s.point(), dial()
+        if there:
+            if s.running(): s.bad('the follower goes on, magnified')
+            s.let_go(None)
+            if dial(): s.bad('still magnified')
+            s.go(1000)
+            if s.point() != was: s.bad('the point is moved')
+        else: s.let_go(s.nearest())
+        s.go(500); s.round(*((190, 325) if what == 'S' else (320, 240)))
+    if not dial(): s.bad('not magnified')
+    s.press(asks=1, subject=False); s.go(700); s.c.screenshot('single-magnified'); s.let_go(None)
+    if s.running() or s.count['follower on'] != s.before['follower on'] or s.count['events'] != s.before['events']: s.bad('ours starts in the magnified view')
+
+SCENES = {name: f for name, f in list(globals().items()) if name.startswith('af_s_')}
+
+def make(scene, build):
+    s = Single(build)
+    try:
+        SCENES[scene](s)
+    except Exception as e:
+        s.bad('THE EMULATOR STOPS:', type(e).__name__, str(e)[:300])
+    return s.end()

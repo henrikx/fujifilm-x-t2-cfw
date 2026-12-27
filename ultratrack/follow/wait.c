@@ -182,7 +182,7 @@ static uint32_t told(void)
 static __attribute__((noinline)) int32_t since(uint32_t time) { return (int32_t)(shared.told[(told() - 1) % TOLD] - (time << 1)) >> 1; }
 
 /* Ours follows in the press that is on, and nobody has let go: with AF-ON let go during a half press there are still requests, one after a picture, but no new press. */
-static __attribute__((noinline)) int follows(void) { return shared.active && shared.followed == shared.pressed && follower_runs() == 1 && !movie(); }
+static __attribute__((noinline)) int follows(void) { return shared.active && shared.followed == shared.pressed && follower_runs() == 1 && !movie() && !single(); }
 
 static int column_of(const struct record *r) { return (10 * r->x - 288 + 448 * 100) / 448 - 100; }
 
@@ -767,6 +767,9 @@ void on_result(uint8_t *result)
         PHASE_NEXT = 1;
     w.place = *(const int16_t *)(result + 4);
     give_result(result);
+#if SINGLE
+    single_result(result);
+#endif
 }
 
 #if MEASURE

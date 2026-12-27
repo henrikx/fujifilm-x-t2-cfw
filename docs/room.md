@@ -29,7 +29,7 @@
 | `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,608: **120 free** (without the look to both sides 51,824) |
 | `0x30ff8`, `0x30ffc` | empty, sum of the file | 8 | 8 |
 
-With `LONG_FILE=1` the follower's region ends at `0x3fff8` and the sums follow it: 114,168 bytes, 61,592 free. Nothing else moves.
+With `LONG_FILE=1` the follower's region ends at `0x3fff8` and the sums follow it: 114,168 bytes. It also has UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)): follower 54,060, **60,108 free**; `menu/` 744 bytes and up to `0x23b60` (864), so `afmode/` begins there and has 544 for its 542; `ultratrack/square/` 616 of 640; table 1,392 of 1,792, locked. Nothing else moves.
 - The places are in `all/early.ld`, `all/build.sh`, `ultratrack/square/square.ld` and `ultratrack/follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own; `tests/test_all.py` checks it for each build.
 - **What keeps the distance to the stacks:** they start at `0x210a0` and grow away from us, only a function that gives back more than it took could write above. We begin 7,520 bytes farther up.
 
@@ -38,10 +38,10 @@ It is in the build for use.
 - **Out:** `IMPROVED_WIDE=0 all/build.sh [locked]`: WIDE/TRACKING in the menu is Fuji's untouched tracking then, and the follower 10 KB shorter.
 
 ## The longer file, `LONG_FILE=1`
-**The ordinary build since 27 December 2026: it works on the camera tried,** and starts about 0.2 s later by feel. The code in it is the same as in the short file, 61,440 bytes more are free for what comes next. Built with `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
+**The ordinary build since 27 December 2026: it works on the camera tried,** and starts about 0.2 s later by feel. It has 61,440 bytes more for the follower. Two things are only in this file: UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)) and the cure for a square that stays white after going to and fro (`AFTER_BLUR`, 872 bytes, [going-nearer.md](../ultratrack/docs/study/going-nearer.md); `AFTER_BLUR=0` leaves it out). Built with `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
 - 262,144 bytes is the most: the loader puts the kernel at `0x40000`. The ROM takes what the directory says, without a limit ([boot-rom.md](../boot-rom/boot-rom.md)). The starter in flash ([sd-start.md](sd-start.md)) takes 131,072 to 1,048,576 bytes, a multiple of 4.
 - One instruction of the starter differs, the low half of the sum's address (`0x24030`). `ffsys.bin` is the same file: it holds memory settings, no length.
-- Up to now nothing of ours lies behind `0x31000`: only the length is new.
+- Our code now goes to about `0x31530`, behind the end of the short file.
 
 ## The two proofs
 **1. Nobody points there [R].** `room/places.py refs` lists every address built in code, every constant, call and jump into a place, in the loader, the kernel and the three code segments.

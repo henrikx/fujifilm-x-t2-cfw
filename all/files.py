@@ -26,12 +26,17 @@ FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008
             0x1769eb8: (0xebd5e5c9, 'hook_one_box', 0xeb), 0x1787bb8: (0xebd56e89, 'hook_one_box', 0xeb), 0x17af4dc: (0xebd4d040, 'hook_one_box', 0xeb),
             0x17af558: (0xebd4d021, 'hook_one_box', 0xeb), 0x17af59c: (0xebd4d010, 'hook_one_box', 0xeb)}
 
+SINGLE = {0x176e144: (0xebffee3e, 'on_single_result', 0xeb), 0x1771c00: (0xebffdf8f, 'on_single_result', 0xeb),
+          0x1754364: (0xeb01708c, 'on_end', 0xeb), 0x178dfb0: (0xeb008979, 'on_end', 0xeb), 0x144de5c: (0xebdc0c95, 'on_lever', 0xeb), 0x154f9d8: (0xebdb37b4, 'on_place', 0xeb)}       # UltraTrack in AF-S, only with the long file (ultratrack/follow/single.c)
+FRAME = 0x24f8f90, (0xe3050928, 0xeb9fa8a8)       # where the ui draws the focus point's frame: as SQUARE
 MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', 0xeb), 0x188422c: (0xe12fff33, 'hook_event', 0xeb),
             0x1770444: (0xebffe0c0, 'on_request', 0xeb)}       # only in the build that measures
 LOCKED = {0xce3da4: 0xe92d48f0, 0xce3f28: 0xe92d4818, 0xce3d40: 0xe92d4878, 0xce457c: 0xe92d4818}       # only in the locked builds: all erasing and writing of flash
 # 4K without the battery grip as long as with it, 29:59 in place of 10 minutes: numbers of adjustments in two tables (docs/recording-limit.md, section 5)
 MOVIE = {at: (old, old + 14) for at, old in ((0x199f570, 0x8e6a), (0x199f598, 0x8e6c), (0x199f5c0, 0x8e6e), (0x199f5e8, 0x8e70),
                                              (0x1a9c4e4, 0x8e6a), (0x1a9c51c, 0x8e6c), (0x1a9c554, 0x8e6e), (0x1a9c58c, 0x8e6e))}
+
+SCREEN = 0x24c0378, (0xe12fff30, 0xe3500001)       # where the ui draws a screen: hook_screen of ultratrack/follow/
 
 def read(name):
     with open(os.path.join(BUILT, name), 'rb') as f:
@@ -87,13 +92,15 @@ def changes():
         put(at, data)
     put(BRIDGE, struct.pack('<2I', 0xe51ff004, symbols('follower')['hook_bridge']))     # ldr pc, [pc, #-4]
     follower = symbols('follower')
-    for at, (old, name, kind) in (FOLLOWER | (MEASURED if 'hook_handler' in follower else {})).items():
+    for at, (old, name, kind) in (FOLLOWER | (MEASURED if 'hook_handler' in follower else {}) | (SINGLE if 'on_place' in follower else {})).items():
         if word(at) != old:
             raise ValueError(f'unexpected instruction at {at:#x}')
         put(at, struct.pack('<I', jump(at, follower[name], kind)))
-    if tuple(word(SQUARE[0] + k) for k in (0, 4)) != SQUARE[1]:
-        raise ValueError(f'unexpected instruction at {SQUARE[0]:#x}')
-    put(SQUARE[0], struct.pack('<2I', 0xe51ff004, symbols('square')['hook_square']))
+    for (at, old), name, part in ((SQUARE, 'hook_square', 'square'), (FRAME, 'hook_frame', 'square'), (SCREEN, 'hook_screen', 'follower')):
+        if name in symbols(part):
+            if tuple(word(at + k) for k in (0, 4)) != old:
+                raise ValueError(f'unexpected instruction at {at:#x}')
+            put(at, struct.pack('<2I', 0xe51ff004, symbols(part)[name]))
     if word(MOVING[0]) != MOVING[1]:
         raise ValueError(f'unexpected instruction at {MOVING[0]:#x}')
     put(MOVING[0], struct.pack('<I', jump(MOVING[0], BRIDGE, 0xeb)))

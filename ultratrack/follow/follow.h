@@ -142,6 +142,18 @@ struct shared {
 };
 extern struct shared shared;
 
+/* single.c: UltraTrack in AF-S */
+#if SINGLE
+void single_result(const uint8_t *result);
+void single_press(void);
+int single(void);
+void single_start(volatile struct message *m);
+void single_started(int ours);
+void single_frame(void);
+#else
+static inline int single(void) { return 0; }
+#endif
+
 /* A tracking: what is done around the original's follower while it follows. choose.c picks one at each press and calls it; all in the follower's task. */
 struct tracking {
     int (*start)(int new, int32_t at[2]);       /* the start message is there. new: a press, `state` is cleared. at: where to begin, may be changed. 0: the original alone */

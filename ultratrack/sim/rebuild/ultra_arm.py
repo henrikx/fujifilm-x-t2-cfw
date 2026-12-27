@@ -13,7 +13,7 @@ from multiprocessing import Pool
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
-import anchor, blob, chase, follow_arm, press, shown, tracker, ultra
+import anchor, blob, chase, follow_arm, grown, press, shown, tracker, ultra
 from unicorn import UC_HOOK_BLOCK
 from unicorn import arm_const as A
 
@@ -78,6 +78,19 @@ class Ultra(follow_arm.Direct):
         """n words from an address or the start of a variable on."""
         return struct.unpack(f'<{n}i', s.uc.mem_read(at if isinstance(at, int) else s.sym[at], 4 * n))
 
+    def read_distance(s, count, near, lens, depth):
+        """The last of so many readings of the subject's distance, from infinity on, as wait.c tells them, and where the lens is."""
+        if not count:
+            return
+        assert s.others() == s.before
+        table, shared = s.read(tracker.CFG_PTR, 'I'), s.sym['shared']
+        for at, v in (0x1d0348c, 3), (table + 0x1a0317 + 2 * 3, 500), (0x11830a6, 500 + (near if lens is None else lens)):                              # the zoom's step; the lens's place for infinity there, as in size_arm.py
+            s.uc.mem_write(at, struct.pack('<h', v))
+        s.put(shared + READ_COUNT, count)
+        for k, v in (1, 500 + near), (2, depth):
+            s.put(shared + READ_COUNT + 4 + 12 * ((count - 1) % 32) + 4 * k, v)
+        s.before = s.others()
+
     def array(s, at, shape, kind):
         d = np.dtype(kind)
         return np.frombuffer(bytes(s.uc.mem_read(at, int(np.prod(shape)) * d.itemsize)), d).reshape(shape)
@@ -85,6 +98,7 @@ class Ultra(follow_arm.Direct):
 SCENE = 'last', 'key', 'kx', 'ky', 'set', 'x', 'y', 'frames', 'skipped', 'places', 'noise', 'rich', 'sparse', 'torn', 'quality'      # words of struct scene
 SET = 160 * 106 + 16 + 4 * 4 + 4          # bytes of struct detail; the last word points to its smaller pictures
 
+READ_COUNT = 288                    # in struct shared, follow.h; behind it the readings
 LOOKS, LOOK_BYTES = tracker.STACK + 0x10000, 44 + 3 * (14 ** 2 + 22 ** 2 + 11 ** 2) + 1 + 2 * 2 * 34 + 2 * 4 * 3 + 2 * 3 + 6 + 1024      # struct appearance: x, y, light, kept[2], scale[3][2], samples, stayed, made, sum, least, greatest, packed
 AREAS = 0, 2 * (33 * 33 * 9 + 8), 0                   # bytes in union scratch where surface() leaves the costs of the three areas
 
@@ -92,7 +106,8 @@ SPOT = 'r', 'mass', 'dx', 'dy', 'even', 'every', 'rough', 'tone', 'tone_cb', 'to
 TRACKER = ('x', 'y', 'state', 'px', 'py', 'vx', 'vy', 'ux', 'uy', 'steady_x', 'steady_y', 'course_x', 'course_y', 'ahead_x', 'ahead_y', 'ahead_set', 'ghost_x', 'ghost_y', 'ghost_set', 'trial_x', 'trial_y', 'trial_set',
            'time', 'dt', 'gap', 'lit_at', 'lit_x', 'lit_y', 'lit_seen', 'middle', 'agreed', 'still', 'walked', 'part', 'whole', 'adrift', 'known', 'unseen', 'seen_at', 'pressed', 'tried', 'gone', 'sure_at', 'own', 'turned', 'renewed', 'changed', 'kept_for', 'slow',
            'shift_x', 'shift_y', 'plain')            # words of struct tracker
-SIZE = 'total', 'rate', 'base', 'taken', 'detail', 'mean', 'time', 'missed', 'steady', 'wants', 'cost', 'fits'          # words of struct grown, and behind them off; in front of it learned and known_at
+SIZE = 'total', 'rate', 'base', 'taken', 'detail', 'mean', 'time', 'missed', 'steady', 'wants', 'cost', 'fits'
+BLURRED = 'soft', 'behind', 'again', 'near', 'heard', 'tried', 'detail in full', 'its mean', *('found of the search',) * 4          # words of struct blurred
 SPOTS, SPOT_BYTES = tracker.STACK + 0x18000, 4 * 18
 
 def same(what, a, b):
@@ -111,15 +126,18 @@ class Beside:
         s.how = kind, count
         s.arm, s.only, s.old, s.pyramid, s.whole = Ultra(kind, count), only, [], None, None
         s.depth = s.spent = 0
+        s.after_blur = kind.startswith('near')          # these are built with it, ultratrack/follow/build.sh
         s.calls = collections.defaultdict(list)         # block: [(instructions, cost.py's number)]
 
     def __enter__(s):
+        s.was, grown.AFTER_BLUR = grown.AFTER_BLUR, s.after_blur
         for name in dir(s):
             if name.startswith('of_') and (s.only is None or name[3:].split('_')[0] in s.only):
                 getattr(s, name)()
         return s
 
     def __exit__(s, *_):
+        grown.AFTER_BLUR = s.was
         for of, name, f in reversed(s.old):
             setattr(of, name, f)
         s.old.clear()
@@ -392,6 +410,7 @@ class Beside:
             s.whole.run('begin_tracker', t.px, t.py)
         def stepped(r, t, pyramid, time):
             s.whole.open(pyramid)
+            s.whole.read_distance(*t.read, t.lens, t.depth)
             _, n = s.whole.run('step_tracker', time)
             s.calls['step'].append((n, r.instructions))
             c = dict(zip(TRACKER, s.whole.ints('tracker', len(TRACKER))))
@@ -403,6 +422,9 @@ class Beside:
                     equal(n, int(v), c[n])
             z = t.size
             c = s.whole.ints(s.whole.sym['tracker'] + s.whole.read(s.whole.sym['ultratrack'] + 20, 'I') - 4 * (len(SIZE) + 4), len(SIZE) + 4)
+            if s.after_blur and z.detail:
+                c_ = s.whole.ints('blurred', len(BLURRED))
+                equal('behind a blur', {n: int(getattr(z, n)) for n in BLURRED if hasattr(z, n)}, {n: v for n, v in zip(BLURRED, c_) if hasattr(z, n)})
             equal('size', {'learned': t.learned, 'known_at': t.known_at, 'off': tuple(map(int, z.off))} | {n: int(getattr(z, n)) for n in SIZE if hasattr(z, n) and (z.detail or n in ('total', 'detail', 'rate', 'steady', 'wants', 'time'))},
                   {'learned': c[0], 'known_at': c[1], 'off': tuple(c[-2:])} | {n: v for n, v in zip(SIZE, c[2:]) if hasattr(z, n) and (z.detail or n in ('total', 'detail', 'rate', 'steady', 'wants', 'time'))})
             equal('square', (r.drawn.x * 256, r.drawn.y * 256, t.square.wide), tuple(s.whole.ints('square', 3)[k] for k in (1, 2, 0)))

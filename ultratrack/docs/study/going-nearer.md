@@ -114,6 +114,54 @@ Tried and dropped: two steps more freely (one of 24 still subjects over 10 depth
 - The size is still mostly not known after a start from 0.4 m, so the square stays too large (1.0 to 1.25 times its least size). The distance could tell it.
 - The rule needs readings at 30 a second about: at 7 a second the steps are too large and all is as before.
 
+**A last look at 8 more seeds, 416 to 423** (few: a difference of one or two runs says nothing), never ready within 2 s, before / now / Fuji: 0.5 to 1 m twice to and fro 4 / **0** / 1, 0.4 to 1 m 8 / **1** / 4, 3 to 0.4 m 1 / **1** / 1 (the same as before in the numbers).
+
+## White after to and fro (2026-12-27)
+Seen on the camera: moving to and fro, the square goes white and stays so, although focus and place are right again. **Cured in the simulator. The cure is in the build that runs on the camera, the long file; whether it helps there has not been seen yet.** Only in builds with `AFTER_BLUR=1`, see "Room".
+
+**The cause** (the version before, 0.5 to 1 m to and fro, `nearer.py`, `:wall`, seed 100):
+1. Behind a blur any size fits, the place slips a little, and the size took a new look of the blurred picture as if the subject still were as large as before. From then on that wrong size fitted (36 of 220), and because it "had not changed" nothing was made green.
+2. The subject's own looks refuse rightly (378 of 512, `LOCK_FIRST` allows 200): they are as large as at the press.
+3. With the right size the square would still have stayed white: the size had to fit for as many frames as the subject was not seen (`steady >= unseen`).
+4. Found on the way: when the size did make it green, the subject's spots were still as large as before, so it was often white again in the next frame, and the place was moved but the look's distance from it (`off`) was kept, so it was looked for beside it.
+
+**The cure** (`ultratrack/follow/ultra_grown.c`, `grow()` in `ultratrack/follow/ultra.c`; Python `ultratrack/sim/rebuild/grown.py`, `anchor.py`):
+- **What a blur is**: less detail than the last look from a clear picture had, for the light there is, **and the lens is known to be off**: more than 5 depths of field from the subject's last reading, which has to be from after the look (`lens_off()`; the lens's place at `0x11830a6`). With the lens there, less detail is the subject's own: a plainer side of it, or a brighter exposure. Without a reading nothing is a blur, and all is as before.
+- **No look from a blurred picture**: with 5/8 or less of that detail no new look for the size, and none of the subject because its size has changed. (Its appearance may be learned anew at any time.) Between 5/8 and 7/8 one only when it has grown. It is let through after 240 frames in which nothing fits (about 7 s), so that a subject that has less detail for good doesn't freeze the size.
+- **A search once it is sharp again** and the look doesn't fit: 21 frames, seven looks in each (as many as in any frame), at the size that the distance says (times 60, 64 and 68 / 64) and in 7 x 7 places, 5 samples apart. The distance: the last reading of the follower's own point against the first one after the look. `wait.c` writes these also while the square is white (`on_choose()` asks only whether ours follows in this press). Without a reading there is no search, and all is as before.
+- **Green after 8 frames in a row** in which the look from before the blur fits, with 80 of 220 at the most, also if the size is the same as at the press: the subject's own looks may be from the blur.
+- The spots and looks are taken anew in the frame after that, whether or not it was seen in it.
+
+**Before and after.** `ultratrack/sim/rebuild/to_and_fro.py` draws a subject that becomes 1.35 to 2.6 times larger or smaller, once or to and fro, behind a blur, at other places, sizes, speeds and in other light; in every fourth run something else is there after it. "Before" is without the cure. Seeds 1000 to 1159 showed a hole, which was then closed (in a blur that comes slowly each new look had a little less detail than the one before, and passed); seeds 2000 to 2119 are with that:
+
+| | 1000 to 1159: before | with the hole | 2000 to 2119: before | **now** |
+|---|---|---|---|---|
+| white over 1 s though focus and place are right | 49 of 120 | 13 of 120 | 41 of 90 | **3 of 90** |
+| still white at the end, 1.9 to 3.6 s after it is sharp | 45 | 9 | 38 | **2** |
+| the size more than 15 % wrong at the end | 80 | 28 | 67 | **11** |
+| green beside the subject for over 0.2 s | 2 | 1 | 2 | **1** |
+| green on something else for over 0.2 s | 13 of 40 | 13 of 40 | 4 of 30 | **4 of 30** |
+
+**A fault in this first version:** it called any loss of detail a blur, so subjects in focus went white that had been green. The lens's place is asked since then. Measured on fresh seeds, 3100 on; "before" is again without the cure:
+
+| | before | now |
+|---|---|---|
+| to and fro, 90 runs: white over 1 s though focus and place are right | 33 | **1** |
+| still white at the end | 34 | **1** |
+| the size more than 15 % wrong at the end | 62 | 18 |
+| green beside the subject for over 0.2 s | 2 | 3 |
+| green on something else for over 0.2 s, 30 runs | 4 | 4 |
+| slow turn to a side with 45 % of the contrast, 60 runs: white at the end | 16 | 16 |
+| the exposure brightens while it comes nearer, 60 runs: white at the end | 5 | 5 |
+
+In the last two rows no run is worse: not one has more white frames. Also the same: 70 runs of other ordinary cases (nearer, with a turn, a turn and back, dim, little contrast, darker, brighter at rest; 10 seeds each), and none has a white frame more. `to_and_fro.py` puts the lens where the blur it draws needs it, 340 units off and more, so it doesn't test the limit of 5 depths. **Three of its runs are worse than before:** 3112 (there and back, the size is 1.5 times too large after it) is white at the end, 3154 is green beside the subject for 1 s, 3211 green on something else.
+
+In the closed loop (`nearer.py`) the fault is rare, so it says little. `.7:1.4:.7:1.4:700` seed 101 (HOLD=5000), known to show it: white in one go for 2.5 s before, 0.3 s now (1.1 s with a limit of 10 depths instead of 5, and green for good 3 s later: 5 was chosen by this run). Seeds 440 to 442 of three ways: one of 9 runs white over 1 s before (`.7:1.4:.7:1.4:700:wall`, 440), none now. The first version had 28 fresh runs there without white over 1 s either before or after: they show no harm, and no cure.
+
+**Not solved:** a last reading that is far from where the lens is, while the picture is sharp (the readings have stopped, and the lens went on by a contrast scan), still makes any loss of detail a blur, until the next reading or 240 frames in which nothing fits. The place slipped farther than the search reaches (17 samples, that is 34 pixels at the size of the press, 14 at 0.4 times). The search takes 21 frames and the green 8 more, 0.9 s at 33 pictures a second: shorter would need fewer places.
+
+**Room:** 872 bytes (880 in the measuring build), and 120 are free: 752 too many. So the usual builds are without it (`AFTER_BLUR=0`), and with `LONG_FILE=1` ([room.md](../../../docs/room.md)) it is in by itself. `AFTER_BLUR=1` also fits with `IMPROVED_WIDE=0` and in the measuring builds. The test builds `near*` have it, so both ways are compared with the Python. The dearest frame of such a sequence takes 12.8 of 16 million instructions (4.2 before the blur, 11.2 in the search).
+
 ## The camera's own limits
 - **Range of phase detection** [R]: up to 50 shifts over 275 samples a line (`0x18a4bec`, `0x18a4adc`). The samples' distance isn't known, so 40 to 170 depths [A]; the model has 60. 3 m to 0.4 m is 155.
 - **Contrast scan** [R]: after about 60 records, 2 s, without a reading; our rule holds it off for 1 s after a refusal.

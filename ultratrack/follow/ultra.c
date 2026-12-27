@@ -2,7 +2,7 @@
 #include "ultra.h"
 
 enum { LOCK_RECENT = 150, LOCK_FIRST = 200, FAR_RECENT = 150, FAR_FIRST = 165, SURE_FIRST = 90, CLEAR = 215, NOTHING = 300, MARGIN = 50, PRIOR = 40, CHANGE = 130, SLIPPED = 50,
-       HOLD = 250, HURRY = 45, CALM = 4, RENEW = 110, SEARCH_AFTER = 250, BLURS = 20, CLEAN = 300, BRIEFLY = 200, RECENT_FOR = 300, BLIND = 500, BLACK = 5, WHITE = 245, HALF = 150,
+       HOLD = 250, HURRY = 45, CALM = 4, RENEW = 110, SEARCH_AFTER = 250, BLURS = 20, CLEAN = 300, BRIEFLY = 200, RECENT_FOR = 300, BLIND = 500, BLACK = 5, WHITE = 245, HALF = 150, AGAIN = 8,
        STANDING = 60 * SUB, LOOSE = 110, BESIDE = 40, FIRST_ONLY = 3000 };              /* as in Tuning */
 
 struct tracker tracker;
@@ -53,23 +53,31 @@ static void grow(void)
     if (!size_known(t.at[0], t.at[1], t.state == LOCKED, spot && spot < 8))
         return;
     const int now = t.size.total;
-    if (t.state != LOCKED) {                    /* perhaps it doesn't look like itself because it has grown */
+    if (t.state != LOCKED && (!AFTER_BLUR || t.learned || t.gap > 100 || t.gone >= 3 || t.shown[0] != t.at[0] || t.shown[1] != t.at[1])) {              /* perhaps it doesn't look like itself because it has grown */
         int32_t x = t.at[0] + t.size.off[0], y = t.at[1] + t.size.off[1];
-        if ((16 * now <= 17 * t.learned && 17 * now >= 16 * t.learned) || t.size.steady < max(t.unseen, 3) || t.size.cost > 80 || t.gone >= 3 || inside(&x, &y, 0))           /* left behind, or outside of the picture: that stays so */
+        const int again = AFTER_BLUR && blurred.again && blurred.soft < 2 && t.size.steady >= AGAIN;      /* by a look from before a blur: its own are perhaps from behind it */
+        if ((!again && ((16 * now <= 17 * t.learned && 17 * now >= 16 * t.learned) || t.size.steady < max(t.unseen, 3))) || t.size.cost > 80 || t.gone >= 3 || inside(&x, &y, 0))           /* left behind, or outside of the picture: that stays so */
             return;
         t.shown[0] = t.at[0] = x;
         t.shown[1] = t.at[1] = y;
         t.state = LOCKED;
         t.unseen = t.learned = 0;
+        if (AFTER_BLUR)
+            t.size.off[0] = t.size.off[1] = 0;
         t.seen_at = t.sure_at = t.time;
         look_anew(&t.first, 0);
         t.recent = t.first;
         return;                                 /* the rest in the next frame: with a search in this one it would be too much */
     }
-    if (t.gap > 100 || t.size.steady < 3 || (8 * t.learned < 9 * now && 9 * now < 10 * t.learned))
+    if (t.gap > 100 || t.size.steady < 3 || (AFTER_BLUR && blurred.soft > 1) || (8 * t.learned < 9 * now && 9 * now < 10 * t.learned))
         return;
     look_anew(&t.first, 0);
     t.recent = t.first;
+    if (AFTER_BLUR) {                           /* just found again by its size: its spots are as large as before, and not seen */
+        t.state = LOCKED;
+        t.unseen = 0;
+        t.seen_at = t.time;
+    }
     if (4 * t.known_at >= 5 * now || 5 * now >= 6 * t.known_at) {       /* else what it looked like at the press is kept, in case this is something else */
         t.origin = t.first;
         t.known_at = now;

@@ -16,6 +16,7 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 | | what | state |
 |---|---|---|
 | 🎯 **[UltraTrack](ultratrack/docs/ultratrack.md)** | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | 🟢 works on the camera |
+| 📌 **[UltraTrack in AF-S](ultratrack/docs/ultratrack-af-s.md)** | focus with a half press or AF-ON, recompose, and the square stays on the subject while the focus stays locked. When you let go, the focus point is moved there. Only in the long file, the ordinary build; off until chosen | 🟢 on the camera, after a short try |
 | ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
 | 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
 | 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |
@@ -40,6 +41,8 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 
 It follows by the look of the subject, the movement of the whole picture and the subject as a spot, and draws one square on it. The square's size goes with the subject's, and the focus uses that when the subject comes nearer or goes away. At the sides, where the camera has no phase detection, it uses short contrast searches.
 
+**In AF-S:** set the focus switch to S and choose MENU, AF MODE, ULTRATRACK (AF-S). Until then single point is as it always was. Focus, recompose, take the picture, let go: the focus point jumps to the subject. Wait a quarter of a second before the next press, or the camera focuses at the old point. What was tried and what wasn't: [ultratrack/docs/ultratrack-af-s.md](ultratrack/docs/ultratrack-af-s.md).
+
 How the camera's own autofocus works, as far as we found out: the study notes in [ultratrack/docs/study/](ultratrack/docs/study/README.md).
 
 The tracking as an algorithm, in pseudocode for any camera: [ultratrack/docs/algorithm.md](ultratrack/docs/algorithm.md).
@@ -54,7 +57,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 
 ## State
 
-**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
+**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
 
 ## What you need
 
@@ -77,7 +80,7 @@ all/build.sh locked                     # with the write lock, for the first tri
 all/build.sh                            # without it, for normal use: work/all-long/
 ```
 
-Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. The code in it is the same ([docs/room.md](docs/room.md)).
+Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, and not the newest change to the tracking ([docs/room.md](docs/room.md)).
 
 ### Which build
 

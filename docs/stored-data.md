@@ -44,6 +44,7 @@ Not in flash: date and time, and the 16-byte head of the settings (registers `0x
 |---|---|---|
 | `afmode/` | nine bytes, C's own AF mode | record +0x7d4 (settings +0x6e0) |
 | `menu/` | one byte, choice of tracking. Its second byte (+0xd01) stays 0 in flash [E] | record +0xdf4 (settings +0xd00) |
+| `menu/`, long file | one byte, ULTRATRACK (AF-S) chosen: 1 | record +0xdf6 (settings +0xd02) |
 | `arm/` | nothing. Reads the choice; state in RAM `0x1aa9100` | - |
 
 - Same keys, original against ours: the main record differs at settings +0x133 (ALL now belongs to S only, as meant), +0x6e0, +0x6e3, +0x6e6 and +0xd00, nowhere else [E].
@@ -76,7 +77,7 @@ Record store alone (`tests/test_stored_data.py`, firmware code in Unicorn): over
 - A bad head in the power chip: the emulator always supplies a good one. The code then resets the settings [R].
 - Power-off from the shooting view doesn't finish in the emulator, not in 90 s of its time either, and the same with Fujifilm's firmware: neither calls the writer, neither sends the flash a command. So it says nothing about ours; the runs switch off from playback. Standby was only read: the same writer.
 - Real flash timing, and a battery failing in the middle of a write on a camera.
-- C1-C7 saved by hand with our version: not run. The code for it doesn't touch our bytes [R].
+- C1-C7 saved by hand with our version: run in the emulator with the long build, good ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md), "Stored") [E].
 
 ## Again with the joined file from the card
 `ALL_BUILT=work/all emulator/python.sh store/try_store.py make|control|starts|damaged|shooting`. The tables above are with our three patches put in one by one.

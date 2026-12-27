@@ -9,7 +9,7 @@ STORES = {'errors': ((0x3d6, 0x3d8), 0x1000, 16, 0), 'counters': ((0x3da, 0x3dc)
           'custom': ((0x3e2, 0x3e4), 0x1000, 16, 0), 'gps': ((0x3ee, 0x3f0), 0x600, 10, 0)}
 PARITY, SUM = 0xf7c, 0xffc              # only the records of settings and custom: a parity bit for each word, and all words added without carry
 MAIN = 0x104 - 0x10                     # offset o of the settings (as in docs/menu.md) is at MAIN + o of a settings record
-OURS = {'afmode': range(0x6e0, 0x6e9), 'menu': range(0xd00, 0xd01), 'menu, list only': range(0xd01, 0xd02)}
+OURS = {'afmode': range(0x6e0, 0x6e9), 'menu': range(0xd00, 0xd01), 'menu, list only': range(0xd01, 0xd02), 'menu, AF-S': range(0xd02, 0xd03)}
 
 def seal(record):
     """The record with its check values as the firmware makes them (0xce8b60)."""

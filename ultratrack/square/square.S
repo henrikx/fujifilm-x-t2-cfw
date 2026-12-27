@@ -8,6 +8,7 @@
         .text
         .global hook_square, square_side
         .equ GO_ON, 0x24f8df8
+        .equ FRAME_ON, 0x24f8f98
         .equ ASKED, 0xce323c            @ the call that was replaced
         .global one_box
         .equ one_box, 0x17fef8          @ ultratrack/follow/follow.ld: 1 while UltraTrack follows
@@ -25,7 +26,11 @@ square_side:                            @ at a fixed place, one word that UltraT
 hook_square:                            @ right behind that word
         ldrb    r0, [fp, #-0xc0]
         cmp     r0, #TRACKED
+#if SINGLE
+        bne     other                   @ out asks for the kind to know which hook it was
+#else
         bne     out
+#endif
         movw    r0, #:lower16:one_box
         movt    r0, #:upper16:one_box
         ldrb    r0, [r0]
@@ -102,7 +107,39 @@ placed: tst     ip, #1 << 8
         bl      axis
 out:    movw    r0, #0x5928             @ the two replaced instructions
         bl      ASKED
+#if SINGLE
+        ldrb    r1, [fp, #-0xc0]
+        sub     r1, r1, #2
+        cmp     r1, #1
+        ldrls   pc, =FRAME_ON
+#endif
         ldr     pc, =GO_ON
+
+#if SINGLE
+other:  movw    r0, #0x5928
+        bl      ASKED
+        ldr     pc, =GO_ON
+
+/* 0x24f8f90, all other kinds of frame, the same two instructions: the focus point's in AF-S, 2 as it is focused and 3, is our square while UltraTrack follows there (ultratrack/follow/single.c). r4 is in use. */
+        .global hook_frame
+hook_frame:
+        ldrb    r0, [fp, #-0xc0]
+        sub     r0, r0, #2
+        cmp     r0, #1
+        bhi     framed
+        ldr     ip, =single_tick        @ Thumb code
+        blx     ip
+        cmp     r0, #0
+        beq     framed
+        ldr     ip, square_side
+        ubfx    r0, ip, #10, #11
+        lsrs    r1, ip, #21
+        cmpeq   r0, #0
+        bne     placed
+framed: movw    r0, #0x5928
+        bl      ASKED
+        ldr     pc, =FRAME_ON
+#endif
 
 @ One axis of the square. r0: twice its middle from the middle of the working picture, r1: twice from there to the edge of the picture, r7: side, r9: pixels of
 @ the screen for one of these halves x 65536, ip: where the box's start is; its length is 8 before. Both are still those of the firmware's box in the middle
@@ -132,6 +169,11 @@ axis:   mul     r0, r0, r9
 
 @ Where the firmware draws its own box on the focus point r0 rows above the middle, in this view of the screen or the viewfinder. r0: its y
 point:  str     lr, [sp, #0x14]         @ sp: room of the caller for what it hands over, unused between its calls
+#if SINGLE
+        ldrb    r1, [fp, #-0xc0]
+        cmp     r1, #TRACKED
+        lslne   r0, r0, #1              @ the rows of the frame of AF-S are half as far apart
+#endif
         str     r0, [sp]
         sub     r0, fp, #0x30
         sub     r1, fp, #0x34

@@ -23,8 +23,6 @@ struct size_seen size_seen;
 #endif
 
 /* The original's. Its functions only read the lens's data; they are ARM code and too far for a plain call from Thumb code. Places are in the lens's units, as the depth of field. */
-#define LENS_NOW    (*(const volatile int16_t *)0x11830a6)      /* its place; larger is nearer */
-#define ZOOM        (*(const volatile int16_t *)0x1d0348c)      /* the zoom's step at the last measurement by phase; a record's +0x22. The one at 0x1b47b9e is only that of a scan */
 #define IN_PICTURE  ((int (*)(int zoom))0xd1e390)               /* one of its units in the picture, 1/100 um; 0xffff: not known. Another one for each lens: the depth of field is made with it (0xd1e4a4) */
 #define LENS_DATA   ((int (*)(int id))0xce35f4)                 /* 16 bits */
 enum { FOCAL_LENGTH = 0x1a2134 };                               /* 1/10 mm, for each step */

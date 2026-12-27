@@ -108,9 +108,12 @@ void move_square(uint32_t time, const int32_t at[2], const int32_t shift[2], int
 
 /* ultra.c: the order and the rules */
 enum { LOCKED, ANCHORED, SEARCHING };           /* seen; held by the scene; not seen for a while */
+#define LENS_NOW    (*(const volatile int16_t *)0x11830a6)      /* the lens's place; larger is nearer */
+#define ZOOM        (*(const volatile int16_t *)0x1d0348c)      /* the zoom's step at the last measurement by phase; a record's +0x22. The one at 0x1b47b9e is only that of a scan */
 struct grown {                                  /* ultra_grown.c: how large the subject is against the press, AS_PRESSED */
     int32_t total, rate, base, taken, detail, mean, time, missed, steady, wants, cost, fits, off[2];        /* as in class Size */
 };
+extern struct blurred { int32_t soft, behind, again, near, heard, tried, full, full_mean, found[4]; } blurred;         /* the rest of it, there with AFTER_BLUR=1 only: a use without `if (AFTER_BLUR)` doesn't link */
 struct tracker {
     int32_t shown[2], state;                    /* the result of a frame, inside the picture, 1/16 pixel. All times in ms, movements in 1/16 pixel a frame */
     int32_t at[2], v[2], u[2];                  /* the place; the subject's own movement; the one in the picture */

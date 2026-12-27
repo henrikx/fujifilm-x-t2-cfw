@@ -109,6 +109,101 @@ def test_something_that_goes_by_changes_nothing():
         sides.append(t.step(picture(1, seed=k, cover=30 <= k < 42), 1000 + 12 * k).drawn.side)
     assert set(sides) == {sides[0]} and t.known_at == t.learned == 4096
 
+def behind_a_blur(to, sigma=7, frames=30, stay=10, after=68, read=True):
+    """It becomes `to` times as large while the lens is far off, and then it is sharp again and its distance is read. Frame, sharp, result, tracker."""
+    import nearer as bench
+    t = anchor.Tracker(START)
+    for k in range(12 + frames + stay + after):
+        sharp, size = k < 12 or k >= 12 + frames + stay, 1 / (1 + (1 / to - 1) * min(max(k - 12, 0) / frames, 1))
+        a = picture(size, seed=k, noise=0).level[320].astype(np.float32)
+        a = a if sharp else bench.soft(a, sigma * min(max(k - 12, 0) / 8, 1))
+        a, levels = np.clip(a + np.random.default_rng((k, 9)).normal(0, 1.5, a.shape), 0, 255), {}
+        for w in ultra_arm.WIDTHS:
+            levels[w] = a.astype(np.uint8)
+            a = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
+        if sharp and read:
+            t.read = t.read[0] + 1, int(300 * size)
+        t.lens = int(300 * size) - (0 if sharp else 600)
+        yield k, sharp, t.step(anchor.Pyramid.of(ultra_arm.as_camera(levels)), 1000 + 25 * k), t
+
+@pytest.mark.parametrize('to, sigma, stay', ((1.6, 7, 10), (2, 7, 40), (.5, 7, 40), (.6, 7, 30), (1.6, 12, 30)))
+def test_it_is_green_again_when_the_focus_is_back_after_a_change_of_size(to, sigma, stay):
+    """Seen on the camera: moving to and fro the square goes white and stays so, although focus and place are right again."""
+    white = 0
+    for k, sharp, r, t in behind_a_blur(to, sigma, 40 if to in (2, .5) else 30, stay):
+        white += sharp and r.state != anchor.LOCKED
+    assert r.state == anchor.LOCKED and white * 25 <= 1000
+    assert abs(t.size.total / 4096 / to - 1) < .1
+    assert max(abs(r.x - START[0]), abs(r.y - START[1])) < 12
+
+@pytest.mark.parametrize('to', (1.6, .6))
+def test_no_look_for_the_size_is_taken_from_a_blurred_picture(to):
+    """The cause: any size fits something blurred, and a look taken there fits from then on, at the wrong size."""
+    for k, sharp, r, t in behind_a_blur(to, 12, stay=60, after=0):
+        if k == 11:
+            look = t.size.kept
+        assert k < 11 or t.size.kept is look
+
+def test_a_loss_of_detail_for_good_does_not_freeze_the_size(monkeypatch):
+    """What it has now is all it has: after some seconds that is its look."""
+    monkeypatch.setattr(grown, 'LONG', 60)
+    for k, _, r, t in behind_a_blur(1, 5, frames=8, stay=80, after=0):
+        pass
+    assert r.state == anchor.LOCKED and t.size.fits
+
+@pytest.mark.parametrize('kind', KINDS)
+@pytest.mark.parametrize('to', (1.6, .5))
+def test_the_camera_code_does_the_same_after_a_blur(kind, to):
+    """near is built with AFTER_BLUR=1, the others without."""
+    with ultra_arm.Beside(kind, only=('step',)) as b:
+        green = [r.state == anchor.LOCKED for *_, r, _ in behind_a_blur(to, 7, 20, 5, 36)]
+        assert b.whole.others() == b.whole.before
+    assert green[-1] or kind != 'near'
+
+def in_focus(what, seed, frames=130):
+    """Its picture loses detail, but not by a blur: over 90 frames it turns a side to the camera with less than half of the contrast, or while it comes nearer the exposure brightens the picture. Its distance is
+    read all the time, and the lens is there."""
+    rng = np.random.default_rng((seed, 5))
+    at, half, go = np.array((rng.uniform(260, 380), rng.uniform(200, 280))), rng.uniform(40, 75), rng.uniform(-1.5, 1.5, 2)
+    t, (y, x) = anchor.Tracker(tuple(at)), np.mgrid[0:240, 0:320] * 2. + 1
+    for k in range(frames):
+        turned = min(max(k - 15, 0) / 90, 1) if what == 'turns' else 0
+        size, gamma = (1, 1) if what == 'turns' else (1 / (1 - .45 * min(max(k - 45, 0) / 60, 1)), 1 - .45 * min(max(k - 15, 0) / 25, 1))
+        u, v = ((a - p) / size for a, p in zip((x, y), at + go * max(k - 15, 0) * .5))
+        side = lambda i, a, b: look_up(FRONT[i], u * 4 + a + 97 * seed, v * 4 + b, 8 / size)
+        planes = [np.where(np.maximum(abs(u), abs(v)) < half, side(i, 500, 500) * (1 - turned) + (130 + (side(i, 300, 800) - 130) * .45) * turned, .6 * look_up(BACK[i], x + 31 * seed, y, 2) + 20) for i in range(3)]
+        a, levels = np.stack([255 * (np.clip(planes[0], 0, 255) / 255) ** gamma, *(128 + (p - 128) / 4 for p in planes[1:])], 2), {}
+        a = np.clip(a + np.random.default_rng((seed, k)).normal(0, 1.5, a.shape), 0, 255)
+        for w in ultra_arm.WIDTHS:
+            levels[w] = a.astype(np.uint8)
+            a = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
+        t.lens = int(300 * size)
+        t.read = t.read[0] + 1, t.lens + int(rng.normal(0, 4))
+        yield t.step(anchor.Pyramid.of(ultra_arm.as_camera(levels)), 1000 + 30 * k)
+
+@pytest.mark.parametrize('what, seed', (('turns', 24), ('turns', 32), ('turns', 43), ('brighter', 33), ('brighter', 19)))
+def test_less_detail_in_focus_is_no_blur(what, seed):
+    """These were green to the end before there was anything against white after a blur, and then no longer with its first version."""
+    green = [r.state == anchor.LOCKED for r in in_focus(what, seed)]
+    assert all(green[-15:]) and green.count(False) * 30 <= 1000
+
+@pytest.mark.parametrize('what, seed', (('turns', 24), ('brighter', 33)))
+def test_the_camera_code_does_the_same_in_focus(what, seed):
+    with ultra_arm.Beside('near', only=('step',)) as b:
+        for _ in in_focus(what, seed, 110):
+            pass
+        assert b.whole.others() == b.whole.before
+
+def test_a_reading_from_an_earlier_press_does_not_make_it_a_blur():
+    """Nothing is read in this one, and the lens is somewhere else than in that."""
+    t = anchor.Tracker(START)
+    t.read, t.lens = (9, 300), 900
+    for k in range(40):
+        t.step(picture(1, seed=k), 1000 + 25 * k)
+    for k in range(40, 50):
+        t.step(picture(1, seed=k, cover='plain'), 1000 + 25 * k)
+        assert not t.size.soft
+
 def covered(cover, to, frames, first, last, half=60, start=START, noise=.7):
     """It grows, and is covered in the frames first to last - 1."""
     t = anchor.Tracker(start)
@@ -190,4 +285,10 @@ def test_a_frame_in_which_the_looks_are_taken_anew_is_not_too_dear(half):
             if k == 0:
                 t = anchor.Tracker(START)
             t.step(picture(z, half=half, seed=k, cover=10 <= k < 22), 1000 + 25 * k)
+    assert max(n for n, _ in b.calls['step']) < 14e6
+
+def test_a_frame_of_the_search_after_a_blur_is_not_too_dear():
+    with ultra_arm.Beside('near', count=True, only=('step',)) as b:
+        for _ in behind_a_blur(2, 7, 20, 5, 36):
+            pass
     assert max(n for n, _ in b.calls['step']) < 14e6

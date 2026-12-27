@@ -47,7 +47,7 @@ static int begin(volatile struct message *m)
 {
     const uint32_t press = shared.pressed, pressed = !own.started || press != own.press_seen;
     if (pressed) {                              /* the choice holds from a press to the next */
-        shared.choice = CHOICE != 1;
+        shared.choice = CHOICE != 1 || single();
         own.use = entries[shared.choice];
         own.started = 1;
         if ((int32_t)((press >> 1) - m->time) << 1 <= 0)        /* a press that came after this message belongs to the next one */
@@ -86,9 +86,15 @@ void keep_following(uint8_t *code)
 void on_start(void)
 {
     copy_chase_message();
+#if SINGLE
+    single_start((volatile struct message *)MESSAGE);
+#endif
     shared.active = begin((volatile struct message *)MESSAGE);
     shared.followed = own.press_seen;
-    one_box = shared.active && own.use == &ultratrack;
+    one_box = shared.active && own.use == &ultratrack && !single();
+#if SINGLE
+    single_started(shared.active);
+#endif
     if (shared.active)
         tell();
 #if MEASURE
@@ -118,12 +124,18 @@ void after_frame(uint8_t *code)
 #endif
     if (shared.active)
         own.use->result(code), tell();
+#if SINGLE
+    single_frame();
+#endif
 }
 
 /* Frame task, message 0x1655: a new press. */
 void on_press(void)
 {
     copy_frame_message();
+#if SINGLE
+    single_press();
+#endif
     shared.pressed = clock_ms() << 1 | 1;
     square_side = 0;                            /* the last press's until now. The follower is off and has finished its frame: 0x1656 waits for that */
     one_box = CHOICE != 1 && entries[1] && AREA_MODE == 5 && !movie();      /* the first boxes come before the follower's start, which has the last word */

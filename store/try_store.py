@@ -7,6 +7,7 @@
 With ALL_BUILT=work/all (or another folder of all/build.sh) in front, our version is that file, started from the memory card: the one for use. Results in store-card-*. Without it our three
 patches of before, each put in by itself: build arm/, afmode/ and menu/ first.
   ALL_BUILT=work/all emulator/python.sh store/try_store.py shooting      switched off straight from the shooting view, ours and the original
+  ALL_BUILT=work/all-long emulator/python.sh store/try_store.py single        ULTRATRACK (AF-S), only with the long file: its byte stored, with Fuji's firmware in between, with C1 to C7, and out of range. After `make`
 Ends with the number of checks that failed. docs/stored-data.md
 """
 import hashlib, json, os, pickle, sys
@@ -158,7 +159,8 @@ def saved(what, s, flash):
 def choose(s, patched):
     """Other settings, ALL in S, then WIDE/TRACKING in C (stored as 1 by ours), ALL with the original."""
     s.keys('menu'); s.keys('right down menu down ' * 6)
-    s.keys('left down right down menu'); s.keys('down down down'); s.c.screenshot(f'store-{s.name}-S-list'); s.keys('menu back back')
+    long = patched and CARD and os.environ['ALL_BUILT'].rstrip('/').endswith('-long')       # ULTRATRACK (AF-S) is in front of ALL there
+    s.keys('left down right down menu'); s.keys('down down down' + ' down' * long); s.c.screenshot(f'store-{s.name}-S-list'); s.keys('menu back back')
     s.turn('C')
     s.keys('menu menu'); s.keys('down down' if patched else 'up'); s.c.screenshot(f'store-{s.name}-C-list'); s.keys('menu back back')
 
@@ -243,6 +245,55 @@ def shooting():
         flash = s.off(view=True); print(name, 'calls', [x[:2] for x in s.log][:12], 'commands', commands(s.c))
         if s.saved: saved(name, s, flash); compare(name, first, flash, MAY)
 
+IN_S, RESULT, FOLLOWS = 0xd02, 0x1769a44, 0x1cfb398
+def single():
+    """The byte of ULTRATRACK (AF-S): 1 is ours, anything else plain single point."""
+    first = load('body')
+    def byte(s): return s.c.read(KEPT + IN_S, 1)[0], s.c.read(0x119287c + IN_S, 1)[0], s.c.read(0x1194ca2, 1)[0]
+    def stored(f): return records.newest(f['flash'], 'settings')[1][records.MAIN + IN_S]
+    def follows(s):
+        """A half press whose focus is found (made up): does ours start?"""
+        c, had = s.c, s.stops.get(RESULT)
+        s.stops[RESULT] = lambda core: c.write(c.reg(core, 'r0'), bytes((1, 1, 0, 0, 0xf4, 1, 0xf4, 1, 0, 0, 1)))
+        c.half_press(); c.run(900, s.stops); on = c.word(FOLLOWS, 'B'); c.half_press(False); c.run(1500, s.stops)
+        del s.stops[RESULT]
+        check(f'{s.name}: the camera goes on, the follower ended', c.b.failure() in (None, 'null') and not c.word(FOLLOWS, 'B'))
+        return on
+    def is_(s, chosen, value=None):
+        check(f'{s.name}: {"ULTRATRACK (AF-S)" if chosen else "plain single point"}', s.mode() == 2 and byte(s)[1] == (chosen if value is None else value) and follows(s) == chosen, (s.mode(), byte(s)))
+    def pick(s, moves): s.keys('menu left down right down right'); s.keys(moves); s.c.screenshot(f'store-{s.name}-S-list'); s.keys('menu back back'); s.c.run(1500, s.stops)
+    def off(s, old, chosen, may=MAY, was=None):
+        f = s.off()
+        if s.saved: saved(s.name, s, f)
+        else: check(f'{s.name}: nothing chosen, so no new record', bool(was) and records.newest(old['flash'], 'settings') == records.newest(f['flash'], 'settings'))
+        compare(s.name, old, f, may); check(f'{s.name}: stored', stored(f) == chosen, stored(f)); return f, s.saved or was
+    s = Run('single', True, 'S', first); is_(s, 0); pick(s, 'down down down'); is_(s, 1); a, was = off(s, first, 1)
+    s = Run('single-again', True, 'S', a); same_start(s.name, s, was); is_(s, 1)
+    s.turn('C'); check(f'{s.name}: C has its own mode', s.mode() != 2, (s.mode(), s.ours())); s.turn('S'); is_(s, 1); b, was = off(s, a, 1, was=was)
+    s = Run('single-original', STOCK, 'S', b); same_start(s.name, s, was)
+    check(f'{s.name}: single point, nothing of ours', s.mode() == 2 and not follows(s), s.mode())
+    s.keys('menu'); s.keys('right down menu down ' * 3); s.keys('back back'); c, was = off(s, b, 1)
+    s = Run('single-after-original', True, 'S', c); same_start(s.name, s, was); is_(s, 1); pick(s, 'up up up'); is_(s, 0); d, was = off(s, c, 0)
+    s = Run('single-off', True, 'S', d); same_start(s.name, s, was); is_(s, 0)
+
+    s = Run('single-custom', True, 'S', a); before = s.state()['custom']; film = s.c.read(KEPT, LENGTH)
+    s.keys('menu down down down right down menu'); s.keys('down ' * 14 + 'right right menu'); s.c.run(4000, s.stops)          # another film simulation, to EDIT/SAVE CUSTOM SETTING, C1, SAVE CURRENT SETTINGS
+    s.keys('back'); s.c.run(3000, s.stops); s.keys('down'); s.c.screenshot('store-single-custom-ask'); s.keys('menu'); s.c.run(3000, s.stops)
+    now = s.state()['custom']; changed = [i for i, (x, y) in enumerate(zip(before, now)) if x != y]
+    check(f'{s.name}: C1 saved, at once, and nothing in C2 to C7', bool(changed) and changed[-1] < 0x100 and bool(s.called(PROGRAM)), changed)
+    s.keys('back back back'); s.c.run(1500, s.stops); is_(s, 1)
+    for n in 2, 1:
+        old = s.c.read(0x119287c, LENGTH); s.keys('menu'); s.c.screenshot(f'store-single-custom-{n}-menu'); s.keys(('up ' if n == 2 else '') + 'right' + (' down' if n == 2 else ' up')); s.c.screenshot(f'store-single-custom-{n}'); s.keys('menu back back'); s.c.run(1500, s.stops)
+        check(f'{s.name}: C{n} called', s.c.read(0x119287c, LENGTH) != old, [hex(i) for i, (x, y) in enumerate(zip(old, s.c.read(0x119287c, LENGTH))) if x != y][:12]); is_(s, 1)
+    e, was = off(s, a, 1, MAY + [(0x3e20000, 0x3e60000)]); check(f'{s.name}: the record of C1 to C7 is right', records.good(records.newest(e['flash'], 'custom')[1]))
+    s = Run('single-custom-again', True, 'S', e); same_start(s.name, s, was); is_(s, 1)
+
+    for value in 2, 0x80, 0xff:
+        f = {'flash': dict(a['flash']), 'chip': list(a['chip'])}; at, r, _ = records.newest(f['flash'], 'settings')
+        r = bytearray(r); r[records.MAIN + IN_S] = value; records.write(f['flash'], at, records.seal(r))
+        s = Run(f'single-{value:02x}', True, 'S', f); check(f'{s.name}: a normal start, no reset, nothing written', not s.log and byte(s)[0] == value, (s.log, byte(s))); is_(s, 0, value)
+        if value == 0xff: pick(s, 'down down down'); is_(s, 1); off(s, f, 1)
+
 if __name__ == '__main__':
-    {'make': make, 'starts': starts, 'damaged': damaged, 'shooting': shooting, 'control': control}[sys.argv[1]]()
+    {'single': single, 'make': make, 'starts': starts, 'damaged': damaged, 'shooting': shooting, 'control': control}[sys.argv[1]]()
     print('failed checks:', failed); sys.exit(bool(failed))

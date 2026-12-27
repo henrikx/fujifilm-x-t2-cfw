@@ -162,6 +162,28 @@ function wake_vectors
 #endif
     bx      lr
 
+#if SINGLE
+    original start_follower, 0x18879d0
+    original stop_follower, 0x1887a4c
+    original end_follower, 0x17b059c
+    original setting, 0xb510b8
+    original all_points, 0xc1d6ac
+    original send_event, 0xbf9df4
+    original way_of_point, 0xc1d8b0
+/* 0x178dfb0, 0x1754364: "bl on_end" instead of "bl 0x17b059c"; 0x144de5c: "bl on_lever" instead of "bl 0xb510b8"; 0x154f9d8: "bl on_place" instead of "bl 0xc1d8b0": ordinary calls. */
+
+/* 0x24c0378, a jump over two words instead of "blx r0; cmp r0, #1", where the ui draws a screen: r0 its function, r4 its number. */
+function hook_screen
+    push    {r0, r1, r2, r3, ip, lr}
+    mov     r0, r4
+    bl      single_screen
+    pop     {r0, r1, r2, r3, ip, lr}
+    blx     r0
+    cmp     r0, #1
+    ldr     pc, =0x24c0380
+    .ltorg
+#endif
+
 #if MEASURE
     original may_use_phase, 0x176874c
     original open_file, 0xced3e0

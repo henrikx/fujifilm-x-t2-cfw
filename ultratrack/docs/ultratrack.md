@@ -1,6 +1,6 @@
 # UltraTrack: our own subject tracking
 
-It follows moving subjects, birds in the sky and small subjects much better than the original, and holds small things in photographs through fast swings. Weak: birds before leaves, and pressing beside something small in a real picture. All numbers here are from the simulator, on drawn scenes and photographs. The builds with and without the write lock have been tried on one X-T2 with 4.41; how well it follows there is not in these numbers. This describes the Python version; `ultratrack/follow/ultra*.c` is the same in C, held against it bit by bit (`tools/check quick`).
+It follows moving subjects, birds in the sky and small subjects much better than the original, and holds small things in photographs through fast swings. Weak: birds before leaves, and pressing beside something small in a real picture. All numbers here are from the simulator, on drawn scenes and photographs. The builds with and without the write lock have been tried on one X-T2 with 4.41; how well it follows there is not in these numbers. It follows in AF-C, and with the long file in AF-S with single point too: [ultratrack-af-s.md](ultratrack-af-s.md). This describes the Python version; `ultratrack/follow/ultra*.c` is the same in C, held against it bit by bit (`tools/check quick`).
 
 ## Results
 Fresh seeds 3356-3379, `photos3` (38 small things in four panoramas chosen before the first run, seeds 3356-3357), run once. Before and now are two versions of ours. The original ran on seeds 3356-3359 of the drawn groups only.

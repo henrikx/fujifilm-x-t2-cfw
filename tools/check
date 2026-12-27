@@ -10,12 +10,21 @@ case ${1-} in quick|full) ;; *) sed -n 2,4p "$0" >&2; exit 1;; esac
 ultratrack/follow/build.sh
 $py -I ultratrack/sim/rebuild/ultra_arm.py --equal --first "${SEED:-3329}" --jobs 4
 [ "$1" = quick ] && exit
+# a build that is not there would only be skipped by its tests
+ultratrack/square/build.sh >/dev/null; menu/build.sh >/dev/null; SINGLE=1 menu/build.sh >/dev/null
+missing=0
+need() { [ -s "work/$1/ffboot.bin" ] || { echo "missing: work/$1/ffboot.bin, build it with: $2" >&2; missing=1; }; }
+need all 'all/build.sh'; need all-locked-long 'LONG_FILE=1 card/build.sh; LONG_FILE=1 all/build.sh locked'
+[ $missing = 0 ] || exit 1
+long=work/all-locked-long                                       # UltraTrack in AF-S is only there; nothing of these may be skipped (own_function needs a file from the emulator and has nothing of AF-S)
 $py -m pytest -q --tb=short ultratrack/tests/test_ultra_arm.py > work/check-a.txt 2>&1 & a=$!
 $py -m pytest -q --tb=short ultratrack/tests/test_follow_arm.py -k "not rules and not dearest_frame" > work/check-b.txt 2>&1 & b=$!        # the dearest frames: follow_cost.py below
 $py -m pytest -q --tb=short ultratrack/tests/test_follow_arm.py -k rules > work/check-c.txt 2>&1 & c=$!
-$py -m pytest -q --tb=short ultratrack/tests/test_ultra_camera.py ultratrack/tests/test_square.py ultratrack/tests/test_wait_arm.py tests/test_all.py > work/check-d.txt 2>&1 & d=$!        # the last one: after all/build.sh
+ALL_BUILT=$PWD/work/all LONG_FILE=0 $py -m pytest -q --tb=short ultratrack/tests/test_ultra_camera.py ultratrack/tests/test_square.py ultratrack/tests/test_wait_arm.py tests/test_all.py > work/check-d.txt 2>&1 & d=$!        # the last one: after all/build.sh
 $py -m pytest -q --tb=short ultratrack/tests/test_grown.py ultratrack/tests/test_nearer_focus.py ultratrack/tests/test_away_focus.py ultratrack/tests/test_scene_colours.py ultratrack/tests/test_both_ways.py ultratrack/tests/test_short_search.py ultratrack/tests/test_size_arm.py ultratrack/tests/test_size_signal.py > work/check-e.txt 2>&1 & e=$!
+{ $py -m pytest -q --tb=short ultratrack/tests/test_single.py tests/test_menu.py tests/test_menu_single.py && SQUARE_BIN=$long/square.bin $py -m pytest -q --tb=short ultratrack/tests/test_square.py -k "not own_function" && ALL_BUILT=$PWD/$long LONG_FILE=1 $py -m pytest -q --tb=short tests/test_all.py tests/test_card.py; } > work/check-f.txt 2>&1 & f=$!
 # A file each: written together, nobody could tell which test had failed.
-bad=0; for g in a b c d e; do wait ${!g} || bad=1; grep -E '^(FAILED|ERROR)|passed|failed' work/check-$g.txt || tail -5 work/check-$g.txt; done
+bad=0; for g in a b c d e f; do wait ${!g} || bad=1; grep -E '^(FAILED|ERROR)|passed|failed' work/check-$g.txt || tail -5 work/check-$g.txt; done
+! grep -E 'skipped|no tests ran' work/check-f.txt || { echo 'skipped in work/check-f.txt: not tested' >&2; bad=1; }
 $py ultratrack/sim/follow_cost.py --jobs 4 --dearest
 exit $bad

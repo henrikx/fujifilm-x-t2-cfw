@@ -10,6 +10,13 @@ is somewhere else at each press), a request long after letting go, a full press 
 import os, struct, sys
 import numpy as np
 scene, build = sys.argv[1:3]
+if scene.startswith('af_s_'):                                    # UltraTrack in AF-S: single.py, a camera of its own
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import single
+    made = single.make(scene, build)
+    print(*made[0], sep='\n')
+    print(f'{build} {scene}: {"WRONG " + str(len(made[1])) if made[1] else "good"}, {made[2]} presses', made[3])
+    sys.exit(bool(made[1]))
 sys.argv = [sys.argv[0], 'found', 'locked' if build == 'stock' else build]
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'emulator')]
 import ours_short_search as o

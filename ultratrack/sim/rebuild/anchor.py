@@ -278,6 +278,7 @@ INNER, OUTER, WIDE = (320, 12), (160, 20), (80, 9)  # (image width, samples): 24
 # the inner area votes in 3x3 patches, the outer in 5x5, 4x4 samples each. A patch may belong to the background: it then stayed with the scene
 STAYED = 40                                     # cost of claiming that
 PATCH = 4
+AGAIN = 8                                       # frames in a row in which the size fits after a blur, until it is the subject again
 INNER_WEIGHT = np.array([1, 2, 1, 2, 4, 2, 1, 2, 1], np.int32)
 OUTER_WEIGHT = np.pad(np.array([[2, 2, 2], [2, 4, 2], [2, 2, 2]], np.int32), 1, constant_values=1).ravel()
 
@@ -918,23 +919,33 @@ class Tracker:
     def inside(s, x, y, beyond):
         return min(max(int(x), s.side * SUB - beyond), (640 - s.side) * SUB + beyond), min(max(int(y), s.band * SUB - beyond), (480 - s.band) * SUB + beyond)
 
+    read = 0, 0                                 # readings of its distance so far; the last one, larger is nearer, 0 at infinity
+    lens, depth = None, 5                       # where the lens is now, as the distance, if that is known; a depth of field
     grows = True                                # for tests: False as before
+
+    def lens_off(s):
+        """Is the lens known to be so far from the subject that it is blurred?"""
+        return s.lens is not None and abs(s.read[1] - s.lens) > grown.OFF * s.depth
 
     def grow(s):
         """The subject's size, and looks of it as large as it is now: they are compared at one size only."""
-        if not s.size.step(s.pyramid, s.time, s.px, s.py, s.state == LOCKED, 0 < max(s.blob.r, s.tones.r) < 8):
+        if not s.size.step(s.pyramid, s.time, s.px, s.py, s.state == LOCKED, 0 < max(s.blob.r, s.tones.r) < 8, *s.read, s.lens_off()):
             return
         now = s.size.total
-        if s.state != LOCKED:                   # perhaps it doesn't look like itself because it has grown, or become smaller
+        if s.state != LOCKED and (not grown.AFTER_BLUR or s.learned or s.gap > 100 or s.gone >= 3 or s.inside(s.px, s.py, 0) != (s.px, s.py)):           # perhaps it doesn't look like itself because it has grown, or become smaller
             x, y = s.px + s.size.off[0], s.py + s.size.off[1]
-            if 16 * now <= 17 * s.learned and 17 * now >= 16 * s.learned or s.size.steady < max(s.unseen, 3) or s.size.cost > 80 or s.gone >= 3 or s.inside(x, y, 0) != (x, y):         # left behind, or outside of the picture: that stays so
+            again = s.size.again and s.size.soft < 2 and s.size.steady >= AGAIN           # by a look from before a blur: its own are perhaps from behind it
+            if not again and (16 * now <= 17 * s.learned and 17 * now >= 16 * s.learned or s.size.steady < max(s.unseen, 3)) or s.size.cost > 80 or s.gone >= 3 or s.inside(x, y, 0) != (x, y):         # left behind, or outside of the picture: that stays so
                 return
             s.px, s.py = x, y
+            if grown.AFTER_BLUR:
+                s.size.off = 0, 0
             s.state, s.unseen, s.seen_at, s.sure_at, s.learned = LOCKED, 0, s.time, s.time, 0
             s.first = s.recent = Look(s.pyramid, s.px, s.py, s.light)          # the rest in the next frame: with a search in this one it would be too much
             return
-        if s.gap <= 100 and s.size.steady >= 3 and not 8 * s.learned < 9 * now < 10 * s.learned:
+        if s.gap <= 100 and s.size.steady >= 3 and s.size.soft < 2 and not 8 * s.learned < 9 * now < 10 * s.learned:
             s.first = s.recent = Look(s.pyramid, s.px, s.py, s.light)
+            s.state, s.unseen, s.seen_at = LOCKED, 0, s.time                   # just found again by its size: its spots are as large as before, and not seen
             if not 4 * s.known_at < 5 * now < 6 * s.known_at:                  # else what it looked like at the press is kept, in case this is something else
                 s.origin, s.known_at = s.first, now
             s.renewed, s.changed, s.learned_from, s.learned = s.time, 0, s.learned, now

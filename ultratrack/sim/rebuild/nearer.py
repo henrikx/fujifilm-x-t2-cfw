@@ -4,10 +4,11 @@ and the readings come from these pictures.
 
   nice work/venv/bin/python -I ultratrack/sim/rebuild/nearer.py FILE FIRST LAST [CASE ... | away]        seeds FIRST to LAST - 1; JOBS processes; results are added to FILE (json lines)
   nice work/venv/bin/python -I ultratrack/sim/rebuild/nearer.py show FILE [FILE ...]
+  nice work/venv/bin/python -I ultratrack/sim/rebuild/nearer.py white FILE [FILE ...]             how long the square is white though it is right, and green though it isn't
   nice work/venv/bin/python -I ultratrack/sim/rebuild/nearer.py one WHO CASE SEED                 record by record
 
 CASE: FROM:TO:MS in metres, e.g. 3:.4:2000; WHO=ultra,fuji,single of the environment; also away (.4:3:2000), still (1:1:1000), there and back
-(3:.4:3:1000: a second each way and PAUSE between), and :cross behind it, something goes by.
+(3:.4:3:1000: a second each way and PAUSE between), and :cross behind it, something goes by; :wall behind it, what is behind the subject is 4 to 20 cm away. HOLD: ms after the last way.
 The subject is flat: a photograph's detail of 700 to 1000 pixels on 15 to 45 cm, so that detail appears when near; every third one is a narrow box with a plain dark panel. Behind it another photograph.
 The hand shakes and walks. The lens as a 35 mm f/2 has it, 5 units in a depth of field; a picture every 16.7 ms of which 45 % are left out.
 ASSUMED: the lens goes 600 depths of field a second (SPEED) after 20 ms; a record every 33 ms, from the picture before; phase detection as far as ultratrack/sim/readings.py can shift, 60 depths (SHIFTS=17: 170).
@@ -26,7 +27,7 @@ readings.PER_UNIT = .424 * UNIT / 100 / 2 / (1000 * readings.SENSOR / 640)
 readings.SHIFTS = int(os.environ.get('SHIFTS', 6))
 SPEED = float(os.environ.get('SPEED', 600)) * DEPTH / 1000          # units a ms
 MODEL = os.environ.get('MODEL', 'likely')
-W, H, FOCAL, START, HOLD, EVERY = 640, 480, photos.FOCAL, 1200, 2000, 28
+W, H, FOCAL, START, HOLD, EVERY = 640, 480, photos.FOCAL, 1200, int(os.environ.get('HOLD', 2000)), 28
 SCAN = 2000                                 # ms of a contrast scan; the lens is there before the first picture after it
 RIGHT = 3                                   # depths of field
 PAUSE = 500                                 # ms, before it goes back
@@ -116,8 +117,10 @@ class Scene:
                     picture[y:y + 26, x:x + int(rng.integers(5, 14))] = 200
         s.front, s.wide, s.high = Plane(picture, wide), wide, wide * h / w
         s.behind = float(rng.uniform(.8, 4))                                                # m behind it
+        if 'wall' in more:
+            s.behind *= .05                 # it hangs on a wall, which goes with it: the place stays on it also if it isn't recognised
         s.back = Plane(detail(names[two], 2400, 1400), 2.6 * (max(s.way_points) + s.behind))
-        s.cross = Plane(detail(names[two], 700, 1000), .3) if more else None      # :cross: something 30 cm wide goes by, half as far away, 1 m a second
+        s.cross = Plane(detail(names[two], 700, 1000), .3) if 'cross' in more else None      # :cross: something 30 cm wide goes by, half as far away, 1 m a second
         s.way = 1 if rng.random() < .5 else -1
         s.aim = float(rng.uniform(-.25, .25) * s.wide), float(rng.uniform(-.25, .25) * s.high)      # what is pressed on, from its middle
         s.cam, s.roll = bench.with_tremor((seed, 'nearer').__repr__(), bench.tremble(rng, 1))
@@ -228,6 +231,9 @@ class Ultra:
         x, y, sure = seen[:3]
         p = int(np.clip((10 * x - 288 + 448 * 100) // 448 - 100, 0, 12)), int(np.clip((10 * y - 832 + 448 * 100) // 448 - 100, 0, 6))
         s.wait.sure_of_it = sure
+        if p in points and points[p][0] < 2:
+            s.tracker.read = s.tracker.read[0] + 1, int(points[p][1])
+        s.tracker.lens = int(lens)
         s.wait.size = s.size if 'NO_SIZE' not in os.environ else 4096
         r = s.choice.step(int(t) + 1000, points, p, lens=int(lens))
         return p, r, s.wait.why, s.choice.uses_phase
@@ -327,6 +333,25 @@ def show(files):
             print(f'| {case} | {who} | {len(m)} | {g("on"):.0%} / {g("end", sum):.0f} | {g("green"):.0%} / {g("green_end"):.0%} | {g("sharp"):.0%} | {g("late", np.median):.1f} / {g("worst", np.median):.0f} | '
                   f'{(q <= 300).sum()} / {(q <= 1000).sum()} / {np.isfinite(q).sum()} | {np.median(q):.0f} | {g("scans", sum):.0f} | {g("size_way", np.median):.2f} / {g("size", np.median):.2f} |')
 
+def white(r):
+    """From the first movement on, ms: the longest stay white (only green ends it) counted while it is on the subject and in focus; green beside the subject; and whether it ends white though right."""
+    rows = r['rows']
+    longest = stay = beside = 0
+    for x, after in zip(rows, rows[1:]):
+        if x[0] <= START:
+            continue
+        ms, right = after[0] - x[0], x[4] and abs(x[5]) <= RIGHT
+        stay = 0 if x[3] else stay + ms * right
+        longest, beside = max(longest, stay), beside + ms * bool(x[3] and not x[4])
+    return longest, beside, bool(not x[3] and right)
+
+def show_white(files):
+    for f in files:
+        rows = [json.loads(l) for l in open(f)]
+        for key in dict.fromkeys((r['case'], r['who']) for r in rows):
+            m = [(*white(r), r['seed']) for r in rows if (r['case'], r['who']) == key]
+            print(f, *key, len(m), 'runs; white over 1 s though right: seeds', [v[3] for v in m if v[0] > 1000], '; white though right at the end:', [v[3] for v in m if v[2]], '; green beside it over 0.2 s:', [v[3] for v in m if v[1] > 200])
+
 CASES = '3:.4:1000', '3:.4:2000', '3:.4:3000', '3:1:1000', '1:.4:1000'
 AWAY = '.4:3:1000', '.4:3:2000', '.4:1:1000', '1:3:1000', '3:.4:3:1000'
 
@@ -334,6 +359,8 @@ def main():
     a = sys.argv[1:]
     if a[0] == 'show':
         return show(a[1:])
+    if a[0] == 'white':
+        return show_white(a[1:])
     if a[0] == 'one':
         def tell(row, record, f):
             print(*row, '|', *(record or ()))

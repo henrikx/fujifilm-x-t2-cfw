@@ -11,20 +11,27 @@ ASKED, PLACE, ONE_BOX, SHAPE, HOOK = 0xce323c, 0x24f6770, 0x17fef8, 0x1c75c0c, C
 NEWEST = 0x10c2fe0
 SCREEN, FULL, FULL_SQUARE, NORMAL = (360, 240, 50.4, 50), (512, 384, 71.68, 72), (512, 384, 80.64, 81), (512, 384, 60.48, 60)       # views: middle, pixels between
                                                                                                                                       # focus points, a point's box
-def point(uc, view):
-    """What the firmware's own function answers, for the views above: the box of a focus point."""
+SYMBOLS = {n: int(a, 16) for a, _, n in (x.split() for x in open(BIN[:-4] + '.sym'))} if os.path.exists(BIN[:-4] + '.sym') else {}
+FRAME = SYMBOLS.get('hook_frame')                                                                    # only in the build with the long file: the frame of AF-S
+in_af_s = pytest.mark.skipif(not FRAME, reason='SQUARE_BIN=work/all-locked-long/square.bin')
+
+def point(uc, view, frame=False):
+    """What the firmware's own function answers, for the views above: the box of a focus point. In AF-S its rows are half as far apart."""
     fp, sp = uc.reg_read(A.UC_ARM_REG_R11), uc.reg_read(A.UC_ARM_REG_SP)
     kind, one, two, column = (uc.reg_read(A.UC_ARM_REG_R0 + i) for i in range(4))
     row, *out = struct.unpack('<i4I', uc.mem_read(sp, 20))
-    assert (kind, one, two, out) == (20, 0x51, 0x52, [fp - 0x30, fp - 0x34, fp - 0x38, fp - 0x3c]) and sp % 8 == 0
+    assert (one, two, out) == (0x51, 0x52, [fp - 0x30, fp - 0x34, fp - 0x38, fp - 0x3c]) and sp % 8 == 0 and (kind in (2, 3) if frame else kind == 20)
     x, y, pitch, size = view
+    if frame:
+        row /= 2
     uc.mem_write(fp - 0x3c, struct.pack('<4i', size, size, int(y - row * pitch - size / 2 + .5), int(x + column * pitch - size / 2 + .5)))
     for r in range(4):
         uc.reg_write(A.UC_ARM_REG_R0 + r, 0xdead)
     uc.reg_write(A.UC_ARM_REG_R12, 0xdead)
 
-def box(area, kind=20, mode=5, count=1, one=1, side=0, shape=2, place=(0, 0), unsure=0, colour=(0, 195, 0), view=SCREEN, newest=0, other=5):
-    """The rectangle (x, y, w, h) after the hook; before it is 344, 224, 33, 33."""
+def box(area, kind=20, mode=5, count=1, one=1, side=0, shape=2, place=(0, 0), unsure=0, colour=(0, 195, 0), view=SCREEN, newest=0, other=5, frame=None):
+    """The rectangle (x, y, w, h) after the hook; before it is 344, 224, 33, 33. frame: the hook of AF-S instead, and what single_tick() answers."""
+    go_on = GO_ON if frame is None else 0x24f8f98
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     for a, n in ((0x23000, 0x1000), (ASKED & ~0xfff, 0x1000), (0x17f000, 0x1000), (0x10c0000, 0x10000), (0x1c75000, 0x1000), (0x24f6000, 0x3000),
                  (UI, 0x20000), (0x30000000, 0x1000)):
@@ -35,21 +42,24 @@ def box(area, kind=20, mode=5, count=1, one=1, side=0, shape=2, place=(0, 0), un
     uc.mem_write(CODE, code)
     uc.mem_write(CODE, struct.pack('<I', side // 2 | place[0] << 10 | place[1] << 21 | unsure << 8))
     uc.mem_write(ASKED, struct.pack('<2I', 0xe2800001, 0xe12fff1e))             # add r0, r0, #1; bx lr
-    uc.mem_write(PLACE, struct.pack('<I', 0xe12fff1e)); uc.hook_add(UC_HOOK_CODE, lambda uc, *_: point(uc, view), begin=PLACE, end=PLACE)
+    uc.mem_write(PLACE, struct.pack('<I', 0xe12fff1e)); uc.hook_add(UC_HOOK_CODE, lambda uc, *_: point(uc, view, frame is not None), begin=PLACE, end=PLACE)
+    if frame is not None:                                           # Thumb code: movs r0, #frame; bx lr, and all it may change is changed
+        tick = struct.unpack('<I', next(code[i:i + 4] for i in range(0, len(code), 4) if int.from_bytes(code[i:i + 4], 'little') == SYMBOLS['single_tick'] | 1))[0] & ~1
+        uc.mem_map(tick & ~0xfff, 0x1000); uc.mem_write(tick, struct.pack('<6H', 0x21de, 0x22de, 0x23de, 0x468c, 0x2000 | frame, 0x4770))
     uc.mem_write(FP - 0xc8, struct.pack('<2I', 0x51, 0x52))
     uc.mem_write(ONE_BOX, bytes([one])); uc.mem_write(SHAPE, bytes([shape]))
     uc.mem_write(NEWEST, struct.pack('<I', newest))
     for k, m in ((newest, mode), (1 - newest, other)):              # the firmware keeps two copies of its settings, which take turns
         uc.mem_write(SETTINGS + k * 0x1fa0 + 0xa5, bytes([m]))
     uc.mem_write(BOXES, struct.pack('<I', UI)); uc.mem_write(UI + 0x38e, bytes([count]))
-    uc.mem_write(AREA, struct.pack('<4i', *area)); uc.mem_write(FP - 0xc0, bytes([kind])); uc.mem_write(FP - 0x3c, struct.pack('<4i', 33, 33, 224, 344))
+    uc.mem_write(AREA, struct.pack('<4i', *(area or (0, 0, 0, 0)))); uc.mem_write(FP - 0xc0, bytes([kind])); uc.mem_write(FP - 0x3c, struct.pack('<4i', 33, 33, 224, 344))
     uc.mem_write(FP - 0xb5, bytes((7, 0, 195, 0, 9)))
     uc.reg_write(A.UC_ARM_REG_R11, FP)
     kept = [A.UC_ARM_REG_R4, A.UC_ARM_REG_R10, A.UC_ARM_REG_SP]          # r5 to r9 are loaded anew behind the hook
     for i, r in enumerate(kept):
         uc.reg_write(r, 0x30000100 + 8 * i)
-    uc.emu_start(HOOK, GO_ON, count=600)
-    assert uc.reg_read(A.UC_ARM_REG_PC) == GO_ON and uc.reg_read(A.UC_ARM_REG_R0) == 0x5929              # what the replaced call answers
+    uc.emu_start(HOOK if frame is None else FRAME, go_on, count=600)
+    assert uc.reg_read(A.UC_ARM_REG_PC) == go_on and uc.reg_read(A.UC_ARM_REG_R0) == 0x5929              # what the replaced call answers
     assert [uc.reg_read(r) for r in kept] == [0x30000100 + 8 * i for i in range(3)]
     assert uc.mem_read(FP - 0xb5, 5) == bytes((7, *colour, 9))
     h, w, y, x = struct.unpack('<4i', uc.mem_read(FP - 0x3c, 16))
@@ -186,3 +196,21 @@ def test_the_copy_of_the_settings_that_counts_is_asked(newest):
     drawn = 360 - 67 // 2, 240 - 67 // 2, 67, 67
     assert box((304, 224, 336, 256), side=60, newest=newest, other=0) == drawn
     assert box((304, 224, 336, 256), side=60, newest=newest, mode=0) == (344, 224, 33, 33)
+
+@in_af_s
+@pytest.mark.parametrize('kind', [2, 3])
+def test_the_frame_of_af_s_is_our_square(kind):
+    for area in (304, 224, 336, 256), (104, 264, 136, 296), (500, 60, 532, 92):
+        x, y = (area[k] + area[k + 2] for k in (0, 1))                 # twice the middle
+        for side in 32, 60, 120:
+            assert box(None, kind, 2, 0, 0, side, place=(x, y), frame=1) == box(area, side=side)
+    assert box(None, kind, 2, 0, 0, 32, place=(640, 480), frame=1, unsure=1, colour=(255, 255, 255))
+
+@in_af_s
+def test_the_frame_of_af_s_stays_fujis():
+    assert box(None, 2, 2, 0, 0, 32, place=(120, 280), frame=0) == (344, 224, 33, 33)          # not following
+    assert box(None, 2, 2, 0, 0, 0, frame=1) == (344, 224, 33, 33)                              # no place yet
+    for kind in 0, 1, 4, 5, 19, 21:
+        assert box(None, kind, 2, 0, 0, 32, place=(120, 280), frame=1) == (344, 224, 33, 33)
+    for kind in 2, 3:                                                                           # the hook of AF-C goes on at its own place
+        assert box((104, 264, 136, 296), kind) == (344, 224, 33, 33)

@@ -7,6 +7,8 @@ button's list and the Q menu. The rest of the firmware still gets plain Wide/Tra
 **ULTRATRACK is the default:** a camera set to Wide/Tracking by the original firmware has 0 there and comes up on ULTRATRACK in C. WIDE/TRACKING chosen by hand in C is 1 and is remembered.
 The patch is 628 bytes of code and tables, 6 changed instructions, 4 changed pointers and 3 tables of the original with a row put in between. It works alone and together with `afmode/` and `arm/`.
 
+**In AF-S, only with the long file: ULTRATRACK (AF-S)**, in the same lists while the switch is at S. It is stored as single point and a byte of its own, settings +0xd02 = 1; anything else is plain single point, so it is off until chosen, and AF-C's choice stays apart. `#if SINGLE` in `menu.S`, tests in `tests/test_menu_single.py`, what it does in [ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md). The table below is about C.
+
 - `menu/menu.S`, `menu.ld`, `build.sh`, `patches.py`: the patch. `tests/test_menu.py`: each hook against the original (110 tests, Unicorn).
 - `menu/try_menu.py [--stock]`, `menu/try_restart.py`: the MENU button's list, half press, playback and a start with a stored choice, in the whole firmware.
 - `menu/try_together.py [--menu-only]`: the rules below with menu, function button, Q menu, dial, keys and focus switch, all three patches or this one alone; 87 checks with all patches.

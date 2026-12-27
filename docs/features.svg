@@ -2,8 +2,8 @@
 <rect width="960" height="994" rx="18" fill="#0b0f14"/>
 <g transform="translate(20 20)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#2ee66b" stroke-width="3"/><g transform="translate(24 26)"><g fill="none" stroke="#2ee66b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V4H18M46 4H60V18M60 46V60H46M18 60H4V46"/></g><circle cx="32" cy="32" r="9" fill="#2ee66b"/></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">UltraTrack</text>
-<text x="112" y="82" font-size="19" fill="#a9b7c4">Our own subject tracking: one square</text>
-<text x="112" y="107" font-size="19" fill="#a9b7c4">that stays on the subject</text>
+<text x="112" y="82" font-size="19" fill="#a9b7c4">Our own tracking: one square stays</text>
+<text x="112" y="107" font-size="19" fill="#a9b7c4">on the subject, in AF-C and AF-S</text>
 <rect x="112" y="126" width="190" height="32" rx="16" fill="#2ee66b" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#2ee66b"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#2ee66b">ON THE CAMERA</text></g>
 <g transform="translate(488 20)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#2ee66b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="12" width="60" height="40" rx="4"/><path d="M16 32H48M24 24L16 32L24 40M40 24L48 32L40 40"/></g></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">Improved Wide/Tracking</text>
