@@ -21,6 +21,10 @@
 
 How the camera's own autofocus works, as far as we found out: the study notes in [docs/study/](docs/study/README.md).
 
+The tracking as an algorithm, in pseudocode for any camera: [docs/algorithm.md](docs/algorithm.md).
+
+Porting to another camera or firmware version, what is specific to the X-T2 and how to find it again: [docs/porting.md](docs/porting.md).
+
 It starts from a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
 
 ## State
