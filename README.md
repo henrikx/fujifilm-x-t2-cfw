@@ -1,4 +1,26 @@
-# UltraTrack: our own subject tracking for the Fujifilm X-T2
+# Custom firmware for the Fujifilm X-T2
+
+Our own additions to the X-T2's firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch. No firmware is written to the camera.
+
+> **Warning. Use this at your own risk.**
+> This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
+>
+> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
+
+## The additions
+
+| | what | state |
+|---|---|---|
+| **UltraTrack** ([`ultratrack/`](ultratrack/docs/ultratrack.md)) | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | works on the camera |
+| **Improved Wide/Tracking** (`ultratrack/follow/`) | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | in the build that works on the camera |
+| **AF mode for S and C** ([`afmode/`](docs/af-mode-memory.md)) | AF-S and AF-C each remember their own AF mode | in the build that works on the camera |
+| **Write lock** ([`all/`](docs/port.md)) | the locked build: the firmware's functions that erase and write flash do nothing | the locked build works on the camera; what the lock blocks was checked in the emulator only |
+| **Measuring build** ([`measure/`](measure/README.md)) | times and checks of our code, shown in the AF MODE list | a build of its own, shown in the emulator |
+| **Bad pixels in video** ([`pixels/`](pixels/README.md)) | why mapped pixels stay visible in videos, and a change to try | study, in no build |
+| **Face detection** ([`face-detection/`](face-detection/README.md)) | where false faces come from | study |
+| **Boot ROM** ([`boot-rom/`](boot-rom/README.md)) | what the camera does before our file runs | study |
+
+"The camera" is **one** X-T2.
 
 ![A square stays on a notice at a wall while the camera turns quickly, comes nearer and goes back](ultratrack/docs/ultratrack.gif)
 
@@ -8,16 +30,9 @@
 
 *ULTRATRACK in the AF MODE list, photographed on the screen of a real X-T2.*
 
-> **Warning. Use this at your own risk.**
-> This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
->
-> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
+## UltraTrack
 
-## What it does
-
-- **ULTRATRACK**, a new entry in the camera's AF MODE list in AF-C: a subject tracker written from scratch. It follows by the look of the subject, the movement of the whole picture and the subject as a spot, and draws one square on it. At the sides, where the camera has no phase detection, it uses short contrast searches.
-- **WIDE/TRACKING** in the same list is Fujifilm's own tracking with a layer of ours around it, so that fast turns lose the subject less often.
-- AF-S and AF-C each remember their own AF mode.
+It follows by the look of the subject, the movement of the whole picture and the subject as a spot, and draws one square on it. The square's size goes with the subject's, and the focus uses that when the subject comes nearer or goes away. At the sides, where the camera has no phase detection, it uses short contrast searches.
 
 How the camera's own autofocus works, as far as we found out: the study notes in [ultratrack/docs/study/](ultratrack/docs/study/README.md).
 
@@ -25,11 +40,13 @@ The tracking as an algorithm, in pseudocode for any camera: [ultratrack/docs/alg
 
 Porting to another camera or firmware version, what is specific to the X-T2 and how to find it again: [docs/porting.md](docs/porting.md).
 
-It starts from a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
+## How it starts
+
+From a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
 
 ## State
 
-**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. Nothing else will work: the build and the start both check for exactly that version. Most results in `docs/` come from a simulator and an emulator, not from a camera, and say so.
+**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
 
 ## What you need
 
@@ -71,7 +88,7 @@ In the locked build the firmware's four functions that erase and write flash (se
 - It covers these four functions, not every way to change something: the date and a few bytes of the settings are in the power chip and are still written.
 - It has been checked in the emulator, not by reading the flash of a real camera.
 
-More in `docs/port.md`.
+More in [docs/port.md](docs/port.md).
 
 ## Tests
 
@@ -82,11 +99,11 @@ export ALL_BUILT=$PWD/work/all-locked   # the tests of the whole file run on the
 work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_menu.py afmode
 ```
 
-More in `docs/testing.md`. The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
+More in [docs/testing.md](docs/testing.md). What was known about the ways to run changed code before the first start: [docs/loading.md](docs/loading.md). The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
 
 ## Start it on the camera
 
-Read `docs/card-test.md` first, above all "What can go wrong".
+Read [docs/card-test.md](docs/card-test.md) first, above all "What can go wrong".
 
 Before the first start, optional but wise: write down your settings, C1 to C7 too, and set the language to English, auto power-off to OFF. Hold DISP/BACK while switching on to see the version: only 4.41 starts. A full battery, and no USB cable.
 
@@ -108,6 +125,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
 | `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
+| `measure/`, `pixels/`, `face-detection/`, `boot-rom/` | the other additions and studies, see the top |
 | `tests/`, `tools/`, `docs/` | of everything that is not only the tracking's |
 
 ## Thanks to
@@ -120,4 +138,4 @@ Facts were taken from them, and the patches in `emulator/patches/` change the em
 
 ## Licence
 
-MIT, see `LICENSE`. Two exceptions: the patches in `emulator/patches/` belong to a project under the GNU GPL version 2 and stay under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`), and nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
+Everything we wrote is under the MIT licence, see `LICENSE`. **One folder is not:** the patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
