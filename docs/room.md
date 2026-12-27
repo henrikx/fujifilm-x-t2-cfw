@@ -7,13 +7,13 @@
 |---|---|---|---|---|
 | **code** | `0x21100`-`0x31000`, the empty part of our own `ffboot.bin` | **64 KB**, 512 bytes of it the starter's | read, write, run; first-level cache only (see `port.md`, where the time goes); all tasks, both cores | two proofs; `0x24000`-`0x31000` in use on the camera tried |
 | code, with a longer file | `0x31000`-`0x40000` | 60 KB more | the same | the same proofs; built and tested behind `LONG_FILE=1`, not on a camera |
-| code that is copied at the start | the free working memory below | about 100 KB | the same | not built |
-| **working memory** | `0x170000`-`0x1e0000`, 448 KB, **most of it taken** | free: **about 100 KB** at `0x1c7288`-`0x1dfc00`, behind what UltraTrack uses of its part; 16 KB at `0x180000` in a build with `IMPROVED_WIDE=0` | read, write, run | two proofs, in use on the camera tried |
+| code that is copied at the start | the free working memory below | about 98 KB | the same | not built |
+| **working memory** | `0x170000`-`0x1e0000`, 448 KB, **most of it taken** | free: **about 98 KB** at `0x1c7518`-`0x1dfc00`, behind what UltraTrack uses of its part; 16 KB at `0x180000` in a build with `IMPROVED_WIDE=0` | read, write, run | two proofs, in use on the camera tried |
 
 - **The code needs no copying and no larger file.** The card file is 200,704 bytes and is loaded to address 0. What we don't fill is zeros, and the firmware never uses that memory. Code put there simply stays where it is.
 - Code that is copied by the start may lie elsewhere too: it has to be out of the data cache before it runs, as with every change of code (table below).
 - **Russian can stay.** Giving it up frees nothing, see below.
-- **Not shown:** a movie being recorded, Wi-Fi in use, USB, switching off and on, sleep. The emulator can't do these. For them only the reading counts.
+- **Not shown:** a movie being recorded, Wi-Fi in use, USB, sleep. The emulator can't do these. For them only the reading counts. Switching off was run later, from playback ([stored-data.md](stored-data.md)).
 
 ## Who has what in our file
 | place | owner | given | used |
@@ -105,12 +105,12 @@ Rights, from the page table while running [E]; both cores use the same table, ma
 - xt2-fx-secondary-menu puts its code at `0x24200` and data at `0x1aa91b0`, where `arm/` has its state. **The two can't be used together.**
 
 ## Working memory
-`0x170000`-`0x1e0000`; who has what: `ultratrack/follow/follow.ld`. UltraTrack's part is `0x184000`-`0x1dfc00`, 367 KB, of which it uses 268 KB up to `0x1c7288`; the improved Wide/Tracking has 16 KB at `0x180000`. The start clears all of it, so what is copied there must be copied after that.
+`0x170000`-`0x1e0000`; who has what: `ultratrack/follow/follow.ld`. UltraTrack's part is `0x184000`-`0x1dfc00`, 367 KB, of which it uses 269 KB up to `0x1c7518` (the section `.ultra` in the linked file, `arm-none-eabi-size -A work/all/follower.elf`); the improved Wide/Tracking has 16 KB at `0x180000`. The start clears all of it, so what is copied there must be copied after that.
 
 ## Processing time
 - The follower ("chase", `0x50`) has priority 8 and may run on core 1 only [E: task list; I: meaning of the core field, from the two idle tasks]. `room/tasks.py` prints all tasks.
 - Before it on core 1: timers, keys, sensors, `calc1` (`0x3a`, 6, the busiest) and `paf_sub1` (`0x82`, 7). Behind it: eye and face search, histogram. They get what we leave, so slow code of ours delays them too.
-- Time left per frame: **not known**, the emulator has no real timing. As a measure: stock takes 0.9 million instructions on a still picture and up to 9.6 million when it searches. UltraTrack counts 1.2 to 3.5 million usually and 8.5 million at worst, still counted too low (`ultratrack.md`). So the worst case is about the original's own.
+- Time left per frame: **not known**, the emulator has no real timing. As a measure: stock takes 0.9 million instructions on a still picture and up to 9.6 million when it searches. UltraTrack counts 1.2 to 3.5 million usually and up to 13.5 million on pictures made to break it, a press below 15 (counted in the C code; waiting for the memory is not in it). The original's most is 16.7 ([ultratrack.md](../ultratrack/docs/ultratrack.md#cost)).
 
 ## Rejected
 | place | why |

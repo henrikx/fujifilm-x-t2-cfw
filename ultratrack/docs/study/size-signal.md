@@ -133,7 +133,7 @@ The tracking stays the same to the last bit with and without it, also if the wor
 What is different from sections 3 and 4 (whose tables were made before), for room and so that a frame reads one size only:
 - a measurement takes six frames: no change, and five sizes around the last one, 24 / 256 apart;
 - the look is 24 x 20 samples in 15 patches of 8 x 4, shifted by up to 2 samples; the limit is 10 % of size alone;
-- "clearly better" is one condition (22 of 220; before, 30 of 256 and three eighths);
+- "clearly better" is one condition (22 of 240; before, 30 of 256 and three eighths);
 - calm is a speed, 4 pixels in 33 ms, whatever the picture rate, and asked of each frame alone, not of three in a row;
 - three in a row the same way *and* 0.5 s, so that 60 or 97 pictures a second don't make it hasty. The 15 % between the sizes in a row and the check of the way are gone: only a size at most one step from the last one counts, so neither can change much, nor the way turn round;
 - after a try the new look comes with the end of the search, but the next try 3 s after the last.
@@ -154,7 +154,7 @@ A bird in the sky has too little contrast for a look: nothing is ever said about
 
 ## 6. Taller too, and the limit in depths of field
 From [subject-sharpness.md](subject-sharpness.md), section 4; measured for nearer only. Both are in `ultratrack/follow/ultra_size.c`, the same to the last bit as `size_signal.py`.
-- **Taller too.** When the six frames of a measurement say "nearer", a seventh reads the picture as high as the measurement *before* found it, but only as wide as at first. That has to fit better than no change by 8 of 220, else it counts as nothing. Who turns round gets wider, not taller.
+- **Taller too.** When the six frames of a measurement say "nearer", a seventh reads the picture as high as the measurement *before* found it, but only as wide as at first. That has to fit better than no change by 8 of 240, else it counts as nothing. Who turns round gets wider, not taller.
 - **Limit** = 4 depths of field / the lens's way from infinity. Farther than 1.5 m never less than 10 %, and "clearly better" stays 22. Nearer: never less than 5 %, and 12. Not known: 10 % and 22.
 
 **The numbers for the limit.** No new word between the cores:

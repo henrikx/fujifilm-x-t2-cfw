@@ -66,13 +66,15 @@ All of the difference comes from the repairs; the steps after them changed no nu
 ## Cost
 Million instructions a frame, counted for ARMv7 without NEON (`cost.py`); instructions, not cycles. Of 2952 drawn and 456 photographed runs: the press 14.5 at most (before 16.0), later 15.6, and **one frame of 16.03** (a bird before trees). Before: 17.4. The original's most: 16.7.
 
+That is the count of the Python version, made before the last changes for speed. **The C code**, counted in Unicorn: the dearest press known is below 15 (`ultratrack/tests/test_ultra_arm.py`), a later frame up to 13.5, on pictures made to break it. Found by searching, no proof that there is nothing dearer.
+
 ## How a frame goes
 Code: `ultratrack/sim/rebuild/anchor.py` (the order is that of `Tracker.step`), `press.py`, `blob.py`, `shown.py`. All integers; places are 1/16 pixel of a 640 x 480 picture, brightness factors 1/4096, costs 1/256 of "as unlike as chance". Input: the camera's own reduced pictures, 320, 160, 80 and 40 wide, 3 bytes a sample, the time in ms, and once the pressed place. Output: place, state (seen, held by the scene, not seen for 250 ms), square, instructions.
 
 **At the press** (`press.spot`), in this order; the first that finds something decides:
 1. The press lies on a spot that stands out from plain surroundings (`Blob`): that spot. Up to 32 pixels half size its middle is followed, on a larger one the pressed place.
 2. One of the two places within 22 pixels that differ most is such a spot: the nearer one.
-3. Within 22 pixels something small has twice as much fine detail as anything beside it (`Grain`): that. If the press lies on it (closer than 3/4 of its half size, or within 8 pixels and with as much detail there), the pressed place on it.
+3. Within 22 pixels something small has twice as much fine detail as anything beside it (`Grain`): that. If the press lies on it (closer than 3/4 of its half size, or within 8 pixels and with at least 4/5 of its detail there), the pressed place on it.
 4. The same for one of 40 pixels, with less; not if the press itself lies on more detail than that. It is only centred, not followed by its detail.
 5. Within 22 pixels the tone of one place is unlike that on all sides (`unlike`): that.
 6. Else the pressed place. Then the looks, and the tone table are taken there.
@@ -93,7 +95,7 @@ Code: `ultratrack/sim/rebuild/anchor.py` (the order is that of `Tracker.step`), 
 11. **Afterwards**: movement, course, a new recent look at most every 250 ms if calm. A new first look if the subject has looked different for 130 ms, but not if half of it still looks as before: then it only goes behind something.
 12. **`left`**: if the middle of the first look has gone from where it was, and all around is unchanged, for three frames, the state is "waiting": a bird flew off and the box stayed.
 
-A bird that is not seen for more than 200 ms is looked for by its tones in one frame and by its looks far away in the next. That is meant to keep every frame below about 15 million instructions; in the final run the most was 15.6, and 16.03 once (see Cost).
+A bird that is not seen for more than 200 ms is looked for by its tones in one frame and by its looks far away in the next. That is meant to keep every frame below about 15 million instructions; in the final run of the Python version the most was 15.6, and 16.03 once; the C code needs less (see Cost).
 
 ## Easy to get wrong in C
 - Divisions round down (Python `//`), also for negative numbers. `>>` on signed values does the same, `/` in C does not.
@@ -120,7 +122,7 @@ A bird that is not seen for more than 200 ms is looked for by its tones in one f
 | counts of 1024 tones, twice 16 bits, and their weight | 5 | birds and spots |
 | places, times, limits | < 2 | |
 
-Working space about 136 KB, counted in the third round and not again: weights and running sums of the spot search. Together **about 223 KB** (367 are free). **The camera code takes 252 KB** without the tracker's own state, as the spot search needs more working space.
+Working space about 136 KB, counted in the third round and not again: weights and running sums of the spot search. Together **about 223 KB** (367 are free). **The camera code takes 269 KB** ([room.md](../../docs/room.md)), as the spot search needs more working space.
 
 ## Not tested
 Real pictures from the camera, flocks, real plumage, real focus readings, other lenses than 35 mm, cycles on the camera's processor. The panoramas have no parallax and no depth: everything in them is sharp.

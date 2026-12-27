@@ -12,16 +12,16 @@
 | behind it | only in the locked builds: `mov r0, #0; bx lr` for the write lock, and the name ULTRATRACK TEST |
 | `0x23100`-`0x23800` | the table of changes: address, old word, new word. 93 rows, 4 more when locked, 148 fit |
 | `0x23800`, `0x23b00` | menu, AF mode memory |
-| `0x24200`-`0x30ff8` | follower with both trackings: 51,664 of 52,728 bytes with the look to both sides, 1,064 left. Compiled without the parts of `-Os` that make this code longer (`ultratrack/follow/link.sh`), 1,800 bytes less |
+| `0x24200`-`0x30ff8` | follower with both trackings: 52,608 of 52,728 bytes, 120 left. Compiled without the parts of `-Os` that make this code longer (`ultratrack/follow/link.sh`), 1,800 bytes less |
 | `0x23d80`-`0x24000` | the one square: 504 of 640 bytes |
 | `0x170000`-`0x180000` | working memory for both trackings: the choice, the last two pictures, tables for searching |
 | `0x180000`-`0x184000` | the improved Wide/Tracking's own |
-| `0x184000`-`0x1dfc00` | UltraTrack's own, 367 KB, of which it uses 263 |
+| `0x184000`-`0x1dfc00` | UltraTrack's own, 367 KB, of which it uses 269 ([room.md](room.md)) |
 
 All of it is cleared at the start. At a press only the state of the chosen tracking is (`state`, `bytes` in its `struct tracking`).
 
 - **Why there and not at the old places:** code never has to be copied, the firmware's own code for the AF mode setting stays, and there is room.
-- **Changes to the firmware:** 91 words in three steps: main part in the loader (`0x69c`, after its sum was right), second code segment at `0xcf7514`, menus at `0xcf75bc`. From the menus and the ui our code is too far for one jump, so two words at `0x13d4f00` lead on to `hook_bridge`, which tells the two by the caller.
+- **Changes to the firmware:** 93 words (97 with the write lock) in three steps: main part in the loader (`0x69c`, after its sum was right), second code segment at `0xcf7514`, menus at `0xcf75bc`. From the menus and the ui our code is too far for one jump, so two words at `0x13d4f00` lead on to `hook_bridge`, which tells the two by the caller.
 - **All or nothing:** every old word of a step is compared before the first is written. If the second or third segment is not as expected, or the firmware reports that loading it failed, all earlier changes are taken back. At those moments no menu is open and no tracking runs. For that this core's access rights are switched off for one word at a time (domain register), interrupts off.
 - AF MODE stays AF MODE; the sign that it works is ULTRATRACK in the list in AF-C.
 

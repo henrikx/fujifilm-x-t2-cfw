@@ -129,7 +129,7 @@ The subject turns meanwhile: 10 / 10 with (i) 94, (iii) 8, (iv) 19 taken away; f
 - [A]: that Fuji's samples can be had at the start and on both sides, backlash, 2 % noise, and the shape of the peaks. The search's steps were not run in the emulator.
 
 ## 4. When to ask [M]
-**Taller too.** Who turns round becomes wider or narrower, not taller. One more reading per measurement, only as high as last measured but as wide as at first, has to fit better than no change by 8 of 220.
+**Taller too.** Who turns round becomes wider or narrower, not taller. One more reading per measurement, only as high as last measured but as wide as at first, has to fit better than no change by 8 of 240.
 Of the 10 needless questions (both ways) on seeds 3000-3039 nine gained 5 or less that way; of the true ones 95 % gained 6 or more.
 **The limit in depths:** 4 depths instead of 10 % (6 % at 1 m, 11 % at 2 m, 23 % at 4 m at f/2), and "clearly better" 12 instead of 22.
 

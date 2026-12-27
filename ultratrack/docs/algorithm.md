@@ -934,7 +934,7 @@ goal = the place, if there is one;  the lens goes to the goal in any case, then 
 
 ## Making it fast enough
 
-None of this changes the result by intent; where the reference already does it, it is said. Counted instructions, not cycles, for ARMv7 without vector instructions, from [ultratrack.md](ultratrack.md#cost): the press 14.5 million at most, a later frame 15.6, one frame of 16.03. The camera's own tracking has 16.7 at most. The time a frame may take is **not known**. Memory: about 85 KB kept from frame to frame, the rest working space.
+None of this changes the result by intent; where the reference already does it, it is said. Counted instructions, not cycles, for ARMv7 without vector instructions, from [ultratrack.md](ultratrack.md#cost): the press below 15 million, a later frame up to 13.5 (the Python version, before the last changes for speed: 14.5, 15.6, one frame of 16.03). The camera's own tracking has 16.7 at most. The time a frame may take is **not known**. Memory: about 85 KB kept from frame to frame, the rest working space.
 
 | what | where |
 |---|---|

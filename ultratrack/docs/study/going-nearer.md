@@ -11,7 +11,7 @@ Somebody goes quickly from 3 m to about 0.4 m from the subject: the focus didn't
 ## The cure
 **One source of size** (`ultratrack/follow/ultra_grown.c`, Python `ultratrack/sim/rebuild/grown.py`): a look of 24 x 20 samples whose window grows with the subject, tried in each picture at six sizes around the expected one. It goes to the
 - **square:** as many times as large as at the press, with 1/16 of slack so that noise doesn't move it. 24 to 360 pixels of 640;
-- **looks:** taken anew whenever it has changed by an eighth; and if the subject no longer looks like itself because it has grown, it is still the subject;
+- **looks:** taken anew whenever it has changed by a ninth, larger or smaller; and if the subject no longer looks like itself because it has grown, it is still the subject;
 - **focus** (`grew()`, `by_size()`, `as_large()` in `wait.c`): a nearer reading that is no nearer than the subject has grown is right at once; if Fuji holds the lens back or nothing can be read, the lens goes where the size says. **If it hasn't grown by an eighth, the focus rule is as before.**
 
 `ultra_size.c`, which asks for the search at the side ([size-signal.md](size-signal.md)), keeps its own measurement: it is tuned for changes of 7 to 14 % at rest.

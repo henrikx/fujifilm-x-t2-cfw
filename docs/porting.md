@@ -232,11 +232,11 @@ Don't go on before a step is shown.
 
 | | X-T2 4.41 | what it means for you |
 |---|---|---|
-| **time per frame** | how much there is, is **not known**. In instructions, without vector instructions: the original's search 16.7 million at most; ours 14.5 at a press, 15.6 later, one frame of 16.03 ([ultratrack.md](../ultratrack/docs/ultratrack.md#cost)) | stay under the original's own worst frame on your body. Measure that first, with the same scenes. A picture that comes while the follower is busy is dropped [R] |
+| **time per frame** | how much there is, is **not known**. In instructions, without vector instructions: the original's search 16.7 million at most; our C code below 15 at a press and up to 13.5 later ([ultratrack.md](../ultratrack/docs/ultratrack.md#cost)) | stay under the original's own worst frame on your body. Measure that first, with the same scenes. A picture that comes while the follower is busy is dropped [R] |
 | instructions are not time | waiting for the memory is not counted, and our code at the low addresses has only the first-level cache ([room.md](room.md)) | measure on the camera if you can |
 | who waits | the follower's task runs on core 1 with priority 8; eye search, face search and histogram come behind it [E] | slow code of ours delays them too |
-| **code** | 52,728 bytes for the follower, 51,664 used | about 10 KB less if WIDE/TRACKING stays Fujifilm's own (`IMPROVED_WIDE=0`) |
-| **working memory** | 367 KB given to UltraTrack; what it uses is 252, 263 or 268 KB, depending on the page and its age. The newest count is 268 ([room.md](room.md)) | plan 300 KB. Look at the linker's map, not at a page |
+| **code** | 52,728 bytes for the follower, 52,608 used | about 10 KB less if WIDE/TRACKING stays Fujifilm's own (`IMPROVED_WIDE=0`) |
+| **working memory** | 367 KB given to UltraTrack; it uses 269 KB ([room.md](room.md)) | plan 300 KB. The count that holds is that of the linked file |
 | **stack** | 6,144 bytes in the follower's task, 1,888 used | large arrays are static. Measure it: fill it with a pattern |
 | memory from one frame to the next | everything of the last picture is copied into our memory | the firmware uses its picture buffers again |
 | two cores | the follower and the focus task run at the same time | one writer for each word, a count written after the data, `dmb` between |

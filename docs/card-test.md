@@ -26,7 +26,7 @@ One text in memory is changed: in the English menu **AF MODE** reads **AF TEST**
 | `ffboot.bin` with a changed bit or cut short: stops, dark screen, no write | [E, T]; not for the few bytes that do the checking |
 | **The processor's ROM** (a public copy was read and run): it holds the second core until the loader calls it; loads both files with no check of their content; missing file or exFAT: power off, no fall back to flash; no card in the slot: dark for ever; no flash write found | [R, E] with our model of the card and keys. Whether every X-T2 has this same ROM is not known |
 | Real caches, real memory chips, real timing | not shown: the emulator has no caches |
-| **Switching off, sleep, waking up** | not shown: no input was found that switches the emulated camera off. 160 s without a key did not either |
+| **Switching off, sleep, waking up** | **Switching off was shown later**, from playback: in the emulator with the joined file ([stored-data.md](stored-data.md)), and on one X-T2. From the shooting view it doesn't finish in the emulator, with Fujifilm's firmware neither. Sleep and waking up: not shown |
 | Taking a picture, movie, Wi-Fi, USB, slot 2 | not tried. Don't |
 | **PIXEL MAPPING, a firmware update** | not tried. Never with this card in: both may write data that exist only once |
 
