@@ -164,6 +164,11 @@ function wake_vectors
 
 #if MEASURE
     original may_use_phase, 0x176874c
+    original open_file, 0xced3e0
+    original write_file, 0xced504
+    original close_file, 0xced554
+    original drop_file, 0xced664
+    original sleep_ms, 0xceed9c
 
 /* 0x1893230: "bl hook_handler" instead of "blx r3", the follower's task, the handler of a message. */
 function hook_handler

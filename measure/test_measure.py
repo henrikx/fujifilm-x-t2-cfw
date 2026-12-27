@@ -13,8 +13,11 @@ WORLD = World(3, 'hard', lambda t: (.2 * t, 0), lambda t: START)
 
 class Camera(follow_arm.Camera):
     """The kernel's timer and ticks; each frame takes the follower `takes(k)` ms."""
-    def __init__(s, takes, choice=1, **kw):
+    def __init__(s, takes, choice=1, card=False, **kw):
         super().__init__(kind='measure', choice=choice, **kw)
+        if not card:                                # writing to it: test_card_log.py
+            s.uc.mem_write(s.sym['to_card'] & ~1, struct.pack('<2H', 0x2000, 0x4770))   # return 0
+            s.uc.ctl_flush_tb()
         s.uc.mem_map(COUNTER & ~0xfff, 0x1000)
         s.us, s.takes, s.k = 1_234_567, takes, 0
         s.uc.hook_add(UC_HOOK_MEM_READ, s._clock, begin=COUNTER, end=COUNTER + 3)

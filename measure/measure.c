@@ -277,6 +277,38 @@ static uint16_t *row_text(uint16_t *to, uint32_t page, uint32_t row)
     return more ? write(to, more, 0) : to;
 }
 
+/* For card_log.c: `s` as write() makes it, in ASCII and with the end of a line. */
+char *line_text(char *to, const char *s, const uint32_t *v)
+{
+    uint16_t line[2 * LENGTH], *p = line;
+    for (write(line, s, v); *p; p++)
+        *to++ = *p;
+    *to++ = '\r', *to++ = '\n';
+    return to;
+}
+
+/* For card_log.c: all pages as they are shown, each behind its name: 1 to 6, then a scan's first row, as in the test guide. */
+char *pages_text(char *to)
+{
+    const uint32_t last = PAGES + scan_pages();
+    for (uint32_t page = 1; page <= last; page++) {
+        uint16_t line[LENGTH + 1];
+        if (page <= PAGES)
+            to = line_text(to, "PAGE #", &page);
+        else {
+            const uint32_t k = page - PAGES - 1, row = 1 + 4 * (k & 1);
+            to = line_text(to, k < 2 ? "PAGE A#" : k < 4 ? "PAGE B#" : "PAGE C#", &row);
+        }
+        for (uint32_t row = 0; row < 4; row++) {
+            row_text(line, page, row);
+            for (const uint16_t *p = line; *p; p++)
+                *to++ = *p;
+            *to++ = '\r', *to++ = '\n';
+        }
+    }
+    return to;
+}
+
 /* The menu wants the text of a message: ours for the first four rows of the MENU button's AF MODE lists, 0 for all others. Each time such a list is opened it is the next of six
    pages, the last two the changes of the focus, and then two for each of the last three contrast scans (focus_log.c); after a press the first. */
 const uint16_t *measured_text(uint32_t message)
@@ -291,9 +323,15 @@ const uint16_t *measured_text(uint32_t message)
     }
     if (row == 4)
         return 0;
-    if (!m.page || (row == 0 && m.left))
+    if (!m.page || (row == 0 && m.left)) {
         m.left = 0, m.page = m.page % (PAGES + scan_pages()) + 1;
+        if (to_card())
+            m.page = 1;                                 /* at the second try, too: it says so */
+    }
     const uint32_t page = m.page ? m.page : 1;          /* a press in another task can set it to 0 meanwhile */
-    row_text(m.text[row], page, row);
-    return m.text[row];
+    uint16_t *const to = m.text[row], *const end = row_text(to, page, row);
+    const uint32_t file = card_file();
+    if (page == 1 && row == 0 && file)
+        write(end, file == NO_FILE ? " NO FILE" : " FILE #", &file);
+    return to;
 }

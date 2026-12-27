@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The pages of single contrast points in the measuring build (measure/focus_log.c), typed off a photograph of the screen.
+"""The pages of single contrast points in the measuring build (measure/focus_log.c), typed off a photograph of the screen or from the card.
 
-  work/venv/bin/python -I measure/typed.py [FILE]        the rows, in any order, of one or more visits (an empty line between two visits); without FILE from the keyboard
+  work/venv/bin/python -I measure/typed.py [FILE]       XT2LOG.TXT from the card (measure/card_log.c): all pages; or the rows, in any order, of one or more visits (an empty
+                                                          line between two visits); without FILE from the keyboard
 
 Each row begins with its name: A the last scan, B and C the ones before it; 1 to 5 the rows of points, 6 to 8 what else is known. Shown as the 5 x 5 points in depths of
 field from Fuji's pick: larger is nearer, [ ] the follower's own point, * Fuji's pick, . no peak, ' of the kind that
@@ -55,7 +56,32 @@ def show(name, s):
         out.append(row)
     return '\n'.join(out)
 
+def read_file(text):
+    """XT2LOG.TXT: [({'log': .., 'ms': .., 'build': ..}, {'1': its four rows, ...}, read() of the scans)], one for each time the list was opened. `log` begins again with 1 when the
+    camera was switched on again."""
+    out = []
+    for part in re.split(r'^(?=XT2 LOG )', text.replace('\r', ''), flags=re.M):
+        if not part.strip():
+            continue
+        head, *pages = re.split(r'^PAGE ', part, flags=re.M)
+        m = re.fullmatch(r'XT2 LOG (\d+) MS (\d+) BUILD (\d+)\s*', head)
+        if not m:
+            raise ValueError(f'not from the measuring build: {head[:60]!r}')
+        rows = {name: rest for name, *rest in (p.strip().split('\n') for p in pages)}
+        out.append((dict(zip(('log', 'ms', 'build'), map(int, m.groups()))), {k: v for k, v in rows.items() if k.isdigit()},
+                    read('\n'.join(r for k, v in rows.items() if not k.isdigit() for r in v))))
+    return out
+
+def show_file(text):
+    out = []
+    for head, pages, scans in read_file(text):
+        out.append(f"=== file {head['log']}, {head['ms'] / 1000:.0f} s after the start of the camera, build {head['build']}")
+        out += [f'{k}: ' + ' | '.join(v) for k, v in pages.items()] + [show(k, s) for k, s in scans.items()] + ['']
+    return '\n'.join(out)
+
 if __name__ == '__main__':
     text = open(sys.argv[1]).read() if sys.argv[1:] else sys.stdin.read()
+    if text.startswith('XT2 LOG '):
+        print(show_file(text)); sys.exit()
     for visit in re.split(r'\n\s*\n', text.strip()):
         print('\n'.join(show(k, s) for k, s in read(visit).items()), '\n')

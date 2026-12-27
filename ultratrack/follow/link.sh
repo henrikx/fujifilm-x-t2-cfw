@@ -1,9 +1,9 @@
 #!/bin/bash
-# In the container: compile and link this folder as plain or neon into $2.elf, .bin, .sym, .asm; $3: the entry of the menu, 0 or 1, that is left to Fuji's tracking, -1 none; $4: 1 with measure.c and focus_log.c of measure/. With $3 = 0 the improved Wide/Tracking is left out, for the room: of its files only what the others use is linked. The vector unit is used in pixels.c and ultra_pixels.c only. All C is made small and in Thumb code, two fifths shorter: there is little room. In .sym the address of a Thumb function is odd, as a call needs it.
+# In the container: compile and link this folder as plain or neon into $2.elf, .bin, .sym, .asm; $3: the entry of the menu, 0 or 1, that is left to Fuji's tracking, -1 none; $4: 1 with measure.c, focus_log.c and card_log.c of measure/. With $3 = 0 the improved Wide/Tracking is left out, for the room: of its files only what the others use is linked. The vector unit is used in pixels.c and ultra_pixels.c only. All C is made small and in Thumb code, two fifths shorter: there is little room. In .sym the address of a Thumb function is odd, as a call needs it.
 set -eo pipefail
 cd "$(dirname "$0")"; . ./flags
 own=$(mktemp -d); [ $1 = neon ] && n=1 || n=0; general=-mgeneral-regs-only
-measure=${4:-0}; drop=; [ "${3:--1}" = 0 ] && { common="$common -ffunction-sections -fdata-sections"; drop=--gc-sections,; }; common="$common -DMEASURE=$measure -DBOTH_SIDES=${BOTH_SIDES:-1}"; files="choose follow look picture vote wait"; [ $measure = 0 ] || files="$files measure focus_log"
+measure=${4:-0}; drop=; [ "${3:--1}" = 0 ] && { common="$common -ffunction-sections -fdata-sections"; drop=--gc-sections,; }; common="$common -DMEASURE=$measure -DBOTH_SIDES=${BOTH_SIDES:-1}"; files="choose follow look picture vote wait"; [ $measure = 0 ] || files="$files measure focus_log card_log"
 files="$files $(ls ultra*.c | grep -v pixels | sed "s/\.c//" | tr "\n" " ")"; pixels="pixels ultra_pixels"
 # These parts of -Os make this code longer, 1,800 bytes together (tried one by one and together, GCC 15.2)
 less="-fno-tree-loop-im -fno-tree-sra -fno-schedule-insns2 -fipa-pta -fno-tree-dominator-opts -fno-move-loop-invariants -fno-if-conversion -fno-reorder-blocks -fno-tree-scev-cprop -fno-caller-saves -fno-tree-ter -fno-shrink-wrap"

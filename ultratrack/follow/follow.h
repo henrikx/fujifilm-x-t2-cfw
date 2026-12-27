@@ -181,5 +181,16 @@ enum { SCAN_FLAGS, SCAN_OUTPUT, SCAN_PICK, SCAN_OWN, SCAN_START, SCAN_END, SCAN_
 void scan_logged(const uint8_t *candidates, const int32_t *field);
 const uint16_t *scan_text(uint32_t row);
 uint32_t scan_pages(void);
+enum { NO_FILE = ~0u };
+int to_card(void);                              /* ../../measure/card_log.c, from the menu's task. 1: written just now */
+uint32_t card_file(void);                       /* the number of the last text written, NO_FILE if it was not, 0 there was nothing to write */
+char *line_text(char *to, const char *s, const uint32_t *v);    /* ../../measure/measure.c */
+char *pages_text(char *to);
+/* the original's files, a queue of one task: at once back, `then` gets 0 or the error, and the handle or the bytes. how: 0 read, 1 new, 2 more at the end */
+uint32_t open_file(void (*then)(uint32_t error, uint32_t file), char *name, uint32_t how);
+void write_file(void (*then)(uint32_t error, uint32_t bytes), uint32_t file, uint32_t bytes, const void *data);
+void close_file(void (*then)(uint32_t error), uint32_t file, uint32_t a, uint32_t b);
+void drop_file(void (*then)(uint32_t error), uint32_t file);
+void sleep_ms(uint32_t ms);
 extern const struct tracking improved;          /* follow.c: the improved Wide/Tracking */
 extern const struct tracking ultratrack;        /* ultra.c */
