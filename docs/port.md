@@ -3,7 +3,7 @@
 **[R]** read in the code, **[E]** seen in the emulator, **[U]** run in Unicorn, **[A]** assumed.
 
 ## The build
-`all/build.sh` makes `work/all/ffboot.bin` and `ffsys.bin` from the files of `card/` plus `follow/`, `afmode/`, `menu/` and `square/`, each from its own sources, only at other addresses. `card/` and `work/card/` are untouched.
+`all/build.sh` makes `work/all/ffboot.bin` and `ffsys.bin` from the files of `card/` plus `ultratrack/follow/`, `afmode/`, `menu/` and `ultratrack/square/`, each from its own sources, only at other addresses. `card/` and `work/card/` are untouched.
 
 | place | what |
 |---|---|
@@ -12,7 +12,7 @@
 | behind it | only in the locked builds: `mov r0, #0; bx lr` for the write lock, and the name ULTRATRACK TEST |
 | `0x23100`-`0x23800` | the table of changes: address, old word, new word. 93 rows, 4 more when locked, 148 fit |
 | `0x23800`, `0x23b00` | menu, AF mode memory |
-| `0x24200`-`0x30ff8` | follower with both trackings: 51,664 of 52,728 bytes with the look to both sides, 1,064 left. Compiled without the parts of `-Os` that make this code longer (`follow/link.sh`), 1,800 bytes less |
+| `0x24200`-`0x30ff8` | follower with both trackings: 51,664 of 52,728 bytes with the look to both sides, 1,064 left. Compiled without the parts of `-Os` that make this code longer (`ultratrack/follow/link.sh`), 1,800 bytes less |
 | `0x23d80`-`0x24000` | the one square: 504 of 640 bytes |
 | `0x170000`-`0x180000` | working memory for both trackings: the choice, the last two pictures, tables for searching |
 | `0x180000`-`0x184000` | the improved Wide/Tracking's own |
@@ -31,7 +31,7 @@ All of it is cleared at the start. At a press only the state of the chosen track
 - `damaged`: a changed word in the second or third segment, or a failed load: nothing left changed, the camera starts and takes a half press, no flash command [E]; each word one by one in `tests/test_all.py` [U].
 - **Not shown:** real caches; that the domain register does the same on the camera (only needed when a segment was misread).
 
-## Which tracking runs: `follow/choose.c`
+## Which tracking runs: `ultratrack/follow/choose.c`
 The byte of the menu (`0x119357c`, 1 is WIDE/TRACKING chosen by hand, anything else ULTRATRACK, so that is the default) is read at the start message of a press and holds until the next press; a start after a focus scan keeps it [U, tests].
 
 - Each tracking is a `struct tracking` (`follow.h`) with `start`, `before`, `after`, `result` and its state: `follow.c` and `ultra.c`. UltraTrack: `ultratrack.md`.
@@ -78,4 +78,4 @@ While the camera runs. Own memory: `0x170000`-`0x1e0000`, and the square's word 
 
 ## Running
 `all/build.sh` (needs `card/build.sh` before), `pytest tests/test_all.py` (21 tests, 7 s; for the locked build `ALL_BUILT=$PWD/work/all-locked` before it), `WALL_SECONDS=2400 emulator/python.sh all/try_all.py together` (about 10 minutes), `stock`, `card`, `ours`, `damaged` (2 minutes each), then `work/venv/bin/python all/try_all.py compare`.
-`follow/build.sh`, `pytest tests/test_follow_arm.py` (about 10 minutes); `sim/follow_bench.py run FILE`, `table FILE` (about 1 hour, 3 workers); `emulator/python.sh all/turn.py card|stock NAME FRAMES` (frames: `work/emu-py/frames/`) (1 minute), `all/turn.py sheet NAME ...`; `sim/follow_cost.py --jobs 6` (6 minutes); `pytest tests/test_wait_arm.py` (4 minutes); `emulator/python.sh emulator/full_press.py 4` (1 minute); `sim/burst.py` (3 minutes).
+`ultratrack/follow/build.sh`, `pytest ultratrack/tests/test_follow_arm.py` (about 10 minutes); `ultratrack/sim/follow_bench.py run FILE`, `table FILE` (about 1 hour, 3 workers); `emulator/python.sh all/turn.py card|stock NAME FRAMES` (frames: `work/emu-py/frames/`) (1 minute), `all/turn.py sheet NAME ...`; `ultratrack/sim/follow_cost.py --jobs 6` (6 minutes); `pytest ultratrack/tests/test_wait_arm.py` (4 minutes); `emulator/python.sh emulator/full_press.py 4` (1 minute); `ultratrack/sim/burst.py` (3 minutes).

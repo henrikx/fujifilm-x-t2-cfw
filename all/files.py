@@ -17,7 +17,7 @@ SEGMENTS = {0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 
 BRIDGE = 0x13d4f00              # two words in the empty end of the header page of the second segment: from the menus and the ui our code is too far for a jump
 MOV_SB_R0 = 0xe1a09000
 SQUARE = 0x24f8df0, (0xe3050928, 0xeb9fa910)       # where the ui draws a box: two words, for the same reason
-MOVING = 0x24f772c, 0xeb002571                    # where the ui asks whether the boxes move: over the bridge to hook_moving (follow/hooks.S)
+MOVING = 0x24f772c, 0xeb002571                    # where the ui asks whether the boxes move: over the bridge to hook_moving (ultratrack/follow/hooks.S)
 CODE_LOADED, UI_LOADED = 0xcf7514, 0xcf75bc
 FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008, 'hook_searched', 0xea), 0x1894648: (0xebd16cb0, 'hook_result', 0xeb),
             0x18936b8: (0xebfffc7c, 'on_start', 0xeb), 0x1885260: (0xebffbff0, 'on_press', 0xeb), 0x18853bc: (0xebffbf99, 'hook_rescan', 0xeb),

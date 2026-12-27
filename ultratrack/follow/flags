@@ -1,0 +1,3 @@
+# Compiler flags, for ultratrack/follow/build.sh and all/build.sh. The firmware itself divides with sdiv and udiv, so cortex-a7 fits; -mgeneral-regs-only keeps the compiler off the vector registers but in pixels.c.
+common="-mcpu=cortex-a7 -marm -mfloat-abi=softfp -mno-unaligned-access -O2 -ffreestanding -nostdlib -fno-tree-loop-distribute-patterns -fno-unwind-tables -Wall -Wextra -Werror"
+neon="-DNEON=1 -mfpu=neon"

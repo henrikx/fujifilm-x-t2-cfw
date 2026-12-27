@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A half press with a moving picture in the whole firmware, on the original image or with the movement prediction (arm/).
 
-  work/venv/bin/python -I emulator/follow.py prepare            the patch for the container (from sim/arm_movement.py)
+  work/venv/bin/python -I emulator/follow.py prepare            the patch for the container (from ultratrack/sim/arm_movement.py)
   emulator/python.sh emulator/follow.py run NAME [--arm] --frames DIR [--ms N]
   work/venv/bin/python -I emulator/follow.py compare NAME [--arm]   the same levels through the follower in Unicorn
 
@@ -11,7 +11,7 @@ import json, os, pickle, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 OUT, PATCH = os.path.join(ROOT, 'work', 'emu-out'), os.path.join(ROOT, 'work', 'arm', 'patch.json')
-sys.path[:0] = [HERE, os.path.join(ROOT, 'sim')]
+sys.path[:0] = [HERE, os.path.join(ROOT, 'ultratrack', 'sim')]
 
 SEND, SEARCH = 0xcef910, 0x189d920              # message send; in the search, after the place of the hook
 FOLLOWER, RECTS = 0x1c759dc, 0x1c75c74

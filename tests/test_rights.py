@@ -36,7 +36,7 @@ def test_above_the_memory(code, at, stops):
         uc.emu_start(0x24000, 0x24004, count=10)
 
 def test_places_of_the_tests_own():
-    sys.path.insert(0, os.path.join(ROOT, 'sim'))
+    sys.path.insert(0, os.path.join(ROOT, 'ultratrack', 'sim'))
     import tracker
     assert rights.OURS[:3] == ((tracker.STACK, tracker.STACK + tracker.STACK_LEN), (tracker.BLOB, tracker.BLOB + tracker.BLOB_RAM), (tracker.END, tracker.END + 0x1000))
 

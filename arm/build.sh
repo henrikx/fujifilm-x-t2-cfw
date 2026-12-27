@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build arm/ in a container: work/arm/movement.elf, .bin (what goes to CODE in sim/arm_movement.py) and .sym.
+# Build arm/ in a container: work/arm/movement.elf, .bin (what goes to CODE in ultratrack/sim/arm_movement.py) and .sym.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/work/arm"
@@ -12,4 +12,4 @@ podman run --rm --network none --security-opt label=disable -v "$root/arm:/src:r
   arm-none-eabi-nm -n /out/movement.elf > /out/movement.sym
   arm-none-eabi-objdump -d /out/movement.elf > /out/movement.asm
   arm-none-eabi-size -A /out/movement.elf | grep -E "text|state"; if [ -e /out/movement.su ]; then cut -d: -f4 /out/movement.su; fi'
-(cd "$root/work/arm" && sha256sum movement.bin movement.sym && cd "$root/arm" && sha256sum *) > "$root/work/arm/movement.sha256"    # sim/arm_movement.py checks it
+(cd "$root/work/arm" && sha256sum movement.bin movement.sym && cd "$root/arm" && sha256sum *) > "$root/work/arm/movement.sha256"    # ultratrack/sim/arm_movement.py checks it

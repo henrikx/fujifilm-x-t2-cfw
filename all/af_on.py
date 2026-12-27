@@ -7,12 +7,12 @@ container, after all/build.sh:
       calls the subject 30 percent large, which it never does here by itself
 
 Each line: what is held during the turn, how often the way of a change was gone, and the square's places. The measurements' results are made up, as in
-emulator/square.py; the start is put on the subject. Pictures: work/emu-out/af-on/
+ultratrack/emulator/square.py; the start is put on the subject. Pictures: work/emu-out/af-on/
 """
 import collections, json, os, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'sim')]
-import turn                                     # before the others: sim/ has one of the same name
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'ultratrack/sim')]
+import turn                                     # before the others: ultratrack/sim/ has one of the same name
 import struct
 import camera, files, follow, square, watch
 

@@ -24,13 +24,13 @@
 | `0x23100`-`0x23800` | the table of changes, 12 bytes a row | 1,792 | 1,128, locked 1,176 |
 | `0x23800`-`0x23b00` | `menu/` | 768 | 640 |
 | `0x23b00`-`0x23d80` | `afmode/` | 640 | 542 |
-| `0x23d80`-`0x24000` | `square/`; its first word is written while the camera runs | 640 | 504 |
+| `0x23d80`-`0x24000` | `ultratrack/square/`; its first word is written while the camera runs | 640 | 504 |
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed | 512 | 512 |
-| `0x24200`-`0x30ff8` | **the follower, `follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,608: **120 free** (without the look to both sides 51,824) |
+| `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,608: **120 free** (without the look to both sides 51,824) |
 | `0x30ff8`, `0x30ffc` | empty, sum of the file | 8 | 8 |
 
 With `LONG_FILE=1` the follower's region ends at `0x3fff8` and the sums follow it: 114,168 bytes, 61,592 free. Nothing else moves.
-- The places are in `all/early.ld`, `all/build.sh`, `square/square.ld` and `follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own; `tests/test_all.py` checks it for each build.
+- The places are in `all/early.ld`, `all/build.sh`, `ultratrack/square/square.ld` and `ultratrack/follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own; `tests/test_all.py` checks it for each build.
 - **What keeps the distance to the stacks:** they start at `0x210a0` and grow away from us, only a function that gives back more than it took could write above. We begin 7,520 bytes farther up.
 
 ## Our improved Wide/Tracking
@@ -105,7 +105,7 @@ Rights, from the page table while running [E]; both cores use the same table, ma
 - xt2-fx-secondary-menu puts its code at `0x24200` and data at `0x1aa91b0`, where `arm/` has its state. **The two can't be used together.**
 
 ## Working memory
-`0x170000`-`0x1e0000`; who has what: `follow/follow.ld`. UltraTrack's part is `0x184000`-`0x1dfc00`, 367 KB, of which it uses 268 KB up to `0x1c7288`; the improved Wide/Tracking has 16 KB at `0x180000`. The start clears all of it, so what is copied there must be copied after that.
+`0x170000`-`0x1e0000`; who has what: `ultratrack/follow/follow.ld`. UltraTrack's part is `0x184000`-`0x1dfc00`, 367 KB, of which it uses 268 KB up to `0x1c7288`; the improved Wide/Tracking has 16 KB at `0x180000`. The start clears all of it, so what is copied there must be copied after that.
 
 ## Processing time
 - The follower ("chase", `0x50`) has priority 8 and may run on core 1 only [E: task list; I: meaning of the core field, from the two idle tasks]. `room/tasks.py` prints all tasks.

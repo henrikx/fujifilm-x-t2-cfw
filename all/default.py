@@ -6,8 +6,8 @@ firmware has read it (as in menu/try_restart.py). Then the list, a half press, a
 """
 import json, os, struct, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'sim')]
-import turn                                     # before the others: sim/ has one of the same name
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'ultratrack/sim')]
+import turn                                     # before the others: ultratrack/sim/ has one of the same name
 import camera, files, follow, square, try_card
 COPY, PAGE, PAGE_COPY, SETTINGS_IN_PAGE = 0xcf2bbc, 0x10a9c08, 0x10a8c08, 0xf4          # as in menu/try_restart.py
 NEWEST = 0x10c2fe0                              # which of the two copies of the settings counts, they take turns

@@ -1,10 +1,10 @@
 # UltraTrack: our own subject tracking for the Fujifilm X-T2
 
-![A square stays on a notice at a wall while the camera turns quickly, comes nearer and goes back](docs/ultratrack.gif)
+![A square stays on a notice at a wall while the camera turns quickly, comes nearer and goes back](ultratrack/docs/ultratrack.gif)
 
-*Put the focus point on something, start the focus, and recompose: the square stays on the subject and follows its size. This is the simulator, not a film of a camera: the tracker's real output on a photograph seen by a simulated hand-held camera, with one of the clearer subjects (`sim/rebuild/demo.py`).*
+*Put the focus point on something, start the focus, and recompose: the square stays on the subject and follows its size. This is the simulator, not a film of a camera: the tracker's real output on a photograph seen by a simulated hand-held camera, with one of the clearer subjects (`ultratrack/sim/rebuild/demo.py`).*
 
-![The AF MODE list on the screen of an X-T2, with ULTRATRACK chosen](docs/ultratrack-menu.jpg)
+![The AF MODE list on the screen of an X-T2, with ULTRATRACK chosen](ultratrack/docs/ultratrack-menu.jpg)
 
 *ULTRATRACK in the AF MODE list, photographed on the screen of a real X-T2.*
 
@@ -19,9 +19,9 @@
 - **WIDE/TRACKING** in the same list is Fujifilm's own tracking with a layer of ours around it, so that fast turns lose the subject less often.
 - AF-S and AF-C each remember their own AF mode.
 
-How the camera's own autofocus works, as far as we found out: the study notes in [docs/study/](docs/study/README.md).
+How the camera's own autofocus works, as far as we found out: the study notes in [ultratrack/docs/study/](ultratrack/docs/study/README.md).
 
-The tracking as an algorithm, in pseudocode for any camera: [docs/algorithm.md](docs/algorithm.md).
+The tracking as an algorithm, in pseudocode for any camera: [ultratrack/docs/algorithm.md](ultratrack/docs/algorithm.md).
 
 Porting to another camera or firmware version, what is specific to the X-T2 and how to find it again: [docs/porting.md](docs/porting.md).
 
@@ -77,7 +77,7 @@ More in `docs/port.md`.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-afmode/build.sh; menu/build.sh; arm/build.sh; follow/build.sh; square/build.sh
+afmode/build.sh; menu/build.sh; arm/build.sh; ultratrack/follow/build.sh; ultratrack/square/build.sh
 export ALL_BUILT=$PWD/work/all-locked   # the tests of the whole file run on the locked build
 work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_menu.py afmode
 ```
@@ -102,16 +102,13 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 
 | | |
 |---|---|
-| `card/` | the start from the card |
-| `all/` | everything joined into one file, the table of changed words, the write lock |
-| `follow/` | both trackings in C, and the focus at the side |
-| `menu/`, `afmode/`, `square/` | the menu entry, AF mode for S and C, the square on the screen |
-| `arm/` | an early version of the movement prediction, still used by tests |
-| `sim/` | the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal |
-| `scene/` | rendered scenes and photographs for the simulator (fetched, not included) |
-| `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
+| `ultratrack/` | the tracking: `follow/` (both trackings and the focus at the side, in C), `square/` (the square on the screen), `sim/` (the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal), `scene/` (rendered scenes and photographs, fetched, not included), `emulator/`, `tests/`, `docs/` |
+| `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock |
+| `menu/`, `afmode/` | the entry in the camera's menu; the AF mode for S and C |
 | `store/`, `room/` | what the camera stores, and which memory is free |
-| `tests/`, `tools/`, `docs/` | |
+| `arm/` | an early version of the movement prediction, still used by tests |
+| `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
+| `tests/`, `tools/`, `docs/` | of everything that is not only the tracking's |
 
 ## Thanks to
 
@@ -123,4 +120,4 @@ Facts were taken from them, and the patches in `emulator/patches/` change the em
 
 ## Licence
 
-MIT, see `LICENSE`. Two exceptions: the patches in `emulator/patches/` belong to a project under the GNU GPL version 2 and stay under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`), and nothing here gives you any right to Fujifilm's firmware. Pictures and models that `scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
+MIT, see `LICENSE`. Two exceptions: the patches in `emulator/patches/` belong to a project under the GNU GPL version 2 and stay under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`), and nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".

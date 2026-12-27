@@ -8,7 +8,7 @@ For somebody who can read ARM assembly and has another Fujifilm body, or another
 
 How things are known: **[R]** read in the code, **[E]** run in the emulator of the whole camera, **[U]** a part of the firmware run alone in Unicorn, **[C]** works on the one X-T2 tried, **[I]** concluded, **[A]** assumed, **[K]** general knowledge about cameras, not checked in any firmware. (In `study/`, [C] means calculated.) No mark: it is about our own code, or advice.
 
-The tracking without the camera: [algorithm.md](algorithm.md). How everything is joined: [port.md](port.md). Memory: [room.md](room.md).
+The tracking without the camera: [algorithm.md](../ultratrack/docs/algorithm.md). How everything is joined: [port.md](port.md). Memory: [room.md](room.md).
 
 Contents: [What can be taken over](#what-can-be-taken-over) · [Other bodies](#other-bodies-and-versions) · [How to find things again](#how-to-find-things-again) · [Table: start and memory](#1-start-loader-memory) · [pictures and tracker](#2-the-pictures-and-the-follower) · [focus](#3-readings-choice-of-the-point-lens) · [short scan](#4-the-short-contrast-scan) · [menu and settings](#5-menu-af-mode-settings) · [square](#6-the-square) · [lock and checks](#7-the-write-lock-and-the-checks) · [Order of work](#order-of-work) · [Limits](#what-sets-limits) · [Never written](#what-must-never-be-written) · [Checklist](#checklist)
 
@@ -16,12 +16,12 @@ Contents: [What can be taken over](#what-can-be-taken-over) · [Other bodies](#o
 
 | | parts | why |
 |---|---|---|
-| **as it is** | the Python in `sim/rebuild/`, the scenes and marks in `sim/`; `follow/ultra_press.c`, `ultra_blob.c`, `ultra_look.c`, `ultra_grown.c`, `ultra_pixels.c`, `vote.c` | they know only pictures, places and times. The condition: the same reduced pictures, 320 to 40 wide in 4:2:2, and a processor with the same instructions |
+| **as it is** | the Python in `ultratrack/sim/rebuild/`, the scenes and marks in `ultratrack/sim/`; `ultratrack/follow/ultra_press.c`, `ultra_blob.c`, `ultra_look.c`, `ultra_grown.c`, `ultra_pixels.c`, `vote.c` | they know only pictures, places and times. The condition: the same reduced pictures, 320 to 40 wide in 4:2:2, and a processor with the same instructions |
 | **new numbers** | `ultra_scene.c` (black bands), `ultra_square.c` (delay of the screen), `ultra_size.c` (addresses of the lens's data), `follow.h` (addresses and structures), `hooks.S`, `follow.ld`, `all/files.py`, `card/make.py`, `square.S`, `menu.S`, `af_mode.py` | the same idea at other places |
 | **to be found anew** | every address; every structure of the firmware (messages, records, plans); every free place in memory; the way of the settings | nothing says that they are the same. Check fields one by one, also in a version of the same model |
 | **may not exist there** | this area mode with its follower and 13 x 7 points; the reduced pictures; a grid of 7 columns with phase detection in the middle; the switch for one box; three positions S, C, M of the focus switch; space for our code; the start from the card | see the next section |
 
-The rules in `wait.c` are general, but the file is full of the X-T2's records. Take the rules from [algorithm.md](algorithm.md#12-the-focus) and `sim/guard.py`, and the file as an example.
+The rules in `wait.c` are general, but the file is full of the X-T2's records. Take the rules from [algorithm.md](../ultratrack/docs/algorithm.md#12-the-focus) and `ultratrack/sim/guard.py`, and the file as an example.
 
 If the camera has no follower that can be replaced, this port does not fit. Then a task, the pictures and a way to the focus have to be found first, and that is another project.
 
@@ -81,12 +81,12 @@ What to think of, all [K]:
 | loader: hook | `0x69c`: all parts are unpacked, none has run, MMU off | `CALL` in `card/make.py`; `all/early.S` | behind the calls that unpack the parts, before the jump into the kernel | [E]: at the first instruction of the firmware all changes are there |
 | second core | waits until the word `0xe974` is 0 | `RELEASED` in `card/starter.S` | the loader sets it to 0 after wiping the reason for the start, before it wakes core 1 (`0x584`) | `card/try_card.py early`: 24 moments. **Too early, and the settings in flash are reset** [E] |
 | sums | whole file (last word); main part `0x045f12d1`, 0x45f35c bytes | `IMAGE_SUM`, `MAIN_SUM`, `MAIN_END` in `card/starter.S`; `MAIN_LEN` in `card/make.py` | our own sum: h = 31 h + word | a build for another version must not start |
-| free place for code | `0x21100`-`0x31000`, behind the loader's stacks (`0x210a0`) | `all/early.ld`, `follow/follow.ld`, `square/square.ld`, `STACKS_END` in `all/files.py` | nothing uses it: no pointer, no write | the two proofs in [room.md](room.md): `room/places.py refs`, `room/survey.py`. **Both, for your firmware** |
-| free working memory | `0x170000`-`0x1e0000`; what is free changes with the firmware | `STATE`, `OURS`, `ULTRA` in `follow/follow.ld`; `WORK` in `all/early.ld` | above the kernel's first free address (`0x16c014`), below the icons (`0x1e0000`) [R] | the same two proofs. It is full of rubbish at the start: clear it |
+| free place for code | `0x21100`-`0x31000`, behind the loader's stacks (`0x210a0`) | `all/early.ld`, `ultratrack/follow/follow.ld`, `ultratrack/square/square.ld`, `STACKS_END` in `all/files.py` | nothing uses it: no pointer, no write | the two proofs in [room.md](room.md): `room/places.py refs`, `room/survey.py`. **Both, for your firmware** |
+| free working memory | `0x170000`-`0x1e0000`; what is free changes with the firmware | `STATE`, `OURS`, `ULTRA` in `ultratrack/follow/follow.ld`; `WORK` in `all/early.ld` | above the kernel's first free address (`0x16c014`), below the icons (`0x1e0000`) [R] | the same two proofs. It is full of rubbish at the start: clear it |
 | second segment is loaded | `0xcf7514` | `CODE_LOADED` in `all/files.py` | the instruction that keeps the result behind the call that loads it | old word; the hook runs before anything of the segment does |
 | menus are loaded | `0xcf75bc` | `UI_LOADED` | the same for the third | the same |
 | a bridge | two words at `0x13d4f00`, in the empty end of a header page | `BRIDGE` in `all/files.py` | from the menus our code is too far for a jump (32 MB) | that the page is empty and can be run |
-| empty the caches | data `0xcf20d0`, instructions `0x58f9c`, one range `0x58f84` | `all/early.ld`; `flush_cache` in `follow/hooks.S` | loops over the cache lines with `mcr p15`, c7 | read each: the emulator has no caches, so a mistake is not seen there |
+| empty the caches | data `0xcf20d0`, instructions `0x58f9c`, one range `0x58f84` | `all/early.ld`; `flush_cache` in `ultratrack/follow/hooks.S` | loops over the cache lines with `mcr p15`, c7 | read each: the emulator has no caches, so a mistake is not seen there |
 | rights of the pages | table in [room.md](room.md) | `tests/rights.py` | page table made at `0x58868` [R]; read it from a running emulator with `room/places.py rights` | the Unicorn tests use **your** table. A read below `0x4000` or a write to a read-only page stops the camera for good [E] |
 | reports of a crash | handler `0x57bc4`, a loop without end | - | the exception vectors | the emulator run stops there |
 
@@ -94,16 +94,16 @@ What to think of, all [K]:
 
 | what | X-T2 4.41 | where in our code | how to recognise it | to check |
 |---|---|---|---|---|
-| reduced pictures | 320, 160, 80, 40 wide, 4:3, 4:2:2 (Y0 Y1 Cb Cr); addresses at +0x24, +0x28, +0x2c, +0x30 of the message | `struct message` in `follow/follow.h`; `open_pictures()` in `ultra.c` | `0x187d5b8` orders them in one job (`0x18bd370`); `0x1883a08` puts them into message 0x174a [R] | draw them from an emulator run. Colour order, first row, rows per line. An address can be 0 |
+| reduced pictures | 320, 160, 80, 40 wide, 4:3, 4:2:2 (Y0 Y1 Cb Cr); addresses at +0x24, +0x28, +0x2c, +0x30 of the message | `struct message` in `ultratrack/follow/follow.h`; `open_pictures()` in `ultra.c` | `0x187d5b8` orders them in one job (`0x18bd370`); `0x1883a08` puts them into message 0x174a [R] | draw them from an emulator run. Colour order, first row, rows per line. An address can be 0 |
 | time of the picture | +0x44 of the message, ms | `struct message` | compared with the time of the measurement later | grows with the pictures; the same clock as the record's |
 | shape and black bands | rows of 480: 27 above and below at 3:2, 60 at 16:9; 1:1: also columns 107 to 532 of 640 | `open_pyramid()` in `ultra_scene.c`, `open_picture()` in `picture.c`, `picture_shape()` in `follow.h`; `BAND`, `SIDE` in Python | the start handler `0x1893670` has 0x1b and 0x1aa as constants [R] | one picture per shape. A band that is one row off is a still edge in every frame |
-| how often | about 60 a second, 97 on the finder in the faster modes, 30, 20, 10 in low light; one that comes while the follower is busy is dropped [R] | nothing is fixed; all by ms | table of rates `0x19e820c`; `0x1871cbc` works it out | [frame-rate.md](study/frame-rate.md). Not measured on a camera |
+| how often | about 60 a second, 97 on the finder in the faster modes, 30, 20, 10 in low light; one that comes while the follower is busy is dropped [R] | nothing is fixed; all by ms | table of rates `0x19e820c`; `0x1871cbc` works it out | [frame-rate.md](../ultratrack/docs/study/frame-rate.md). Not measured on a camera |
 | follower's copy of the message | `0x1c6dc00`; shape at +0x14 | `MESSAGE`, `picture_shape()` | the handler of 0x174a copies its payload there first | write down all of its fields from the code that sends it (`0x189fd2c`) |
 | follower's state | `0x1c759dc`; the area it reports `0x1c75c74`; task state `0x1aaf2fc`, 2: following | `FOLLOWER`, `AREAS`, `TASK_STATE`, `GIVE_UP` | the main search takes both as arguments | the fields score, start, lost are read and written as expected in Unicorn |
 | kind of a start | 2 for Wide/Tracking, +0x41 | `WIDE_TRACKING` | area mode 5 becomes 2, 7 becomes 3 (`0x1883a08`) | a start in each area mode |
 | the switch for movies | drive dial 0x2c at `0x119f25c`, flag `0x1cfb269` | `movie()` in `choose.c` | the flag makes every second picture be skipped | in a movie nothing of ours runs |
 
-**The hooks of the follower.** All in `FOLLOWER` in `all/files.py`, with the old word; the code in `follow/hooks.S`.
+**The hooks of the follower.** All in `FOLLOWER` in `all/files.py`, with the old word; the code in `ultratrack/follow/hooks.S`.
 
 | at | instead of | ours | what it is for, and how to find it |
 |---|---|---|---|
@@ -158,7 +158,7 @@ Leave it out of a first port. Without it the focus is held at the side, but a su
 | contrast of each picture | log behind the pointer at `0x1c2794c`, 7 x 7 blocks | `CONTRAST` | that it is the filter wanted was seen in the emulator only [E] |
 | lens at each picture | `0x1cf5b5c` | `LENS_AT` | written by the motor driver, `0x183ebf8` |
 
-More in [short-search.md](study/short-search.md). A plan the motor driver does not like leaves a request without an end: the focus task waits for a lens that was never sent off [R].
+More in [short-search.md](../ultratrack/docs/study/short-search.md). A plan the motor driver does not like leaves a request without an end: the focus task waits for a lens that was never sent off [R].
 
 ### 5. Menu, AF mode, settings
 
@@ -180,7 +180,7 @@ For a first port leave the settings alone. Keep the choice in memory only, or re
 | what | X-T2 4.41 | where in our code | how to recognise it | to check |
 |---|---|---|---|---|
 | one box instead of a group | tuning value 0x1650d, five readers: `0x1769eb8`, `0x1787bb8`, `0x17af4dc`, `0x17af558`, `0x17af59c` | `hook_one_box` | calls of `0xce35e4` with that number | **don't change the value itself: it lies among the factory adjustments.** The readers are led to a word of ours |
-| where it is drawn | `0x24f8df0` in `0x24f88b4` | `SQUARE` in `all/files.py`, `square/square.S` | the box is a rectangle on the screen already, and not drawn yet; kind 20 | rear screen, finder, all views, turned camera |
+| where it is drawn | `0x24f8df0` in `0x24f88b4` | `SQUARE` in `all/files.py`, `ultratrack/square/square.S` | the box is a rectangle on the screen already, and not drawn yet; kind 20 | rear screen, finder, all views, turned camera |
 | from picture to screen | `0x24f6770` gives a point's box | `PLACE` in `square.S` | the square is put between the camera's own boxes | in all shapes of the picture |
 | do the boxes move? | `0x24f772c` in `0x24f76e4` | `MOVING`, `hook_moving` | asked at the start of the drawing | half press and AF-ON |
 | delay | 0.13 s assumed, 70 ms led | `LEAD` in `ultra_square.c` and `shown.py` | - | film the screen in a swing |
@@ -211,7 +211,7 @@ Don't go on before a step is shown.
 | 6 | **emulator** of the whole camera, for your body | your firmware runs there unchanged: start, menus, half press. Without that go no further |
 | 7 | the start from the card alone, with one changed text (`card/`) | start, menus, playback as before; the second core at 24 moments; damaged and wrong files don't start; no command to the flash |
 | 8 | the write lock | settings changed, switched off: no command to the flash, contents the same |
-| 9 | everything, locked | `all/try_all.py together`, `damaged`; `emulator/guide.sh`: presses in a row, side and middle, bursts, AF-ON, menus |
+| 9 | everything, locked | `all/try_all.py together`, `damaged`; `ultratrack/emulator/guide.sh`: presses in a row, side and middle, bursts, AF-ON, menus |
 | 10 | somebody else reads the change | |
 | 11 | **camera:** the keys alone; then the stop file; then the file with one changed text | each as expected, and a normal start afterwards with all settings as before |
 | 12 | **camera, locked build** | the name says that it is locked. Several days of use: pictures, playback, bursts, all shapes, low light, other lenses |
@@ -232,7 +232,7 @@ Don't go on before a step is shown.
 
 | | X-T2 4.41 | what it means for you |
 |---|---|---|
-| **time per frame** | how much there is, is **not known**. In instructions, without vector instructions: the original's search 16.7 million at most; ours 14.5 at a press, 15.6 later, one frame of 16.03 ([ultratrack.md](ultratrack.md#cost)) | stay under the original's own worst frame on your body. Measure that first, with the same scenes. A picture that comes while the follower is busy is dropped [R] |
+| **time per frame** | how much there is, is **not known**. In instructions, without vector instructions: the original's search 16.7 million at most; ours 14.5 at a press, 15.6 later, one frame of 16.03 ([ultratrack.md](../ultratrack/docs/ultratrack.md#cost)) | stay under the original's own worst frame on your body. Measure that first, with the same scenes. A picture that comes while the follower is busy is dropped [R] |
 | instructions are not time | waiting for the memory is not counted, and our code at the low addresses has only the first-level cache ([room.md](room.md)) | measure on the camera if you can |
 | who waits | the follower's task runs on core 1 with priority 8; eye search, face search and histogram come behind it [E] | slow code of ours delays them too |
 | **code** | 52,728 bytes for the follower, 51,664 used | about 10 KB less if WIDE/TRACKING stays Fujifilm's own (`IMPROVED_WIDE=0`) |
@@ -241,7 +241,7 @@ Don't go on before a step is shown.
 | memory from one frame to the next | everything of the last picture is copied into our memory | the firmware uses its picture buffers again |
 | two cores | the follower and the focus task run at the same time | one writer for each word, a count written after the data, `dmb` between |
 
-If the time is short: leave out the improved Wide/Tracking, then the parts in [Making it fast enough](algorithm.md#making-it-fast-enough).
+If the time is short: leave out the improved Wide/Tracking, then the parts in [Making it fast enough](../ultratrack/docs/algorithm.md#making-it-fast-enough).
 
 ## What must never be written
 

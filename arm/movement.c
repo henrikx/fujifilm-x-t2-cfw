@@ -1,5 +1,5 @@
 /* Movement prediction for the subject follower of the X-T2 4.41: start the original search where the movement of the whole
-   picture puts the subject. The same method as class Movement in sim/variants.py.
+   picture puts the subject. The same method as class Movement in ultratrack/sim/variants.py.
    Runs only in the follower's task (0x50), so nothing here is entered twice. Integers only: no float registers are touched. */
 #include <stdint.h>
 

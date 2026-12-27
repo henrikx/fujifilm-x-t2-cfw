@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build work/all/ffboot.bin and ffsys.bin: the start from the memory card with follow/, square/, afmode/ and menu/ in it, all from their own sources, only at
+# Build work/all/ffboot.bin and ffsys.bin: the start from the memory card with ultratrack/follow/, ultratrack/square/, afmode/ and menu/ in it, all from their own sources, only at
 # other addresses. Writes to work/all/ only; needs work/card/ (card/build.sh). See docs/port.md.
 # Other builds, in folders of their own:
 #   all/build.sh fuji-wide|fuji-ultra       that entry of the menu is Fuji's untouched tracking, the other one ours: work/all-fuji-wide/ ...
@@ -25,11 +25,11 @@ podman run --rm --network none --security-opt label=disable -e BOTH_SIDES=$both 
   place afmode/af_mode.ld af_mode 0x23b00 0x23d80
   link() { arm-none-eabi-gcc $flags -Wl,-T,$2,--build-id=none "${@:3}" -o /out/$1.elf
            arm-none-eabi-objcopy -O binary -j .text /out/$1.elf /out/$1.bin; arm-none-eabi-nm -n /out/$1.elf > /out/$1.sym; arm-none-eabi-objdump -d /out/$1.elf > /out/$1.asm; }
-  /src/follow/link.sh neon /out/follower '"$original"'
+  /src/ultratrack/follow/link.sh neon /out/follower '"$original"'
   link early /src/all/early.ld -Os -DLOCKED='"$locked"' -Wl,--defsym=loaded='"$loaded"' /src/all/early.S /src/all/patch.c
   link menu /out/menu.ld -DLOCKED='"$locked"' $([ '"$locked"' = 0 ] || sed -n "s/^\(0*\)\([0-9a-f]*\) . text$/-Wl,--defsym=text=0x\2/p" /out/early.sym) /src/menu/menu.S
   link af_mode /out/af_mode.ld -Os /src/afmode/entries.S /src/afmode/af_mode.c
-  arm-none-eabi-gcc $flags -mcpu=cortex-a9 -Wl,-T,/src/square/square.ld,--build-id=none /src/square/square.S -o /out/square.elf
+  arm-none-eabi-gcc $flags -mcpu=cortex-a9 -Wl,-T,/src/ultratrack/square/square.ld,--build-id=none /src/ultratrack/square/square.S -o /out/square.elf
   arm-none-eabi-objcopy -O binary -j .text /out/square.elf /out/square.bin; arm-none-eabi-nm -n /out/square.elf > /out/square.sym
   arm-none-eabi-size -A /out/follower.elf | grep -E "text|ours|ultra|state"'
 ALL_BUILT="$out" OPENBLAS_NUM_THREADS=1 "$root/work/venv/bin/python" -I "$root/all/files.py"

@@ -5,13 +5,13 @@ boxes in a turn, while the subject cannot be seen, and when it is back. In the e
   emulator/python.sh all/joined.py FRAMES OTHER [ultra wide ...]      FRAMES: folder with 000.bmp ... (60 per second) and true.json; OTHER: one with pictures of
   something else, shown while the subject cannot be seen. ALL_BUILT=work/all-locked in front of it: that build instead of work/all. Pictures: work/emu-out/joined/FRAMES-NUMBER-NAME-*.png
 
-The emulator's lens and sensor measure no focus. So the result of a measurement is made up, as in emulator/square.py: five points around the follower's; none
+The emulator's lens and sensor measure no focus. So the result of a measurement is made up, as in ultratrack/emulator/square.py: five points around the follower's; none
 while the follower says that it does not see the subject, as wait.c refuses them then. The start is put on the subject. The boxes are drawn by the firmware.
 """
 import json, os, struct, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'sim')]
-import turn                                     # before the others: sim/ has one of the same name
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'ultratrack/sim')]
+import turn                                     # before the others: ultratrack/sim/ has one of the same name
 import camera, files, follow, square, watch
 
 def main(folder, other, *order):

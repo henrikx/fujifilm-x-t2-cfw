@@ -9,7 +9,7 @@ Prints every picture the follower got: the subject and the follower's area. Pict
 """
 import collections, hashlib, json, os, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'sim')]
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('emulator', 'card', 'all', 'ultratrack/sim')]
 import struct, subprocess, zlib
 import numpy as np
 import camera, follow, watch
