@@ -9,7 +9,7 @@ Our own additions to the X-T2's firmware 4.41, and everything needed to build th
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C and the write lock run on the camera; the measuring build runs in the emulator; bad pixels in video, face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock and the measuring build run on the camera; longer recording runs in the emulator; bad pixels in video, face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
@@ -17,7 +17,8 @@ Our own additions to the X-T2's firmware 4.41, and everything needed to build th
 | ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
 | 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
 | 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |
-| ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list | 🔵 a build of its own, shown in the emulator |
+| 🎬 **[Longer recording](docs/recording-limit.md)** | 4K up to 29:59 without the battery grip, in place of 10 minutes | 🔵 in the build that works on the camera, but no long clip has been recorded yet; shown in the emulator |
+| ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | ✨ **[Bad pixels in video](pixels/README.md)** | why mapped pixels stay visible in videos, and a change to try | 🟠 study, in no build |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
 | 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
@@ -65,14 +66,17 @@ From a memory card, by holding buttons at power-on. The camera's own firmware is
 mkdir -p firmware/4.41 && cp /where/it/is/FWUP0010.DAT firmware/4.41/
 python3 -m venv work/venv && work/venv/bin/pip install numpy unicorn capstone pytest
 work/venv/bin/python tools/unpack.py    # the parts of the update that build and tests read, into work/
+export LONG_FILE=1                      # the ordinary build: a file of 256 KB, with room for more code
 card/build.sh                           # the start from the card
-all/build.sh locked                     # with the write lock, for the first tries: work/all-locked/
-all/build.sh                            # without it, for normal use: work/all/
+all/build.sh locked                     # with the write lock, for the first tries: work/all-locked-long/
+all/build.sh                            # without it, for normal use: work/all-long/
 ```
+
+Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. The code in it is the same ([docs/room.md](docs/room.md)).
 
 ### Which build
 
-| | `work/all-locked/` | `work/all/` |
+| | `work/all-locked-long/` | `work/all-long/` |
 |---|---|---|
 | for | the first tries on your camera | normal use, when the locked one has behaved well for you |
 | what you set (tracking, AF mode, everything else) | gone after switching off | remembered, as always |
@@ -97,8 +101,8 @@ More in [docs/port.md](docs/port.md).
 ```sh
 export OPENBLAS_NUM_THREADS=1
 afmode/build.sh; menu/build.sh; arm/build.sh; ultratrack/follow/build.sh; ultratrack/square/build.sh
-export ALL_BUILT=$PWD/work/all-locked   # the tests of the whole file run on the locked build
-work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_menu.py afmode
+export ALL_BUILT=$PWD/work/all-locked-long   # with LONG_FILE=1 from above; the tests of the whole file run on the locked build
+work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py afmode
 ```
 
 More in [docs/testing.md](docs/testing.md). What was known about the ways to run changed code before the first start: [docs/loading.md](docs/loading.md). The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
@@ -109,7 +113,7 @@ Read [docs/card-test.md](docs/card-test.md) first, above all "What can go wrong"
 
 Before the first start, optional but wise: write down your settings, C1 to C7 too, and set the language to English, auto power-off to OFF. Hold DISP/BACK while switching on to see the version: only 4.41 starts. A full battery, and no USB cable.
 
-1. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked/` (later `work/all/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
+1. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked-long/` (later `work/all-long/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
 2. Camera off, card in slot 1. (If it then starts normally in spite of the keys: battery out and in again, and once more.)
 3. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
 4. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
@@ -132,6 +136,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 
 ## Thanks to
 
+- [FujiMod](https://fujimod.com): the idea for the longer recording came from a note of theirs. Their public tools are openfugaku-tools, below.
 - [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-secondary-menu): the way we start, that is the camera's own firmware from its own flash with a small change in memory; the place in memory for our code, and the sum of `ffsys.bin`.
 - [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools): the emulator of the whole camera, which the results marked [E] in `docs/` rest on, and facts about the start from a card, the flash and the service mode.
 - [fuji-xe3-custom](https://github.com/nstarinsky/fuji-xe3-custom): the start with the rear dial and Fn1, found on the X-E3.

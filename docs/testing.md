@@ -4,7 +4,7 @@ Everything runs from the project's folder. Python needs numpy, unicorn, pytest (
 
 | when | command | time |
 |---|---|---|
-| after a change in `card/`, `menu/`, `afmode/`, `all/` | `ALL_BUILT=$PWD/work/all-locked pytest tests/test_card.py tests/test_all.py tests/test_menu.py afmode` | a minute |
+| after a change in `card/`, `menu/`, `afmode/`, `all/` | `LONG_FILE=1 ALL_BUILT=$PWD/work/all-locked-long pytest tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py afmode` | a minute |
 | after a change in `ultratrack/follow/` or `ultratrack/sim/rebuild/` | `tools/check quick` (another seed: `SEED=3330 tools/check quick`) | a minute |
 | once, at the end, after `all/build.sh` and `all/build.sh locked` | `tools/check full` | some 10 minutes |
 | the other folders, after `ultratrack/follow/build.sh` and `all/build.sh measure` | `pytest measure boot-rom`; `ALL_BUILT=$PWD/work/all-measure pytest tests/test_all.py` | a minute |
@@ -13,7 +13,7 @@ Everything runs from the project's folder. Python needs numpy, unicorn, pytest (
 - `tools/check` needs photographs, about which two of the scenes are: `ultratrack/scene/fetch_photos.py` once.
 - `tools/check quick` compares every block of the C code with the Python and fails at another result, a crash, an endless loop, or a byte written outside of UltraTrack's memory.
 - **Eight tests of `ultratrack/tests/test_rebuild_swing.py` fail at present.** Since the photographs have their right colours, three presses beside something no longer take it, and four tests marked as expected failures pass; and one press costs 15.54 million instructions in the Python version, over its limit of 15.5. In `test_rebuild_repairs.py` one of the drift tests misses its limit by a hair (0.0605 for 0.06).
-- `tests/test_all.py` tests the build in `ALL_BUILT`, without it the unlocked one in `work/all/`.
+- `tests/test_all.py` tests the build in `ALL_BUILT`, without it the unlocked short file in `work/all/`. With `LONG_FILE=1` `tests/test_card.py` takes the long file of `work/card-long/`.
 - Tests that need pictures, emulator results or a build that is not there are skipped or say what is missing. The photographs and scenes are fetched by `ultratrack/scene/fetch_*.py`.
 - `ultratrack/sim/versus.py` compares versions of the older, improved Wide/Tracking on the same scenes; a version can be a git commit of yours (`NAME@COMMIT`).
 

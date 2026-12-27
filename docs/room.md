@@ -39,7 +39,7 @@ It is in the build for use.
 
 ## The longer file, `LONG_FILE=1`
 **The ordinary build since 27 December 2026: it works on the camera tried,** and starts about 0.2 s later by feel. The code in it is the same as in the short file, 61,440 bytes more are free for what comes next. Built with `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
-- 262,144 bytes is the most: the loader puts the kernel at `0x40000`. The ROM takes what the directory says, without a limit ([boot-rom.md](../boot-rom/boot-rom.md)). The starter in flash ([sd-start.md](sd-start.md)) takes 131,072 to 1,048,576 bytes, a multiple of 4.
+- 262,144 bytes is the most: the loader puts the kernel at `0x40000`. The ROM takes what the directory says, without a limit ([boot-rom.md](../boot-rom/boot-rom.md)).
 - One instruction of the starter differs, the low half of the sum's address (`0x24030`). `ffsys.bin` is the same file: it holds memory settings, no length.
 - Up to now nothing of ours lies behind `0x31000`: only the length is new.
 

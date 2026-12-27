@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 800" font-family="Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="The additions and their state; the same as in the table below">
-<rect width="960" height="800" rx="18" fill="#0b0f14"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 994" font-family="Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="The additions and their state; the same as in the table below">
+<rect width="960" height="994" rx="18" fill="#0b0f14"/>
 <g transform="translate(20 20)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#2ee66b" stroke-width="3"/><g transform="translate(24 26)"><g fill="none" stroke="#2ee66b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V4H18M46 4H60V18M60 46V60H46M18 60H4V46"/></g><circle cx="32" cy="32" r="9" fill="#2ee66b"/></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">UltraTrack</text>
 <text x="112" y="82" font-size="19" fill="#a9b7c4">Our own subject tracking: one square</text>
@@ -20,23 +20,29 @@
 <text x="112" y="82" font-size="19" fill="#a9b7c4">A build for the first tries that</text>
 <text x="112" y="107" font-size="19" fill="#a9b7c4">stores next to nothing</text>
 <rect x="112" y="126" width="190" height="32" rx="16" fill="#2ee66b" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#2ee66b"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#2ee66b">ON THE CAMERA</text></g>
-<g transform="translate(20 408)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#4db8ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 50a28 28 0 1 1 52 0M32 38L46 22"/></g><circle cx="32" cy="38" r="5" fill="#4db8ff"/></g>
+<g transform="translate(20 408)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#4db8ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="16" width="40" height="32" rx="5"/><path d="M42 28L60 18V46L42 36"/></g></g>
+<text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">Longer recording</text>
+<text x="112" y="82" font-size="19" fill="#a9b7c4">4K up to 29:59 without the battery</text>
+<text x="112" y="107" font-size="19" fill="#a9b7c4">grip, in place of 10 minutes</text>
+<rect x="112" y="126" width="212" height="32" rx="16" fill="#4db8ff" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#4db8ff"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#4db8ff">IN THE EMULATOR</text></g>
+<g transform="translate(488 408)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#2ee66b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 50a28 28 0 1 1 52 0M32 38L46 22"/></g><circle cx="32" cy="38" r="5" fill="#2ee66b"/></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">Measuring build</text>
 <text x="112" y="82" font-size="19" fill="#a9b7c4">Times and checks of our code,</text>
-<text x="112" y="107" font-size="19" fill="#a9b7c4">shown in the AF MODE list</text>
-<rect x="112" y="126" width="212" height="32" rx="16" fill="#4db8ff" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#4db8ff"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#4db8ff">IN THE EMULATOR</text></g>
-<g transform="translate(488 408)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="#ffb84d"><rect x="4" y="4" width="16" height="16" rx="2" opacity="0.28"/><rect x="4" y="24" width="16" height="16" rx="2" opacity="0.28"/><rect x="4" y="44" width="16" height="16" rx="2" opacity="0.28"/><rect x="24" y="4" width="16" height="16" rx="2" opacity="0.28"/><rect x="24" y="24" width="16" height="16" rx="2" opacity="1"/><rect x="24" y="44" width="16" height="16" rx="2" opacity="0.28"/><rect x="44" y="4" width="16" height="16" rx="2" opacity="0.28"/><rect x="44" y="24" width="16" height="16" rx="2" opacity="0.28"/><rect x="44" y="44" width="16" height="16" rx="2" opacity="0.28"/></g></g>
+<text x="112" y="107" font-size="19" fill="#a9b7c4">in the menu and on the card</text>
+<rect x="112" y="126" width="190" height="32" rx="16" fill="#2ee66b" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#2ee66b"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#2ee66b">ON THE CAMERA</text></g>
+<g transform="translate(20 602)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="#ffb84d"><rect x="4" y="4" width="16" height="16" rx="2" opacity="0.28"/><rect x="4" y="24" width="16" height="16" rx="2" opacity="0.28"/><rect x="4" y="44" width="16" height="16" rx="2" opacity="0.28"/><rect x="24" y="4" width="16" height="16" rx="2" opacity="0.28"/><rect x="24" y="24" width="16" height="16" rx="2" opacity="1"/><rect x="24" y="44" width="16" height="16" rx="2" opacity="0.28"/><rect x="44" y="4" width="16" height="16" rx="2" opacity="0.28"/><rect x="44" y="24" width="16" height="16" rx="2" opacity="0.28"/><rect x="44" y="44" width="16" height="16" rx="2" opacity="0.28"/></g></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">Bad pixels in video</text>
 <text x="112" y="82" font-size="19" fill="#a9b7c4">Why mapped pixels stay visible,</text>
 <text x="112" y="107" font-size="19" fill="#a9b7c4">and a change to try</text>
 <rect x="112" y="126" width="100" height="32" rx="16" fill="#ffb84d" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#ffb84d"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#ffb84d">STUDY</text></g>
-<g transform="translate(20 602)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="27"/><path d="M21 40q11 10 22 0"/></g><g fill="#ffb84d"><circle cx="23" cy="25" r="4"/><circle cx="41" cy="25" r="4"/></g></g>
+<g transform="translate(488 602)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="27"/><path d="M21 40q11 10 22 0"/></g><g fill="#ffb84d"><circle cx="23" cy="25" r="4"/><circle cx="41" cy="25" r="4"/></g></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">Face detection</text>
 <text x="112" y="82" font-size="19" fill="#a9b7c4">Where false faces come from</text>
 <rect x="112" y="126" width="100" height="32" rx="16" fill="#ffb84d" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#ffb84d"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#ffb84d">STUDY</text></g>
-<g transform="translate(488 602)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="14" width="36" height="36" rx="4"/><path d="M24 14V4M40 14V4M24 60V50M40 60V50M14 24H4M14 40H4M60 24H50M60 40H50"/></g></g>
+<g transform="translate(254 796)"><rect width="452" height="178" rx="12" fill="#141b23" stroke="#263340" stroke-width="2"/><g transform="translate(24 26)"><g fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="14" width="36" height="36" rx="4"/><path d="M24 14V4M40 14V4M24 60V50M40 60V50M14 24H4M14 40H4M60 24H50M60 40H50"/></g></g>
 <text x="112" y="52" font-size="27" font-weight="700" fill="#f2f6fa">Boot ROM</text>
 <text x="112" y="82" font-size="19" fill="#a9b7c4">What the camera does before</text>
 <text x="112" y="107" font-size="19" fill="#a9b7c4">our file runs</text>
 <rect x="112" y="126" width="100" height="32" rx="16" fill="#ffb84d" fill-opacity=".16"/><circle cx="130" cy="142" r="6" fill="#ffb84d"/><text x="145" y="148" font-size="16" font-weight="700" letter-spacing=".6" fill="#ffb84d">STUDY</text></g>
+
 </svg>
