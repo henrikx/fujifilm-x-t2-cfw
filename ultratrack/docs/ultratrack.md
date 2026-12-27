@@ -22,6 +22,8 @@ Kept: never off the subject and never more than two frames waiting; off: farther
 
 **The photographs (`photos2`, `photos3`, `photos3press`, the ones in 1:1) were handed to every tracker, the original too, as red, green and blue where brightness, Cb and Cr are expected. `ultratrack/sim/rebuild/photos.py` is corrected since (`ultratrack/tests/test_scene_colours.py`), but these runs were not repeated: all their numbers on this page, also the comparison of full and the camera's colour, are provisional. The drawn scenes and the animation are not affected.**
 
+**The present version with the right colours**, run once (seeds 3356 and 3357, `ultra.py photos3 photos3press --first 3356 --seeds 2`), kept / on it at the end / ends on something else: `photos3` 201 / 215 / 12 of 228, `photos3press` 63 / 79 / 149 of 228. The other trackers were not run again, so this is no comparison.
+
 **Measured with full colour, which the camera does not have: the photographs are too good by about 5 of 100** ("With the camera's colour" below).
 
 Fair: waiting up to 200 ms after a cover does not count.
@@ -64,7 +66,7 @@ Four repairs (1:1, slow changes of light, a press on a black picture, rounding),
 All of the difference comes from the repairs; the steps after them changed no number here. Before leaves it waits less (34.9 instead of 40.3 % of the frames) and is wrong a little more (7.8 instead of 6.8 %). These scenes are 3:2. **In 1:1 the repairs matter**, kept before / after: swing 5 / 12 of 12, moving 24 / 25 of 25, sky 36 / 36 of 37, photographs 34 / 46 of 59. Lost with the outline: plain cups 32 -> 29 of 32.
 
 ## Cost
-Million instructions a frame, counted for ARMv7 without NEON (`cost.py`); instructions, not cycles. Of 2952 drawn and 456 photographed runs: the press 14.5 at most (before 16.0), later 15.6, and **one frame of 16.03** (a bird before trees). Before: 17.4. The original's most: 16.7.
+Million instructions a frame, counted for ARMv7 without NEON (`cost.py`); instructions, not cycles. Of 2952 drawn and 456 photographed runs: the press 14.5 at most (before 16.0), later 15.6, and **one frame of 16.03** (a bird before trees). The present version on the photographs: 16.31 at most. Before: 17.4. The original's most: 16.7.
 
 That is the count of the Python version, made before the last changes for speed. **The C code**, counted in Unicorn: the dearest press known is below 15 (`ultratrack/tests/test_ultra_arm.py`), a later frame up to 13.5, on pictures made to break it. Found by searching, no proof that there is nothing dearer.
 
