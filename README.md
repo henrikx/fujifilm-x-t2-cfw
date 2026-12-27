@@ -74,12 +74,13 @@ More in `docs/testing.md`. The emulator of the whole camera is a project of othe
 
 Read `docs/card-test.md` first, above all "What can go wrong".
 
-1. Write down your settings, C1 to C7 too. Hold DISP/BACK while switching on: it has to say 4.41. Language English, auto power-off OFF, battery full, battery grip off, **no USB cable**.
-2. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked/` (later `work/all/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
-3. Camera off, **battery out and in again**, card in slot 1.
-4. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
-5. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
-6. The start has to be made with the keys each time. Switched on without them, the camera runs Fujifilm's firmware, also with the card in.
+Before the first start, optional but wise: write down your settings, C1 to C7 too, and set the language to English, auto power-off to OFF. Hold DISP/BACK while switching on to see the version: only 4.41 starts. A full battery, and no USB cable.
+
+1. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked/` (later `work/all/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
+2. Camera off, card in slot 1. (If it then starts normally in spite of the keys: battery out and in again, and once more.)
+3. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
+4. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
+5. The start has to be made with the keys each time. Switched on without them, the camera runs Fujifilm's firmware, also with the card in.
 
 Dark or frozen: battery out, card out. Never leave a frozen camera alone or towards the sun, and never use PIXEL MAPPING or start a firmware update with this card in it. To end: off, battery out, card out.
 
