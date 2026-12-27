@@ -12,7 +12,7 @@ Everything runs from the project's folder. Python needs numpy, unicorn, pytest (
 
 - `tools/check` needs photographs, about which two of the scenes are: `ultratrack/scene/fetch_photos.py` once.
 - `tools/check quick` compares every block of the C code with the Python and fails at another result, a crash, an endless loop, or a byte written outside of UltraTrack's memory.
-- **Eight tests of `ultratrack/tests/test_rebuild_swing.py` fail at present.** Since the photographs have their right colours, three presses beside something no longer take it, and four tests marked as expected failures pass; and one press costs 15.54 million instructions in the Python version, over its limit of 15.5.
+- **Eight tests of `ultratrack/tests/test_rebuild_swing.py` fail at present.** Since the photographs have their right colours, three presses beside something no longer take it, and four tests marked as expected failures pass; and one press costs 15.54 million instructions in the Python version, over its limit of 15.5. In `test_rebuild_repairs.py` one of the drift tests misses its limit by a hair (0.0605 for 0.06).
 - `tests/test_all.py` tests the build in `ALL_BUILT`, without it the unlocked one in `work/all/`.
 - Tests that need pictures, emulator results or a build that is not there are skipped or say what is missing. The photographs and scenes are fetched by `ultratrack/scene/fetch_*.py`.
 - `ultratrack/sim/versus.py` compares versions of the older, improved Wide/Tracking on the same scenes; a version can be a git commit of yours (`NAME@COMMIT`).
