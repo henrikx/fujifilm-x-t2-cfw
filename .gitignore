@@ -1,0 +1,26 @@
+# Fujifilm's firmware, everything built from it, pictures, logs: never commit any of it
+/firmware
+/work
+/ref
+*.DAT
+*.dat
+*.bin
+*.BIN
+*.elf
+*.img
+*.raw
+*.RAF
+*.raf
+*.jpg
+*.JPG
+*.jpeg
+*.png
+*.bmp
+*.mp4
+*.mov
+*.MOV
+*.npy
+*.pkl
+*.pickle
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,27 @@
+# Testing
+
+Everything runs from the project's folder. Python needs numpy, unicorn, pytest (and capstone, pillow, scipy for some tools) in `work/venv`; the README has the steps. Set `OPENBLAS_NUM_THREADS=1` when several processes run at once.
+
+| when | command | time |
+|---|---|---|
+| after a change in `card/`, `menu/`, `afmode/`, `all/` | `ALL_BUILT=$PWD/work/all-locked pytest tests/test_card.py tests/test_all.py tests/test_menu.py afmode` | a minute |
+| after a change in `follow/` or `sim/rebuild/` | `tools/check quick` (another seed: `SEED=3330 tools/check quick`) | a minute |
+| once, at the end, after `all/build.sh` and `all/build.sh locked` | `tools/check full` | some 10 minutes |
+| in the emulator of the whole camera | `emulator/python.sh all/try_all.py together`, `damaged`; `emulator/guide.sh` | 3 to 25 minutes |
+
+- `tools/check quick` compares every block of the C code with the Python and fails at another result, a crash, an endless loop, or a byte written outside of UltraTrack's memory.
+- `tests/test_all.py` tests the build in `ALL_BUILT`, without it the unlocked one in `work/all/`, which is only for the emulator.
+- Tests that need pictures, emulator results or a build that is not there are skipped or say what is missing. The photographs and scenes are fetched by `scene/fetch_*.py`.
+- `sim/versus.py` compares versions of the older, improved Wide/Tracking on the same scenes; a version can be a git commit of yours (`NAME@COMMIT`).
+
+## Before a build goes to a camera
+
+A build once froze the camera, because a pointer of the firmware was 0 in a case nobody had thought of. So:
+
+1. **Pointers.** Every address our code takes from the firmware is read once, compared with 0 and only then used, also where "it is always set".
+2. **Tests stop where the camera stops.** Unit tests of code that runs in the camera use `tests/rights.py` (the camera's own page table). A test that fills in a value of the firmware has a second case with 0 or stale.
+3. `tools/check full`, then `emulator/guide.sh`: several presses in a row, at the side and in the middle, back button focus, bursts, menus. A new way of using the camera gets a scene in `emulator/guide.py` first.
+4. Someone else reads the change.
+5. First the locked build (`port.md`), whose lock keeps the firmware's own functions from writing to flash (what it does not cover: `port.md`). No unlocked build goes to a camera.
+
+Every fault found on a camera becomes a test that fails with the build that had it, before the fix.

@@ -1,0 +1,35 @@
+#!/bin/bash
+# Build work/all/ffboot.bin and ffsys.bin: the start from the memory card with follow/, square/, afmode/ and menu/ in it, all from their own sources, only at
+# other addresses. Writes to work/all/ only; needs work/card/ (card/build.sh). For the emulator, see docs/port.md.
+# Other builds, in folders of their own:
+#   all/build.sh fuji-wide|fuji-ultra       that entry of the menu is Fuji's untouched tracking, the other one ours: work/all-fuji-wide/ ...
+#   all/build.sh locked                     as without a name, but the functions that erase and write flash do nothing: what is chosen or goes wrong is gone with a restart (docs/port.md
+#                                           says when the lock is not there). The one for a camera; the menu shows ULTRATRACK TEST: work/all-locked/
+# BOTH_SIDES=0 before any of them: the search at the side only goes nearer, without a look to both sides first. In folders with -near behind the name.
+# IMPROVED_WIDE=0 before it, with no name or locked: the menu's WIDE/TRACKING is Fuji's untouched tracking; about 10 KB less (docs/room.md). In folders with -fuji behind the name.
+# LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower. Not tried on a camera; not needed now. In folders with -long behind the name.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+case ${1-} in ""|locked) [ "${IMPROVED_WIDE:-1}" = 0 ] && original=0 || original=-1;; fuji-wide) original=0;; fuji-ultra) original=1;; *) sed -n "4,10p" "$0" >&2; exit 1;; esac
+case ${1-} in locked) locked=1;; *) locked=0;; esac
+both=${BOTH_SIDES:-1}; [ $both = 0 ] || both=1
+out=$root/work/all${1:+-$1}; case ${1-}$original in 0|locked0) out=$out-fuji;; esac; [ $both = 1 ] || out=$out-near
+long=${LONG_FILE:-0}; [ $long = 0 ] && card=$root/work/card || { long=1; card=$root/work/card-long; out=$out-long; }
+mkdir -p "$out"; rm -f "$out"/ffboot.bin "$out"/ffsys.bin "$out"/SHA256SUMS    # a build that stops leaves no old file to be taken for the new one
+loaded=$(awk '$3 == "loaded" { print "0x" $1 }' "$card/starter.sym")
+podman build -q -t localhost/fuji-arm "$root/arm" >/dev/null
+podman run --rm --network none --security-opt label=disable -e BOTH_SIDES=$both -e LONG_FILE=$long -v "$root:/src:ro" -v "$out:/out" localhost/fuji-arm bash -euc '
+  flags="-mcpu=cortex-a9 -marm -mfloat-abi=soft -mgeneral-regs-only -mno-unaligned-access -ffreestanding -nostdlib -fno-tree-loop-distribute-patterns -fno-unwind-tables -Wall -Wextra -Werror"
+  place() { sed -E "s/^CODE = .*/CODE = $3; CODE_END = $4;/; s/^STATE = .*/STATE = 0x170000; STATE_END = 0x17ff00;/" /src/$1 > /out/$2.ld; grep -q "^CODE = $3" /out/$2.ld; }
+  place menu/menu.ld menu 0x23800 0x23b00
+  place afmode/af_mode.ld af_mode 0x23b00 0x23d80
+  link() { arm-none-eabi-gcc $flags -Wl,-T,$2,--build-id=none "${@:3}" -o /out/$1.elf
+           arm-none-eabi-objcopy -O binary -j .text /out/$1.elf /out/$1.bin; arm-none-eabi-nm -n /out/$1.elf > /out/$1.sym; arm-none-eabi-objdump -d /out/$1.elf > /out/$1.asm; }
+  /src/follow/link.sh neon /out/follower '"$original"'
+  link early /src/all/early.ld -Os -DLOCKED='"$locked"' -Wl,--defsym=loaded='"$loaded"' /src/all/early.S /src/all/patch.c
+  link menu /out/menu.ld -DLOCKED='"$locked"' $([ '"$locked"' = 0 ] || sed -n "s/^\(0*\)\([0-9a-f]*\) . text$/-Wl,--defsym=text=0x\2/p" /out/early.sym) /src/menu/menu.S
+  link af_mode /out/af_mode.ld -Os /src/afmode/entries.S /src/afmode/af_mode.c
+  arm-none-eabi-gcc $flags -mcpu=cortex-a9 -Wl,-T,/src/square/square.ld,--build-id=none /src/square/square.S -o /out/square.elf
+  arm-none-eabi-objcopy -O binary -j .text /out/square.elf /out/square.bin; arm-none-eabi-nm -n /out/square.elf > /out/square.sym
+  arm-none-eabi-size -A /out/follower.elf | grep -E "text|ours|ultra|state"'
+ALL_BUILT="$out" OPENBLAS_NUM_THREADS=1 "$root/work/venv/bin/python" -I "$root/all/files.py"

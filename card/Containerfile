@@ -1,0 +1,3 @@
+# Assembler for card/starter.S, as in arm/; run by card/build.sh.
+FROM registry.fedoraproject.org/fedora-toolbox:44
+RUN dnf -y install arm-none-eabi-gcc-cs arm-none-eabi-binutils-cs && dnf clean all

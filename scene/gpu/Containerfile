@@ -1,0 +1,6 @@
+# Blender (the Flatpak's own files, mounted) with AMD's HIP library, so that Cycles renders on the graphics card.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf -y install --disablerepo=updates --setopt=install_weak_deps=False rocm-hip rocminfo \
+    libX11 libXi libXxf86vm libXfixes libXrender libXrandr libXcursor libXinerama libxkbcommon libSM libICE \
+    libglvnd-glx libglvnd-egl mesa-libGL mesa-libEGL mesa-dri-drivers libwayland-client alsa-lib fontconfig freetype \
+    && dnf clean all

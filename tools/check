@@ -1,0 +1,20 @@
+#!/bin/bash
+# The checks of the camera code, docs/testing.md:   tools/check quick|full
+#   quick   after a change in follow/: builds, then UltraTrack beside the Python on 17 scenes: equal results, no crash or endless loop, nothing written outside, stack
+#   full    once, at the end: quick, instructions of the dearest scenes and presses, all tests of the camera code, and the dearest frames of Wide/Tracking
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export OPENBLAS_NUM_THREADS=1
+py="nice -n 10 work/venv/bin/python"
+case ${1-} in quick|full) ;; *) sed -n 2,4p "$0" >&2; exit 1;; esac
+follow/build.sh
+$py -I sim/rebuild/ultra_arm.py --equal --first "${SEED:-3329}" --jobs 4
+[ "$1" = quick ] && exit
+$py -m pytest -q tests/test_ultra_arm.py & a=$!
+$py -m pytest -q tests/test_follow_arm.py -k "not rules and not dearest_frame" & b=$!        # the dearest frames: follow_cost.py below
+$py -m pytest -q tests/test_follow_arm.py -k rules & c=$!
+$py -m pytest -q tests/test_ultra_camera.py tests/test_square.py tests/test_wait_arm.py tests/test_all.py & d=$!        # the last one: after all/build.sh
+$py -m pytest -q tests/test_grown.py tests/test_nearer_focus.py tests/test_both_ways.py tests/test_short_search.py tests/test_size_arm.py tests/test_size_signal.py & e=$!
+bad=0; for p in $a $b $c $d $e; do wait $p || bad=1; done
+$py sim/follow_cost.py --jobs 4 --dearest
+exit $bad

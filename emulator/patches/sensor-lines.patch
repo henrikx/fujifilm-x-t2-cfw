@@ -1,0 +1,23 @@
+--- a/crates/emulator-xpp/src/imaging.rs
++++ b/crates/emulator-xpp/src/imaging.rs
+@@ -263,7 +263,7 @@
+             let geometry = ReadoutGeometry {
+                 destination: word(READOUT_DESTINATION),
+                 stride: word(READOUT_STRIDE),
+-                lines: word(READOUT_LINES),
++                lines: word(READOUT_LINES) & 0x3fff,
+             };
+             *port.lock().unwrap() = geometry;
+         }
+@@ -334,7 +334,10 @@
+     }
+     /// Lines of the declared sensor frame into the programmed buffer.
+     fn write_frame(&self, cx: &mut Cx<'_>, r: Readout, tile_phase: (u64, u64)) {
+-        let lines = u64::from(self.word(r.offset + READOUT_LINES));
++        // Two 14-bit fields (X-T2 4.41 0xc3ce74): how many lines, and above them the
++        // first one. A still has 0 there; phase detection at a press, 755 lines from
++        // 148 on. The picture is written as for a still, the whole of it.
++        let lines = u64::from(self.word(r.offset + READOUT_LINES) & 0x3fff);
+         let stride = u64::from(self.word(r.offset + READOUT_STRIDE));
+         let destination = u64::from(self.word(r.offset + READOUT_DESTINATION));
+         if !(6..=8192).contains(&lines) || !(12..=0x8000).contains(&stride) || stride & 1 != 0 {

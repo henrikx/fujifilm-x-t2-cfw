@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""work/all/ffboot.bin and ffsys.bin: the files of card/ with all our patches in them (docs/port.md). all/build.sh runs this.
+
+parts()    {name: (address, bytes)} of our own code
+regions()  [(start, end, name)] where they are
+changes()  [{address: (old word, new word)}] for the main part, the second code segment and the menus, every old word read from the official firmware
+"""
+import os, struct, sys
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('card', 'menu', 'afmode')]
+BUILT = os.environ.get('ALL_BUILT') or os.path.join(ROOT, 'work', 'all')       # or another build of all/build.sh
+os.environ['LONG_FILE'] = str(int(BUILT.rstrip('/').endswith('-long')))         # for card/make.py: the size of the file
+import af_mode, make as card, patches as menu
+PARTS = 'early', 'menu', 'af_mode', 'follower', 'square'
+STACKS_END = 0x210a0            # of the loader (its list at 0x378)
+SEGMENTS = {0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 'seg_820000.bin'}
+BRIDGE = 0x13d4f00              # two words in the empty end of the header page of the second segment: from the menus and the ui our code is too far for a jump
+MOV_SB_R0 = 0xe1a09000
+SQUARE = 0x24f8df0, (0xe3050928, 0xeb9fa910)       # where the ui draws a box: two words, for the same reason
+MOVING = 0x24f772c, 0xeb002571                    # where the ui asks whether the boxes move: over the bridge to hook_moving (follow/hooks.S)
+CODE_LOADED, UI_LOADED = 0xcf7514, 0xcf75bc
+FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008, 'hook_searched', 0xea), 0x1894648: (0xebd16cb0, 'hook_result', 0xeb),
+            0x18936b8: (0xebfffc7c, 'on_start', 0xeb), 0x1885260: (0xebffbff0, 'on_press', 0xeb), 0x18853bc: (0xebffbf99, 'hook_rescan', 0xeb),
+            0x18b14d4: (0xe92d4ff0, 'hook_choose', 0xea), 0x18ae18c: (0xeb0029e1, 'on_track', 0xeb), 0x17aee20: (0xeb003e86, 'on_window', 0xeb), 0x17728a4: (0xebffdc66, 'on_result', 0xeb),
+            0x176db0c: (0xebffefcc, 'on_result', 0xeb), 0x17b72f0: (0xeb014718, 'on_plan', 0xeb),
+            0x1769eb8: (0xebd5e5c9, 'hook_one_box', 0xeb), 0x1787bb8: (0xebd56e89, 'hook_one_box', 0xeb), 0x17af4dc: (0xebd4d040, 'hook_one_box', 0xeb),
+            0x17af558: (0xebd4d021, 'hook_one_box', 0xeb), 0x17af59c: (0xebd4d010, 'hook_one_box', 0xeb)}
+
+LOCKED = {0xce3da4: 0xe92d48f0, 0xce3f28: 0xe92d4818, 0xce3d40: 0xe92d4878, 0xce457c: 0xe92d4818}       # only in the locked build: all erasing and writing of flash
+
+def read(name):
+    with open(os.path.join(BUILT, name), 'rb') as f:
+        return f.read()
+
+def symbols(name):
+    return {n: int(a, 16) for a, _, n in map(str.split, read(name + '.sym').decode().splitlines())}
+
+def jump(at, to, kind=0xea):
+    if not -0x2000000 <= to - at - 8 < 0x2000000:
+        raise ValueError(f'{at:#x} to {to:#x} is too far for a jump')
+    if to & 1:                                                                      # Thumb code: only a call can change the instruction set
+        if kind != 0xeb:
+            raise ValueError(f'a jump without return into Thumb code at {to:#x}')
+        return 0xfa << 24 | (to - at - 8 & 2) << 23 | (to - at - 8) // 4 & 0xffffff
+    return kind << 24 | (to - at - 8) // 4 & 0xffffff
+
+def parts():
+    out = {name: (symbols(name)['CODE'], read(name + '.bin')) for name in PARTS}
+    at, code = out['follower']                                                      # hook_bridge goes on to the texts of the menus, which are linked later
+    k = symbols('follower')['text_hook'] - at
+    out['follower'] = at, code[:k] + struct.pack('<I', symbols('menu')['hook_text']) + code[k + 4:]
+    return out
+
+def regions():
+    """Every place in our part of the file and who has it, from the scripts of the linker, in the order of the addresses: none may touch another."""
+    follower, early = symbols('follower'), symbols('early')
+    out = [(symbols(n)['CODE'], symbols(n)['CODE_END'], n) for n in PARTS]
+    out += [(early['TABLE'], early['TABLE_END'], 'table'), (card.CODE, card.CODE_END, 'starter'), (follower['CODE_END'], card.SIZE, 'sum')]
+    return sorted(out)
+
+def changes():
+    segments = menu.segments()
+    main = card.unpack(card.flash(), card.MAIN)                                     # the unpacked files in work/ belong to the official file?
+    if card.total(main) != card.symbols()['MAIN_SUM'] or segments[card.MAIN_AT][:len(main)] != main:
+        raise SystemExit('the main part is not 4.41')
+    word = lambda at: struct.unpack('<I', menu.original(segments, at, 4))[0]
+    new = {}
+    def put(at, data):
+        for k, (w,) in enumerate(struct.iter_unpack('<I', data)):
+            if at + 4 * k in new:
+                raise ValueError(f'two changes at {at + 4 * k:#x}')
+            new[at + 4 * k] = w
+    before, af_mode.BUILD = af_mode.BUILD, BUILT                                    # its patches for the code built here
+    try:
+        af_mode_patches = af_mode.patches()
+    finally:
+        af_mode.BUILD = before
+    for at, data in af_mode_patches[1:]:                                            # the first one is the code
+        put(at, data)
+    sym = symbols('menu')
+    for at, data in menu.changes(sym | {'hook_text': BRIDGE}, segments).items():
+        put(at, data)
+    put(BRIDGE, struct.pack('<2I', 0xe51ff004, symbols('follower')['hook_bridge']))     # ldr pc, [pc, #-4]
+    follower = symbols('follower')
+    for at, (old, name, kind) in FOLLOWER.items():
+        if word(at) != old:
+            raise ValueError(f'unexpected instruction at {at:#x}')
+        put(at, struct.pack('<I', jump(at, follower[name], kind)))
+    if tuple(word(SQUARE[0] + k) for k in (0, 4)) != SQUARE[1]:
+        raise ValueError(f'unexpected instruction at {SQUARE[0]:#x}')
+    put(SQUARE[0], struct.pack('<2I', 0xe51ff004, symbols('square')['hook_square']))
+    if word(MOVING[0]) != MOVING[1]:
+        raise ValueError(f'unexpected instruction at {MOVING[0]:#x}')
+    put(MOVING[0], struct.pack('<I', jump(MOVING[0], BRIDGE, 0xeb)))
+    for at, name in (CODE_LOADED, 'code_loaded'), (UI_LOADED, 'ui_loaded'):
+        if word(at) != MOV_SB_R0:
+            raise ValueError(f'unexpected instruction at {at:#x}')
+        put(at, struct.pack('<I', jump(at, symbols('early')[name])))
+    for at, old in LOCKED.items() if 'locked' in symbols('early') else ():
+        if word(at) != old:
+            raise ValueError(f'unexpected instruction at {at:#x}')
+        put(at, struct.pack('<I', jump(at, symbols('early')['locked'])))
+    out = [{}, {}, {}]
+    for at in sorted(new):
+        if new[at] != word(at):
+            out[max(k for k, base in enumerate(SEGMENTS) if base <= at)][at] = word(at), new[at]
+    return out
+
+def table():
+    lists, end = changes(), []
+    for c in lists:
+        end.append(len(c) + (end[-1] if end else 0))
+    return struct.pack('<3I', *end) + b''.join(struct.pack('<3I', at, *words) for c in lists for at, words in c.items())
+
+def build():
+    boot, ffsys = card.build()
+    out, sym = bytearray(boot), symbols('early')
+    own = parts() | {'table': (sym['TABLE'], table())}
+    places = regions()
+    if places[0][0] < STACKS_END or any(a[1] > b[0] for a, b in zip(places, places[1:])):
+        raise ValueError('two in one place: ' + ', '.join(f'{name} {a:#x}-{b:#x}' for a, b, name in places))
+    for name, (at, data) in own.items():
+        if not any(a == at and at + len(data) <= b for a, b, n in places if n == name) or any(out[at:at + len(data)]):
+            raise ValueError(f'no place for {name}')
+        out[at:at + len(data)] = data
+        print(f'  {name}: {len(data)} bytes at {at:#x}')
+    out[card.CALL:card.CALL + 4] = struct.pack('<I', jump(card.CALL, sym['early'], 0xeb))
+    out[-4:] = struct.pack('<I', card.total(out[:-4]))
+    return bytes(out), ffsys
+
+if __name__ == '__main__':
+    card.save(BUILT, *build())

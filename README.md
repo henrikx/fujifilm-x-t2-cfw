@@ -1,0 +1,100 @@
+# UltraTrack: our own subject tracking for the Fujifilm X-T2
+
+> **Warning. Use this at your own risk.**
+> This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
+>
+> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, and the write-locked build below blocks the four functions of the firmware that erase and write its flash. That lock is not absolute, see "The write lock". Put only that build on a camera, never an unlocked one. **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
+
+## What it does
+
+- **ULTRATRACK**, a new entry in the camera's AF MODE list in AF-C: a subject tracker written from scratch. It follows by the look of the subject, the movement of the whole picture and the subject as a spot, and draws one square on it. At the sides, where the camera has no phase detection, it uses short contrast searches.
+- **WIDE/TRACKING** in the same list is Fujifilm's own tracking with a layer of ours around it, so that fast turns lose the subject less often.
+- AF-S and AF-C each remember their own AF mode.
+
+It starts from a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. No firmware is written to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (next to nothing with the write lock, see below).
+
+## State
+
+**Experimental.** The locked build has been tried on **one** X-T2 with firmware **4.41**, and on nothing else. Nothing else will work: the build and the start both check for exactly that version. Most results in `docs/` come from a simulator and an emulator, not from a camera, and say so.
+
+## What you need
+
+- An X-T2 with firmware 4.41, and a card of 32 GB or less for the start.
+- **Your own copy of Fujifilm's update file for 4.41**, `FWUP0010.DAT`, from Fujifilm's web site. It is not here, and neither is any other firmware code. Its sha256 has to be
+  `dd02ec5a862cf0e6f03a519a600ed99435efa442848249945b13ca6d78fabb25`
+- Linux with `podman` (the compiler runs in a container) and Python 3 with `numpy`, `unicorn`, `capstone` and `pytest`.
+
+**Don't pass on the files you build:** `ffboot.bin` and `ffsys.bin` hold parts of Fujifilm's code.
+
+## Build
+
+```sh
+mkdir -p firmware/4.41 && cp /where/it/is/FWUP0010.DAT firmware/4.41/
+python3 -m venv work/venv && work/venv/bin/pip install numpy unicorn capstone pytest
+work/venv/bin/python tools/unpack.py    # the parts of the update that build and tests read, into work/
+card/build.sh                           # the start from the card
+all/build.sh locked                     # everything, with the write lock: work/all-locked/
+```
+
+**Do not put an unlocked build on a camera.** `all/build.sh` without a word makes one, in `work/all/`; it is for the emulator and for tests.
+
+### The write lock
+
+In the locked build the firmware's four functions that erase and write flash (settings, counters, error log, firmware blocks) do nothing and report success. The change is made before the firmware starts. So what you set is gone after a restart. The limits of it:
+
+- **It can be taken back.** If a part of the firmware that is loaded later is not as expected, or its loading fails, all our changes are undone, the lock too, and the camera runs on as the ordinary firmware that writes as always. The AF MODE list tells: ULTRATRACK TEST means locked. If it is not there, nothing is locked.
+- It is not there in a normal start either, which is what you get with the wrong keys.
+- It covers these four functions, not every way to change something: the date and a few bytes of the settings are in the power chip and are still written.
+- It has been checked in the emulator, not by reading the flash of a real camera.
+
+More in `docs/port.md`.
+
+## Tests
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+afmode/build.sh; menu/build.sh; arm/build.sh; follow/build.sh; square/build.sh
+export ALL_BUILT=$PWD/work/all-locked   # the tests of the whole file run on the locked build
+work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_menu.py afmode
+```
+
+More in `docs/testing.md`. The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
+
+## Start it on the camera
+
+Read `docs/card-test.md` first, above all "What can go wrong".
+
+1. Write down your settings, C1 to C7 too. Hold DISP/BACK while switching on: it has to say 4.41. Language English, auto power-off OFF, battery full, battery grip off, **no USB cable**.
+2. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked/` to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
+3. Camera off, **battery out and in again**, card in slot 1.
+4. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
+5. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST. If it doesn't, the camera runs its ordinary firmware without the write lock: a normal start, or our changes were taken back.
+
+Dark or frozen: battery out, card out. Never leave a frozen camera alone or towards the sun, and never use PIXEL MAPPING or start a firmware update with this card in it. To end: off, battery out, card out.
+
+## Folders
+
+| | |
+|---|---|
+| `card/` | the start from the card |
+| `all/` | everything joined into one file, the table of changed words, the write lock |
+| `follow/` | both trackings in C, and the focus at the side |
+| `menu/`, `afmode/`, `square/` | the menu entry, AF mode for S and C, the square on the screen |
+| `arm/` | an early version of the movement prediction, still used by tests |
+| `sim/` | the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal |
+| `scene/` | rendered scenes and photographs for the simulator (fetched, not included) |
+| `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
+| `store/`, `room/` | what the camera stores, and which memory is free |
+| `tests/`, `tools/`, `docs/` | |
+
+## Thanks to
+
+- [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-secondary-menu): the way we start, that is the camera's own firmware from its own flash with a small change in memory; the place in memory for our code, and the sum of `ffsys.bin`.
+- [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools): the emulator of the whole camera, which the results marked [E] in `docs/` rest on, and facts about the start from a card, the flash and the service mode.
+- [fuji-xe3-custom](https://github.com/nstarinsky/fuji-xe3-custom): the start with the rear dial and Fn1, found on the X-E3.
+
+Facts were taken from them, and the patches in `emulator/patches/` change the emulator.
+
+## Licence
+
+MIT, see `LICENSE`. Two exceptions: the patches in `emulator/patches/` belong to a project under the GNU GPL version 2 and stay under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`), and nothing here gives you any right to Fujifilm's firmware. Pictures and models that `scene/fetch_*.py` download are CC0, from Poly Haven and Blender.

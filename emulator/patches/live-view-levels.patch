@@ -1,0 +1,204 @@
+diff --git a/crates/emulator-xpp/src/blocks.rs b/crates/emulator-xpp/src/blocks.rs
+index f5f2de2..9933991 100644
+--- a/crates/emulator-xpp/src/blocks.rs
++++ b/crates/emulator-xpp/src/blocks.rs
+@@ -216,6 +216,8 @@ pub enum Work {
+     Develop { phase: (u8, u8) },
+     /// The resizer.
+     Resize,
++    /// The live-view reducer: see [`REDUCER_BASE`].
++    Reduce,
+     /// The XP4 audio format converter: see [`AUDIO_CONTROL`].
+     Audio,
+ }
+@@ -292,6 +294,22 @@ const RESIZE_SOURCE_STRIDE: u64 = 0xc4;
+ const RESIZE_DESTINATION: u64 = 0xc8;
+ const RESIZE_DESTINATION_STRIDE: u64 = 0xcc;
+ const RESIZE_FORMAT: u64 = 0x100;
++/// The reducer 0xfff7f000 as X-T2 4.41 programs it (0x15b32a0): half the size
++/// of a packed 4:2:2 picture. The luma filter is the symmetric seven-tap kernel
++/// in +0x34 (center in bits 0..7, weights add up to 256 with both sides), on
++/// when +0x08 bit 16 is set.
++pub const REDUCER_BASE: u64 = 0xfff7_f000;
++const REDUCE_MODE: u64 = 0x08;
++const REDUCE_SOURCE: u64 = 0x10;
++const REDUCE_SOURCE_STRIDE: u64 = 0x14;
++const REDUCE_SIZE: u64 = 0x18;
++const REDUCE_DESTINATION: u64 = 0x20;
++const REDUCE_DESTINATION_STRIDE: u64 = 0x24;
++const REDUCE_KERNEL: u64 = 0x34;
++/// Live-view output unit 0 (640 pixels wide, for AF and the subject follower):
++/// its lines follow the geometry word +0x18, (lines - 1) << 16 | (pixels - 1).
++pub const LIVE_VIEW_SMALL_BASE: u64 = 0xfff5_5000;
++const OUTPUT_GEOMETRY: u64 = 0x18;
+ /// Packed 4:2:2 in and out, the format of a shot's jobs.
+ const RESIZE_PACKED_422: u32 = 0x1100_0002;
+ /// The same with bits 16 and 20 set: X-T20 2.11 playback (0x1548040) sets
+@@ -532,6 +550,7 @@ impl Block {
+         let words = match work {
+             Work::Develop { phase } if phase.0 < 6 && phase.1 < 6 => DEVELOP_RAW_DESTINATION_STRIDE,
+             Work::Resize => RESIZE_FORMAT,
++            Work::Reduce => REDUCE_KERNEL,
+             Work::Audio => AUDIO_DESTINATION_PITCH,
+             Work::Develop { .. } => return Err("Invalid X-Trans phase".into()),
+         };
+@@ -697,6 +716,76 @@ impl Block {
+         let stride = |o| word(o) as usize * 2;
+         let (rows, destination, destination_stride) = match work {
+             Work::Audio => return Err("The audio converter converts through its own path".into()),
++            Work::Reduce => {
++                let (lines, width) = (
++                    (word(REDUCE_SIZE) >> 16) as usize,
++                    (word(REDUCE_SIZE) & 0x3fff) as usize,
++                );
++                let from = word(REDUCE_SOURCE_STRIDE) as usize;
++                if lines < 2 || width < 4 || lines % 2 != 0 || width % 4 != 0 || from < 2 * width {
++                    return Err("Unmodeled reducer geometry".into());
++                }
++                let source = cx.ram_bytes(address(REDUCE_SOURCE), from * (lines - 1) + 2 * width)?;
++                let kernel = if word(REDUCE_MODE) & 0x1_0000 != 0 {
++                    word(REDUCE_KERNEL).to_be_bytes().map(u32::from)
++                } else {
++                    [0, 0, 0, 256]
++                };
++                let luma = |x: usize, y: usize| u32::from(source[y * from + x / 2 * 4 + x % 2]);
++                // Both directions with the same kernel and the border repeated: an assumption.
++                let row = |x: usize, y: usize| -> u32 {
++                    (0..4usize)
++                        .filter(|&k| kernel[k] != 0)
++                        .map(|k| {
++                            let d = 3 - k;
++                            if d == 0 {
++                                kernel[k] * luma(x, y)
++                            } else {
++                                kernel[k]
++                                    * (luma(x.saturating_sub(d), y) + luma((x + d).min(width - 1), y))
++                            }
++                        })
++                        .sum()
++                };
++                let column = |x: usize, y: usize| -> u8 {
++                    let sum: u32 = (0..4usize)
++                        .filter(|&k| kernel[k] != 0)
++                        .map(|k| {
++                            let d = 3 - k;
++                            if d == 0 {
++                                kernel[k] * row(x, y)
++                            } else {
++                                kernel[k]
++                                    * (row(x, y.saturating_sub(d)) + row(x, (y + d).min(lines - 1)))
++                            }
++                        })
++                        .sum();
++                    ((sum + 0x8000) >> 16).min(255) as u8
++                };
++                let chroma = |pair: usize, y: usize, c: usize| -> u8 {
++                    let at = |p: usize| u32::from(source[y * from + p * 4 + 2 + c]);
++                    ((at(pair) + at(pair + 1) + 1) / 2) as u8
++                };
++                let rows = (0..lines / 2)
++                    .map(|y| {
++                        (0..width / 4)
++                            .flat_map(|p| {
++                                [
++                                    column(4 * p, 2 * y),
++                                    column(4 * p + 2, 2 * y),
++                                    chroma(2 * p, 2 * y, 0),
++                                    chroma(2 * p, 2 * y, 1),
++                                ]
++                            })
++                            .collect()
++                    })
++                    .collect();
++                (
++                    rows,
++                    address(REDUCE_DESTINATION),
++                    word(REDUCE_DESTINATION_STRIDE) as usize,
++                )
++            }
+             Work::Develop { phase } => {
+                 if word(DEVELOP_MODE) == DEVELOP_RAW_OUTPUT
+                     && word(DEVELOP_CONTROL) & 7 == 7
+@@ -1107,6 +1196,12 @@ impl Block {
+         };
+         let word = |o| self.state.words.get(&o).copied().unwrap_or(0);
+         let (address, width) = (word(BUFFER), word(WIDTH));
++        let geometry = (word(OUTPUT_GEOMETRY) >> 16) + 1;
++        let lines = if self.base == LIVE_VIEW_SMALL_BASE && geometry <= 480 {
++            &geometry
++        } else {
++            lines
++        };
+         if width == 0 {
+             return;
+         }
+diff --git a/crates/emulator-xpp/src/board.rs b/crates/emulator-xpp/src/board.rs
+index 682b8c1..45a84a0 100644
+--- a/crates/emulator-xpp/src/board.rs
++++ b/crates/emulator-xpp/src/board.rs
+@@ -105,7 +105,7 @@ pub struct BlockFrames {
+     pub irq: u32,
+     pub period_ticks: u64,
+ }
+-#[derive(Deserialize)]
++#[derive(Clone, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct LiveViewImage {
+     pub lines: u32,
+@@ -122,7 +122,7 @@ pub struct LiveViewImage {
+     #[serde(default)]
+     pub film: Option<LiveViewFilm>,
+ }
+-#[derive(Deserialize)]
++#[derive(Clone, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct LiveViewFilm {
+     /// 14-bit linear light of the scene at the reference white balance.
+@@ -135,7 +135,7 @@ pub struct LiveViewFilm {
+     #[serde(default)]
+     pub picture: Option<HostImage>,
+ }
+-#[derive(Deserialize)]
++#[derive(Clone, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct HostImage {
+     pub width: u64,
+@@ -793,6 +793,13 @@ pub fn build_at_epoch(
+     // A scene picture on the sensor and the live-view film's declared radiance
+     // give the zone sums their per-zone content; without them the statistics
+     // scene stays uniform.
++    let live_view = spec.nodes.iter().find_map(|n| match &n.model {
++        Model::RegisterBlock {
++            live_view_image: Some(image),
++            ..
++        } if image.film.is_some() => Some(image.clone()),
++        _ => None,
++    });
+     let film_radiance = spec.nodes.iter().find_map(|n| match &n.model {
+         Model::RegisterBlock {
+             live_view_image: Some(image),
+@@ -1124,7 +1131,7 @@ pub fn build_at_epoch(
+                 {
+                     model = model.with_published(words.clone());
+                 }
+-                if let Some(j) = job {
++                if let Some(j) = &job {
+                     model = model.with_job(blocks::Job {
+                         start: j.start,
+                         status: j.status,
+@@ -1133,6 +1140,15 @@ pub fn build_at_epoch(
+                         ticks: j.ticks,
+                     })?;
+                 }
++                if base == blocks::REDUCER_BASE && job.is_some() && work.is_none() {
++                    model = model.with_work(blocks::Work::Reduce)?;
++                }
++                // The small output unit shows the same scene as the one for the display.
++                let live_view_image = if base == blocks::LIVE_VIEW_SMALL_BASE {
++                    live_view_image.or_else(|| live_view.clone())
++                } else {
++                    live_view_image
++                };
+                 if base == blocks::MOVIE_OUTPUT_BASE {
+                     model = model.with_movie_output(blocks::MOVIE_OUTPUT)?;
+                 }

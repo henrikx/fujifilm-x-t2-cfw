@@ -1,0 +1,90 @@
+--- a/crates/emulator-xpp/src/lens.rs
++++ b/crates/emulator-xpp/src/lens.rs
+@@ -152,9 +152,40 @@
+     }
+ }
+ 
++/// A focus motor, there when `FUJI_LENS_FOCUS` names its first position. Families as in the shared X-mount model: 0x23 and 0x54 to 0x58.
++#[derive(Clone, Default, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Motor {
++    from: i32,
++    target: i32,
++    start: u64,
++    speed: i32,
++}
++/// Units per ms at most, and ticks per ms.
++const FASTEST: i32 = 60;
++const MS: u64 = 48_000;
++impl Motor {
++    fn declared() -> Option<Self> {
++        let at = std::env::var("FUJI_LENS_FOCUS").ok()?.parse().ok()?;
++        Some(Self { from: at, target: at, start: 0, speed: FASTEST })
++    }
++    fn position(&self, now: u64) -> i32 {
++        let gone = (now.saturating_sub(self.start) as i128 * self.speed as i128 / MS as i128).min(1 << 20) as i32;
++        let way = self.target - self.from;
++        self.from + way.signum() * gone.min(way.abs())
++    }
++    /// Ticks until it is there.
++    fn go(&mut self, now: u64, target: i32) -> u64 {
++        *self = Self { from: self.position(now), target, start: now, speed: self.speed };
++        (self.target - self.from).unsigned_abs() as u64 * MS / self.speed as u64
++    }
++}
++
+ #[derive(Clone, Default, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ struct Line {
++    #[serde(default)]
++    motor: Option<Motor>,
+     powered: bool,
+     ready_at: Option<u64>,
+     release_at: Option<u64>,
+@@ -390,8 +421,44 @@
+                     }
+                     self.line.drive_until = cx.now().checked_add(self.timing.drive);
+                 }
+-                let data = match self.profile.replies.get(&id) {
+-                    Some(&data) => u32::from(data),
++                let (now, payload) = (cx.now(), (received >> 16) as u16);
++                let mut answer = None;
++                if self.line.motor.is_none() {
++                    self.line.motor = Motor::declared();
++                }
++                if let Some(motor) = self.line.motor.as_mut() {
++                    let way = match id {
++                        0x54 => {
++                            motor.go(now, motor.target);
++                            motor.speed = if payload == 0 { FASTEST } else { (i32::from(payload) / 1000).clamp(1, FASTEST) };
++                            answer = Some(payload);
++                            None
++                        }
++                        0x55 => {
++                            answer = Some(payload);
++                            None
++                        }
++                        0x56 => Some(motor.go(now, i32::from(payload as i16))),
++                        0x58 => Some(motor.go(now, motor.position(now))),
++                        0x21 | 0x23 => {
++                            answer = Some(motor.position(now) as u16);
++                            None
++                        }
++                        _ => None,
++                    };
++                    if let Some(way) = way {
++                        answer = Some(payload);
++                        if self.line.released {
++                            self.line.drive_until = now.checked_add(way.max(MS));
++                            self.set_ready(cx, false);
++                        }
++                    }
++                }
++                if std::env::var_os("FUJI_LENS_LOG").is_some() {
++                    eprintln!("lens {:9.3} ms: {id:#05x} {payload:#06x} -> {answer:?}", now as f64 / MS as f64);
++                }
++                let data = match answer.or_else(|| self.profile.replies.get(&id).copied()) {
++                    Some(data) => u32::from(data),
+                     None => {
+                         *self.line.unknown.entry(id).or_default() += 1;
+                         0
