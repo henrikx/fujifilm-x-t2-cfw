@@ -1,5 +1,9 @@
 # UltraTrack: our own subject tracking for the Fujifilm X-T2
 
+![A square stays on a notice at a wall while the camera turns quickly, comes nearer and goes back](docs/ultratrack.gif)
+
+*Put the focus point on something, start the focus, and recompose: the square stays on the subject and follows its size. This is the simulator, not a film of a camera: the tracker's real output on a photograph seen by a simulated hand-held camera, with one of the clearer subjects (`sim/rebuild/demo.py`).*
+
 > **Warning. Use this at your own risk.**
 > This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
@@ -109,4 +113,4 @@ Facts were taken from them, and the patches in `emulator/patches/` change the em
 
 ## Licence
 
-MIT, see `LICENSE`. Two exceptions: the patches in `emulator/patches/` belong to a project under the GNU GPL version 2 and stay under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`), and nothing here gives you any right to Fujifilm's firmware. Pictures and models that `scene/fetch_*.py` download are CC0, from Poly Haven and Blender.
+MIT, see `LICENSE`. Two exceptions: the patches in `emulator/patches/` belong to a project under the GNU GPL version 2 and stay under that licence (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`), and nothing here gives you any right to Fujifilm's firmware. Pictures and models that `scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
