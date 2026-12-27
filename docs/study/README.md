@@ -2,7 +2,7 @@
 
 Notes on how AF-C and Wide/Tracking work in firmware 4.41, and on what was tried to make them better, written in December 2026 while UltraTrack was built.
 
-**Unofficial.** Not from Fujifilm and not approved by them. Everything comes from static reading of the firmware, an emulator, simulations and a few observations on one test camera. **It may be wrong.** Names of functions, fields and modes are ours unless a string in the firmware says so. Addresses are for 4.41 only. There is no firmware code here.
+**Unofficial.** Not from Fujifilm and not approved by them. Everything comes from static reading of the firmware, an emulator, simulations and a few observations on one test camera. **It may be wrong.** Names of functions, fields and modes are ours unless a string in the firmware says so. Addresses are for 4.41 only. There is no firmware code here beyond the few single instructions that are replaced.
 
 ## Reading order
 Start with these four:
@@ -69,5 +69,5 @@ A document says so where it uses a mark differently. No mark is a proof for a re
 - **Seed:** the number that decides the random parts of a simulated scene. Fresh seeds were not used for choosing a rule.
 
 ## What to keep in mind
-- **Colours:** the scripts for the scenes with drawn persons and photographs behind [size-signal.md](size-signal.md), [subject-sharpness.md](subject-sharpness.md) and [own-point.md](own-point.md) handed the tracker red, green and blue where it expects brightness, Cb and Cr. The studies were not repeated with the right ones. In [going-nearer.md](going-nearer.md), where that was done, the gain became smaller but stayed.
+- **Colours:** the scripts for the scenes with drawn persons and photographs behind [size-signal.md](size-signal.md), [subject-sharpness.md](subject-sharpness.md) and [own-point.md](own-point.md), and the row "photographs, 60 deg/s" in [square.md](square.md), hand the tracker red, green and blue where it expects brightness, Cb and Cr. The scripts in this repository (`photos.py`, `nearer.py`, `size_scenes.py` in `sim/rebuild/`) still do. The studies were not repeated with the right ones. In [going-nearer.md](going-nearer.md), where that was done with corrected scripts, the gain became smaller but stayed.
 - Scenes, saved runs, recordings and firmware are not in this repository. Some older scripts are missing too; the documents name only those that are here, or say so.

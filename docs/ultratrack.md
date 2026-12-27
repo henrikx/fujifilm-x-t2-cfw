@@ -20,6 +20,8 @@ Kept: never off the subject and never more than two frames waiting; off: farther
 | photographs, pressed on (`photos3`) | 228 | 153 (67 %) | 157 (68.9 %) | **167 (73.2 %)** | 167 | 160 / 192 / 197 | 62 / 33 / 30 | 153 / 188 / 205 | 62 / 2 / 3 |
 | photographs, pressed beside (`photos3press`) | 228 | 32 (14 %) | 68 (29.8 %) | **73 (32.0 %)** | 73 | 52 / 95 / 98 | 176 / 128 / 127 | 88 / 134 / 148 | 114 / 61 / 61 |
 
+**The photographs (`photos2`, `photos3`, `photos3press`, the ones in 1:1) were handed to every tracker, the original too, as red, green and blue where brightness, Cb and Cr are expected; `sim/rebuild/photos.py` here still does. All their numbers on this page, also the comparison of full and the camera's colour, are provisional until they are run again. The drawn scenes and the animation are not affected.**
+
 **Measured with full colour, which the camera does not have: the photographs are too good by about 5 of 100** ("With the camera's colour" below).
 
 Fair: waiting up to 200 ms after a cover does not count.

@@ -10,7 +10,7 @@ Code: `sim/rebuild/size_signal.py` (the measure and the rule), `follow/ultra_siz
 - **False tries: 6 in 50 minutes at the side, 0.12 a minute** (95 %: 0.04 to 0.26), in scenes where something else happens nearly all the time. 4 of the 6: a person who turns round. None in 8 minutes of still, light, shadow and photo scenes.
 - **A change of size by 10 % or more is noticed in 82 of 144 cases (57 %)**, a median of 1.5 s after it began, 90 % within 3.1 s. The rest stays as today: the focus is held.
 - **The direction was right in all 83 first tries**, and in 304 of 305 tries with the rule before the last correction (on the seeds it was chosen with).
-- Cost: 10,000 instructions a frame on average (0.02 ms), at most 69,000 in one (0.12 ms), about 450 bytes of memory, 700 to 900 bytes of code (estimates).
+- Cost: 10,000 instructions a frame on average (0.02 ms at an assumed 600 MHz), at most 69,000 in one (0.12 ms), about 450 bytes of memory, 700 to 900 bytes of code (estimates).
 
 It can't see small changes near the camera: at 1 m the subject is out of the depth of field after 3 cm, and the signal starts at 9 cm.
 

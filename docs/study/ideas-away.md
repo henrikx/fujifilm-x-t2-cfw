@@ -80,7 +80,7 @@ The noise of a single point on a real camera is the number that decides, and it 
 - It has a sure sign and no background, but 3 % of size is 2 depths at 1 m, and a needless ask moves the lens off a subject that was sharp. Idea 1 gives the exact place and refuses needless asks; the size gives how far to scan and what to believe. **They fit together:** go to the size's place, scan 5 depths around it, take the own point; none: believe the size only if the project's own study says so.
 
 ### 6. Areas of 27 px placed on the subject
-- For phase detection the areas are free rectangles down to 27 px [D, [small-subjects.md](small-subjects.md)`]. For contrast the block size comes from a table that was not traced here. Would help idea 1 below 70 px and idea 4 a little (59 to 67 % at 2 m). Large change, later.
+- For phase detection the areas are free rectangles down to 27 px [D, [small-subjects.md](small-subjects.md)]. For contrast the block size comes from a table that was not traced here. Would help idea 1 below 70 px and idea 4 a little (59 to 67 % at 2 m). Large change, later.
 
 ### 7. Tell the photographer
 - Size says smaller and the search found nothing or was refused: square in another colour until the subject has been read again. A small swing or AF-ON again helps then. 40 to 80 bytes [estimate]. Works whenever the change is noticed, which is only 14 of 29 and 5 of 19 [D]. A fallback, not a solution.

@@ -4,7 +4,7 @@ Marks: [README.md](README.md). Part A is a trial in the simulator that was not b
 ## Answer
 1. **One square is possible, and the firmware has most of it.** Tuning byte `0x1650d`, factory 0, set to 1 gives one green box on the follower's focus point instead of the group. [R, E]
    A hook of 136 bytes puts it at the follower's place to the pixel. [E] Tried in the emulator, with made-up focus results.
-2. **Keeping the choice on the subject ("stay") is no clear gain for a narrow subject on the ground.** The case is a narrow post 12 m away, with a camera path as recorded on a camera ("replay") and with made-up swings. Boxes beside the post hardly get fewer and focus is not better, because the ground there is as far away as the post. The choice jumps less, but boxes are missing much more often. [M]
+2. **Keeping the choice on the subject ("stay") is no clear gain for a narrow subject on the ground.** The case is a simulated narrow subject, with a recorded camera path ("replay") and with made-up swings. Boxes beside the subject hardly get fewer and focus is not better, because the ground there is as far away as the subject. The choice jumps less, but boxes are missing much more often. [M]
 3. **Where the background is far behind, focus is right more often:** 77 instead of 66 % with the original follower, 87 instead of 80 % with the combined fix (13 stored scenes, 21 runs). [M]
 4. **It gets worse** when the subject moves fast in depth and often gives no reading, and with subjects of about one point.
 5. So the square is the bigger step. The rule is worth a second look only together with it: the square stays when the rule leaves no point.
@@ -14,8 +14,8 @@ Asked just before the original chooses (`0x18b14d4`). It only takes the "valid" 
 
 | step | what | why |
 |---|---|---|
-| own | only the point nearest to the follower's place, within 22 pixels | the next one is grass beside a narrow post; the subject's size is not known |
-| doubt | a distance over 2 depths off is not used until that has lasted 150 ms. What fits lies between the last distance and where its trend leads, wider with time | one look at the far background was otherwise kept as the post's distance while the post gave none |
+| own | only the point nearest to the follower's place, within 22 pixels | the next one is the ground beside a narrow subject; the subject's size is not known |
+| doubt | a distance over 2 depths off is not used until that has lasted 150 ms. What fits lies between the last distance and where its trend leads, wider with time | one look at the far background was otherwise kept as the subject's distance while the subject gave none |
 | hold | no reading: no point | **the original then keeps its distance and moves it on by its trend, within limits, by itself** [U]. So this costs nothing |
 | near | after 250 ms also points one farther away whose distance fits | without it focus is lost when the subject moves in depth |
 | free | after 1.5 s without either, the original's rules | the original gives up phase detection after 58 records or 3 s without a point; the rule must end before |
@@ -27,10 +27,10 @@ Asked just before the original chooses (`0x18b14d4`). It only takes the "valid" 
 - **As camera code** [compiled, not run]: a first C version is 632 bytes, 552 without `near`, and needs about 16 bytes of state (more for the trend, which it lacks). In the page `arm/` uses, 268 and 120 bytes are free. **It does not fit there.** The hold itself is free; the time limits and `doubt` are a few compares.
 
 ### Results [M]
-Original follower and choice. "Off" = none of the boxes on the post, of the frames with boxes. "Focus" = the last distance used is within 3 depths (the trend is left out). Longest = worst single run, seconds.
+Original follower and choice. "Off" = none of the boxes on the subject, of the frames with boxes. "Focus" = the last distance used is within 3 depths (the trend is left out). Longest = worst single run, seconds.
 Replay: 6 pieces of 20 s. Swings: 12 (hands 1100-1105, not used before). 30 pictures/s. **How often real points are unreadable is not known. The unreadable rows are not what to expect on the camera.**
 
-| | | boxes off % | no box % | chosen point on post % | focus right % | longest out s | jumps/s |
+| | | boxes off % | no box % | chosen point on subject % | focus right % | longest out s | jumps/s |
 |---|---|---|---|---|---|---|---|
 | replay | stock | 4 | 5 | 90 | 95 | 0.3 | 0.26 |
 | | stock + stay | 3 | 27 | 96 | 94 | 0.7 | 0.11 |
@@ -48,7 +48,7 @@ Replay: 6 pieces of 20 s. Swings: 12 (hands 1100-1105, not used before). 30 pict
 | | stock + stay | 6 | 87 | 86 | 72 | 3.2 | 0.02 |
 | | combined fix | 23 | 55 | 77 | 68 | 1.0 | 0.33 |
 | | fix + stay | 6 | 86 | 85 | 74 | 3.2 | 0.02 |
-| replay, post unreadable 40 %, 2 s | stock | 44 | 13 | 46 | 91 | 0.8 | 0.88 |
+| replay, subject unreadable 40 %, 2 s | stock | 44 | 13 | 46 | 91 | 0.8 | 0.88 |
 | | stock + stay | 45 | 31 | 46 | 85 | 1.2 | 0.43 |
 | | combined fix | 46 | 15 | 44 | 74 | 2.3 | 0.73 |
 | | fix + stay | 46 | 29 | 44 | 84 | 1.6 | 0.48 |

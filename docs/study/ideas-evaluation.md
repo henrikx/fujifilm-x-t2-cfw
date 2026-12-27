@@ -72,7 +72,7 @@ A first version used a tracker with a constant distance. What did not hold with 
 - It acts only at speed tracking 0 (AF-C sets 1 and 2); at speed 2 it changed nothing. Speed 2 pulses more (35 against 23). The minimum-samples and fit-flag bytes had no effect.
 - A dead zone alone at 125 ms: lens moves 44 -> 10 of 44, moving-subject error 18 -> 23. Plain smoothing lags badly on moving subjects (error 97).
 - **It depends on when it pulses.** During a burst: the above applies. Only at half press: the tracker output is probably ignored or barely amplified (*inferred*), so the missing piece is a dead zone in the lens drive, or contrast-AF wobble outside the central points.
-- Of the listed ideas only 10 touches this. Setting to try today: speed tracking 0.
+- Of the listed ideas only 10 touches this. Setting to try: speed tracking 0.
 
 ## Depth map
 - **What exists (*code*):** each record holds up to 49 candidate points; in Wide/Tracking 5x5 are measured, so 25 of 91 points around the follower, not a map of the frame. Only the central 7x7 points have phase detection.

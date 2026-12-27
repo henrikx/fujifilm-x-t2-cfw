@@ -96,7 +96,7 @@ Same steps with and without byte and hook, screens compared pixel by pixel:
 - Against that function for all 91 points in 3:2, 16:9 and 1:1, on the screen and in the viewfinder's FULL, NORMAL, DUAL and information display: the middle is 2-3 pixels off at most [U]. The emulator has no viewfinder and turning the camera upright was only read: it comes after the hook, as for Fuji's boxes [R].
 
 ## With a button set to AF-ON
-- **On a test camera, with an earlier build** (SHUTTER AF off for AF-C, AF by the button): the square stands still, unless the half press comes first. WIDE/TRACKING's boxes move.
+- **On a test camera, with an earlier build** (AF by the button alone): the square stands still, unless the half press comes first. WIDE/TRACKING's boxes move.
 - **What can hold it still in the ui [R, E]:** `0x24f76e4` decides whether boxes move. At half press they do whatever the focus does; with the button alone only while the ui's focus status (`+0xc935`) is "in focus". Else a still box stands at the start.
   With that status held at "searching" in the emulator our follower goes on, and the square does not move (no box drawn by the moving way).
 - **Not proven:** that this is what happened on the camera. In the emulator the focus always gets there, so the fault did not come by itself, and the real cause was another one (last point here). WIDE/TRACKING has the same condition; that its points are refused less often while the focus searches is a guess. A half press added later also ends the still box in the emulator, not on the camera.
