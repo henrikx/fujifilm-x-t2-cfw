@@ -29,6 +29,9 @@ FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008
 MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', 0xeb), 0x188422c: (0xe12fff33, 'hook_event', 0xeb),
             0x1770444: (0xebffe0c0, 'on_request', 0xeb)}       # only in the build that measures
 LOCKED = {0xce3da4: 0xe92d48f0, 0xce3f28: 0xe92d4818, 0xce3d40: 0xe92d4878, 0xce457c: 0xe92d4818}       # only in the locked builds: all erasing and writing of flash
+# 4K without the battery grip as long as with it, 29:59 in place of 10 minutes: numbers of adjustments in two tables (docs/recording-limit.md, section 5)
+MOVIE = {at: (old, old + 14) for at, old in ((0x199f570, 0x8e6a), (0x199f598, 0x8e6c), (0x199f5c0, 0x8e6e), (0x199f5e8, 0x8e70),
+                                             (0x1a9c4e4, 0x8e6a), (0x1a9c51c, 0x8e6c), (0x1a9c554, 0x8e6e), (0x1a9c58c, 0x8e6e))}
 
 def read(name):
     with open(os.path.join(BUILT, name), 'rb') as f:
@@ -98,6 +101,10 @@ def changes():
         if word(at) != MOV_SB_R0:
             raise ValueError(f'unexpected instruction at {at:#x}')
         put(at, struct.pack('<I', jump(at, symbols('early')[name])))
+    for at, (old, w) in MOVIE.items():
+        if word(at) != old:
+            raise ValueError(f'unexpected word at {at:#x}')
+        put(at, struct.pack('<I', w))
     for at, old in LOCKED.items() if 'locked' in symbols('early') else ():
         if word(at) != old:
             raise ValueError(f'unexpected instruction at {at:#x}')

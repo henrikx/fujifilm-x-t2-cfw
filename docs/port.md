@@ -10,7 +10,7 @@
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed; its sum of the file, sum of the main part, wait of the second core as in `card-test.md` |
 | `0x22e00` | `all/early.S`, `all/patch.c`: puts the changes in |
 | behind it | only in the locked builds: `mov r0, #0; bx lr` for the write lock, and the name ULTRATRACK TEST |
-| `0x23100`-`0x23800` | the table of changes: address, old word, new word. 93 rows, 3 more with measuring, 4 more when locked, 148 fit |
+| `0x23100`-`0x23800` | the table of changes: address, old word, new word. 101 rows, 3 more with measuring, 4 more when locked, 148 fit |
 | `0x23800`, `0x23b00` | menu, AF mode memory |
 | `0x24200`-`0x30ff8` | follower with both trackings: 52,608 of 52,728 bytes, 120 left. Compiled without the parts of `-Os` that make this code longer (`ultratrack/follow/link.sh`), 1,800 bytes less |
 | `0x23d80`-`0x24000` | the one square: 504 of 640 bytes |
@@ -21,7 +21,7 @@
 All of it is cleared at the start. At a press only the state of the chosen tracking is (`state`, `bytes` in its `struct tracking`).
 
 - **Why there and not at the old places:** code never has to be copied, the firmware's own code for the AF mode setting stays, and there is room.
-- **Changes to the firmware:** 93 words (97 with the write lock) in three steps: main part in the loader (`0x69c`, after its sum was right), second code segment at `0xcf7514`, menus at `0xcf75bc`. From the menus and the ui our code is too far for one jump, so two words at `0x13d4f00` lead on to `hook_bridge`, which tells the two by the caller.
+- **Changes to the firmware:** 101 words (105 with the write lock) in three steps: main part in the loader (`0x69c`, after its sum was right), second code segment at `0xcf7514`, menus at `0xcf75bc`. From the menus and the ui our code is too far for one jump, so two words at `0x13d4f00` lead on to `hook_bridge`, which tells the two by the caller.
 - **All or nothing:** every old word of a step is compared before the first is written. If the second or third segment is not as expected, or the firmware reports that loading it failed, all earlier changes are taken back. At those moments no menu is open and no tracking runs. For that this core's access rights are switched off for one word at a time (domain register), interrupts off.
 - AF MODE stays AF MODE; the sign that it works is ULTRATRACK in the list in AF-C.
 
@@ -36,8 +36,11 @@ The byte of the menu (`0x119357c`, 1 is WIDE/TRACKING chosen by hand, anything e
 
 - Each tracking is a `struct tracking` (`follow.h`) with `start`, `before`, `after`, `result` and its state: `follow.c` and `ultra.c`. UltraTrack: `ultratrack.md`.
 - **For comparing, in the emulator:** `all/build.sh fuji-wide` leaves WIDE/TRACKING to Fuji's untouched tracking, `all/build.sh fuji-ultra` leaves ULTRATRACK to it; the other entry is ours. Files in `work/all-fuji-wide/`, `work/all-fuji-ultra/`. The entry left to Fuji gives the same places and scores as the original alone [U, tests].
-- **Movie: the tracking is the original, untouched**. Known by the drive dial's code 0x2c (`0x119f25c`) or the frame task's flag `0x1cfb269`; with the dial on movie (position 7) both are set in the emulator [E]. There a half press did not start the follower at all, neither with the movie's own area mode nor with 5 written in its place [E]; that is one try, not a proof. A movie being recorded was not run.
+- **Movie: the tracking is the original, untouched** (the only change for movies is the length of 4K, below). Known by the drive dial's code 0x2c (`0x119f25c`) or the frame task's flag `0x1cfb269`; with the dial on movie (position 7) both are set in the emulator [E]. There a half press did not start the follower at all, neither with the movie's own area mode nor with 5 written in its place [E]; that is one try, not a proof. A movie being recorded was not run.
 - The memory check with the dial really on movie: both our places untouched (`room.md`).
+
+## 4K up to 29:59 without the battery grip: `MOVIE` in `all/files.py`
+Eight words in the two tables that cut a recording's length ([recording-limit.md](recording-limit.md), section 5) point at the numbers that Fujifilm uses with the grip. No code, no adjustment written; the temperature warning and shutdown are not touched. `tests/test_movie_limit.py`: both functions with every mode, only 4K without the grip changes; a card with little room still ends it earlier [U]. In every build of `all/`; for a comparison use the original firmware. No long clip has been recorded on a camera with it yet.
 
 ## The write lock
 The locked build is for the first tries on a camera, the unlocked one for normal use after that. Both work on one X-T2 with 4.41; without the lock the choices are remembered and the original firmware starts with the settings as before.
