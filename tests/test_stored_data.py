@@ -111,5 +111,5 @@ def test_one_wrong_bit_is_repaired_two_lead_to_the_record_before():
 def test_our_bytes_do_not_overlap_and_lie_in_the_checked_part():
     import af_mode
     places = [o for g in records.OURS.values() for o in g]
-    assert len(set(places)) == len(places) == 11 and af_mode.NEW == 0x6e0 and menu.CHOICE == 0xd00
+    assert len(set(places)) == len(places) == 12 and af_mode.NEW == 0x6e0 and menu.CHOICE == 0xd00
     assert all(0x6c2 < o < 0xe44 and records.MAIN + o < records.PARITY for o in places)
