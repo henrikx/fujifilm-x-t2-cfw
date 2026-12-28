@@ -10,14 +10,15 @@
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed; its sum of the file, sum of the main part, wait of the second core as in `card-test.md` |
 | `0x22e00` | `all/early.S`, `all/patch.c`: puts the changes in |
 | behind it | only in the locked builds: `mov r0, #0; bx lr` for the write lock, and the name ULTRATRACK TEST |
-| `0x23100`-`0x23800` | the table of changes: address, old word, new word. 101 rows, 3 more with measuring, 4 more when locked; the long file locked 118; 148 fit |
+| `0x23100`-`0x23800` | the table of changes: address, old word, new word. 101 rows, 3 more with measuring, 4 more when locked; the long file locked 121; 148 fit |
 | `0x23800`, `0x23b00` | menu, AF mode memory |
 | `0x24200`-`0x30ff8` | follower with both trackings: 52,608 of 52,728 bytes, 120 left. Compiled without the parts of `-Os` that make this code longer (`ultratrack/follow/link.sh`), 1,800 bytes less |
-| `0x3f000`-`0x3fff8` | only in the long file: the bad pixels in videos, `pixels/`, 2,616 bytes; the follower may go up to there |
+| `0x3ec00`-`0x3f000` | only in the long file: the mods of `mods/` ([mods.md](mods.md)); the follower may go up to there |
+| `0x3f000`-`0x3fff8` | only in the long file: the bad pixels in videos, `pixels/`, 2,616 bytes |
 | `0x23d80`-`0x24000` | the one square: 504 of 640 bytes |
 | `0x170000`-`0x180000` | working memory for both trackings: the choice, the last two pictures, tables for searching |
 | `0x180000`-`0x184000` | the improved Wide/Tracking's own |
-| `0x184000`-`0x1dfc00` | UltraTrack's own, 367 KB, of which it uses 269 ([room.md](room.md)). In the long file the last 55 KB, from `0x1d2000`, are those of `pixels/` |
+| `0x184000`-`0x1dfc00` | UltraTrack's own, 367 KB, of which it uses 269 ([room.md](room.md)). In the long file the last 55 KB, from `0x1d2000`, are those of `pixels/`, and 64 bytes in front of them those of `mods/iso/` |
 
 All of it is cleared at the start. At a press only the state of the chosen tracking is (`state`, `bytes` in its `struct tracking`).
 
@@ -78,6 +79,7 @@ While the camera runs. Own memory: `0x170000`-`0x1e0000`, and the square's word 
 
 - And once, at the start: the words of the table (`all/patch.c`).
 - For the follower a test compares every store of its code with this list, but for the loops over pixels (`test_what_it_writes_outside_of_its_own_memory`; what those write: `test_ultra_hostile.py`) [U]. The other rows are read from the code.
+- `mods/iso/` writes the text of the ISO item where the firmware's own function would (`0x2262d54`, up to 6 bytes), and sends the firmware's message `0x8033` to draw it again ([iso-in-use.md](iso-in-use.md)).
 - `pixels/` gives the firmware the address and the length of a list in our memory in place of the factory's: in the firmware's own note of the two lists for the sensor's unit, and for the frames of a 4K film in a copy of its order on our stack ([bad-pixels-in-video.md](../pixels/bad-pixels-in-video.md), section 5).
 - No code of ours writes to flash or into the factory adjustments. In the emulator all 2 MB of their copy are compared after presses with both entries [E].
 

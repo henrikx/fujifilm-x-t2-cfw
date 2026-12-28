@@ -7,10 +7,10 @@ changes()  [{address: (old word, new word)}] for the main part, the second code 
 """
 import os, struct, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-sys.path[:0] = [os.path.join(ROOT, d) for d in ('card', 'menu', 'afmode')]
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('card', 'menu', 'afmode', 'mods')]
 BUILT = os.environ.get('ALL_BUILT') or os.path.join(ROOT, 'work', 'all')       # or another build of all/build.sh
 os.environ['LONG_FILE'] = str(int(BUILT.rstrip('/').endswith('-long')))         # for card/make.py: the size of the file
-import af_mode, make as card, patches as menu
+import af_mode, hooks as mod_hooks, make as card, patches as menu
 PARTS = 'early', 'menu', 'af_mode', 'follower', 'square', *(['pixels'] if os.path.exists(os.path.join(BUILT, 'pixels.sym')) else [])       # pixels: all/build.sh, PIXELS
 STACKS_END = 0x210a0            # of the loader (its list at 0x378)
 SEGMENTS = {0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 'seg_820000.bin'}
@@ -39,6 +39,8 @@ MOVIE = {at: (old, old + 14) for at, old in ((0x199f570, 0x8e6a), (0x199f598, 0x
 
 SCREEN = 0x24c0378, (0xe12fff30, 0xe3500001)       # where the ui draws a screen: hook_screen of ultratrack/follow/
 
+MODS = [n for n in ('iso',) if os.path.exists(os.path.join(BUILT, f'mod-{n}.bin'))]       # docs/mods.md; only in the long file, all/build.sh
+
 def read(name):
     with open(os.path.join(BUILT, name), 'rb') as f:
         return f.read()
@@ -60,12 +62,18 @@ def parts():
     at, code = out['follower']                                                      # hook_bridge goes on to the texts of the menus, which are linked later
     k = symbols('follower')['text_hook'] - at
     out['follower'] = at, code[:k] + struct.pack('<I', symbols('menu')['hook_text']) + code[k + 4:]
+    out |= {f'mod-{n}': (symbols(f'mod-{n}')['CODE'], read(f'mod-{n}.bin')) for n in MODS}
     return out
+
+def facts(mod):
+    return mod_hooks.load(os.path.join(ROOT, 'mods', mod, 'xt2-441.json'))
 
 def regions():
     """Every place in our part of the file and who has it, from the scripts of the linker, in the order of the addresses: none may touch another."""
     follower, early = symbols('follower'), symbols('early')
-    out = [(symbols(n)['CODE'], symbols(n)['CODE_END'], n) for n in PARTS]
+    out = [(symbols(n)['CODE'], symbols(n)['CODE_END'], n) for n in (*PARTS, *(f'mod-{n}' for n in MODS)) if n != 'follower']
+    mods = [a for a, _, n in out if n.startswith('mod-') and a > follower['CODE']]          # at the end of the follower's place, which ends in front of them then; nothing else gives way
+    out += [(follower['CODE'], min([follower['CODE_END'], *mods]), 'follower')]
     out += [(early['TABLE'], early['TABLE_END'], 'table'), (card.CODE, card.CODE_END, 'starter'), (follower['BUILD_SUM'], card.SIZE, 'sums')]
     return sorted(out)
 
@@ -93,6 +101,13 @@ def changes():
         put(at, data)
     put(BRIDGE, struct.pack('<2I', 0xe51ff004, symbols('follower')['hook_bridge']))     # ldr pc, [pc, #-4]
     follower = symbols('follower')
+    for n in MODS:
+        for at, (old, w) in mod_hooks.changes(facts(n), symbols(f'mod-{n}'), jump).items():
+            if word(at) != old:
+                raise ValueError(f'unexpected word at {at:#x} for {n}')
+            put(at, struct.pack('<I', w))
+        if not follower['ULTRA_LAST'] <= symbols(f'mod-{n}')['STATE'] < symbols(f'mod-{n}')['STATE_END'] <= follower['MARK_3']:
+            raise ValueError(f'the memory of {n} is not free')
     for at, (old, name, kind) in (FOLLOWER | (MEASURED if 'hook_handler' in follower else {}) | (SINGLE if 'on_place' in follower else {})).items():
         if word(at) != old:
             raise ValueError(f'unexpected instruction at {at:#x}')

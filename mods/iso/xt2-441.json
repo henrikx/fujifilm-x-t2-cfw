@@ -1,0 +1,24 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "exposure": {"at": "0x16058e8", "stock": ["0xeb012b83"], "kind": "call", "to": "0x16506fc", "what": "the handler of a new reading calls the function that stores and shows it; r0: the reading"},
+    "text": {"at": "0x24f9d5c", "stock": ["0xe92d4818", "0xe28db00c"], "kind": "entry", "goes_on": "0x24f9d64", "what": "writes the text of the ISO item; r0: where to"}
+  },
+  "functions": {
+    "SHOWN_NUMBER": {"at": "0xd02ad4", "what": "sensitivity in 1/100 stop, 600 is ISO 200, to the number shown"},
+    "PROPERTY": {"at": "0x24ec730", "what": "value of a setting, 64 bits"},
+    "SHOWS_FIXED": {"at": "0x2502250", "what": "1: the text is the number of the fixed exposure, not the limit"},
+    "DRAW_AGAIN": {"at": "0x1638a38", "what": "(message, 0) to the menus and the ui"},
+    "CLOCK_MS": {"at": "0xd19570", "what": "ms since the start"}
+  },
+  "values": {
+    "ISO_SETTING": {"is": "0x264", "what": "property: the setting of the ISO dial"},
+    "AUTO_LAST": {"is": 6, "what": "0 to 6 of it are AUTO: AUTO of the film mode, limits 400 to 12800"},
+    "EXPOSURE_CHANGED": {"is": "0x8033", "what": "message that the firmware sends itself for another aperture or shutter time"},
+    "READING_HELD": {"is": 11, "what": "byte: 1 the exposure is fixed, 0 not; anything else is no reading"},
+    "READING_PARTS": {"is": 12, "what": "four signed 16 bit numbers, their sum is the sensitivity"},
+    "LEAST": {"is": 300, "what": "sensitivity: the ends of the firmware's table, ISO 25 and 51200; beyond them it is no reading"},
+    "MOST": {"is": 1419, "what": ""}
+  }
+}

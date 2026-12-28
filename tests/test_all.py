@@ -65,7 +65,7 @@ def test_every_reader_of_the_one_box_switch_asks_ours():
 def test_every_place_is_its_owners_alone():
     """The places that the scripts of the linker give, not only the bytes in them: none touches another, the loader's stacks or the kernel. Every part ends within its own."""
     r = files.regions()
-    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', *['pixels'] * PIXELS, 'sums']
+    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', *(f'mod-{m}' for m in files.MODS), *['pixels'] * PIXELS, 'sums']
     assert all(a[0] < a[1] <= b[0] for a, b in zip(r, r[1:])) and r[-1][0] < r[-1][1]
     stacks = struct.unpack_from('<5I', files.card.flash(), files.card.LOADER + 0x378)       # the loader's list of them: they grow down from these
     assert max(stacks) == files.STACKS_END == 0x210a0 and r[0][0] - files.STACKS_END >= 0x1000
@@ -86,6 +86,19 @@ def test_a_part_in_a_wrong_place_is_not_built(monkeypatch, name, to):
     monkeypatch.setattr(files, 'symbols', lambda n: real(n) | ({'TABLE': to} if (n, name) == ('early', 'table') else {'CODE': to} if n == name else {}))
     with pytest.raises(ValueError, match='place'):
         files.build()
+
+@pytest.mark.skipif(not files.MODS, reason='only with a mod')
+def test_only_the_follower_gives_way_to_a_mod(monkeypatch):
+    """Its place ends where the first mod begins, as long as its code does not. A mod in any other place that is taken, also in the empty end of one, stops the build."""
+    real, parts, mod, follower = files.symbols, files.parts, f'mod-{files.MODS[0]}', files.parts()['follower']
+    first = min(files.symbols(f'mod-{m}')['CODE'] for m in files.MODS)
+    assert [r[1] for r in files.regions() if r[2] == 'follower'] == [first]
+    end, taken = follower[0] + len(follower[1]), [(files.symbols(n)['CODE'], files.symbols(n)['CODE_END']) for n in files.PARTS if n != 'follower'] + [(SYM['TABLE'], SYM['TABLE_END'])]
+    for at, why in [(b - 16, 'two in one place') for _, b in taken] + [(end - 16, 'no place for follower')]:
+        monkeypatch.setattr(files, 'symbols', lambda n: real(n) | ({'CODE': at, 'CODE_END': at + 16} if n == mod else {}))
+        monkeypatch.setattr(files, 'parts', lambda: parts() | {mod: (at, bytes(16))})
+        with pytest.raises(ValueError, match=why):
+            files.build()
 
 def test_sums_of_the_file():
     """The one that the starter compares before anything else runs; that of our own code, which the measuring build shows, with the two words as they are while the camera runs."""

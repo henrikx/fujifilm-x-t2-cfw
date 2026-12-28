@@ -18,7 +18,7 @@ SETTINGS, SETTINGS_LEN = 0x10cd5e0, 0x1fa0              # two copies of the came
 WIDE_TRACKING = 5
 # Keys on one analog input (channel 3): where the bounds of each key are in the configuration the firmware has loaded.
 CONFIGURATION, NO_KEY = 0x1025344, 1022
-KEYS = {'up': 14352, 'down': 14348, 'left': 14344, 'right': 14340, 'menu': 14336, 'back': 14328}
+KEYS = {'q': 14332, 'up': 14352, 'down': 14348, 'left': 14344, 'right': 14340, 'menu': 14336, 'back': 14328}
 PLAY = (7, 6)                           # playback button, low when pressed
 
 def native():

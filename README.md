@@ -11,7 +11,7 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build and the repair of bad pixels in video run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video and the ISO in use run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
@@ -23,6 +23,7 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 | ⚡ **[Starts by itself](docs/sd-start.md)** | with our card in, the camera starts it without buttons. **The only part that writes to the camera's flash: read its page first** | 🔵 **in the emulator only.** An earlier version is installed on the camera; this one was written anew, and nobody has tried it on a camera |
 | 🎬 **[Longer recording](docs/recording-limit.md)** | 4K up to 29:59 without the battery grip, in place of 10 minutes | 🔵 in the build that works on the camera, but no long clip has been recorded yet; shown in the emulator |
 | ✨ **[Bad pixels in video](pixels/README.md)** | the pixels that the camera's own PIXEL MAPPING has found are repaired in videos too, not only in photos. Run PIXEL MAPPING without our card. Only in the long file, the ordinary build | 🟢 on the camera, in 4K and Full HD with the lens cap on. In 4K a few weak spots were new, cause not known; high speed not tried |
+| 🔢 **[ISO in use](docs/iso-in-use.md)** | with AUTO ISO the number on the screen is the sensitivity the camera would use now, not the upper limit. Only in the long file, the ordinary build | 🟢 works on the camera. Not tried: bursts, flash, HDMI |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
 | 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
@@ -57,7 +58,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 
 ## State
 
-**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. The repair of bad pixels in video was looked at there in films made with the lens cap on (28 December 2026): Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)). Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
+**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. The repair of bad pixels in video was looked at there in films made with the lens cap on (28 December 2026): Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)). The ISO in use is on that camera since the same day, and works. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
 
 ## What you need
 
@@ -80,7 +81,7 @@ all/build.sh locked                     # with the write lock, for the first tri
 all/build.sh                            # without it, for normal use: work/all-long/
 ```
 
-Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, no repair of bad pixels in videos, and not the newest change to the tracking ([docs/room.md](docs/room.md)). In the long file `PIXELS=0` before `all/build.sh` leaves that repair out.
+Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, no repair of bad pixels in videos, no ISO in use, and not the newest change to the tracking ([docs/room.md](docs/room.md)). In the long file `PIXELS=0` before `all/build.sh` leaves that repair out, and `MODS=` the ISO in use (then into `work/all-plain-long/`).
 
 ### Which build
 
@@ -110,7 +111,7 @@ More in [docs/port.md](docs/port.md).
 export OPENBLAS_NUM_THREADS=1
 afmode/build.sh; menu/build.sh; arm/build.sh; ultratrack/follow/build.sh; ultratrack/square/build.sh
 export ALL_BUILT=$PWD/work/all-locked-long   # with LONG_FILE=1 from above; the tests of the whole file run on the locked build
-work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py tests/test_folder.py afmode
+work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py tests/test_folder.py tests/test_iso.py afmode
 ```
 
 More in [docs/testing.md](docs/testing.md). What was known about the ways to run changed code before the first start: [docs/loading.md](docs/loading.md). The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
@@ -141,6 +142,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
 | `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
+| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use |
 | `pixels/` | the bad pixels in videos: the code, its tests and the study |
 | `measure/`, `face-detection/`, `boot-rom/` | the measuring build and the other studies, see the top |
 | `tests/`, `tools/`, `docs/` | of everything that is not only the tracking's |
