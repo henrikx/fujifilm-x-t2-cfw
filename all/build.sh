@@ -23,7 +23,7 @@ long=${LONG_FILE:-0}; [ $long = 0 ] && card=$root/work/card || { long=1; card=$r
 mods=; [ $long = 0 ] || { mods=${MODS-iso}; [ -n "$mods" ] || out=$out-plain; out=$out-long; }
 [ $long = 1 ] && pixels=${PIXELS:-1} || pixels=0
 mkdir -p "$out"; rm -f "$out"/pixels.* "$out"/mod-* "$out"/ffboot.bin "$out"/ffsys.bin "$out"/SHA256SUMS "$out"/mod-sources.sha256    # a build that stops leaves no old file to be taken for the new one
-sources=$(cd "$root" && for m in $mods; do sha256sum mods/hooks.py mods/$m/*; done)      # what this build is made of: tools/check --camera looks whether it is this checkout
+sources=$(cd "$root" && for m in $mods; do find "mods/$m" -type f ! -path '*/__pycache__/*' ! -name '.*' | LC_ALL=C sort | xargs -d '\n' sha256sum mods/hooks.py || exit 1; done)      # what this build is made of: tools/check --camera looks whether it is this checkout
 loaded=$(awk '$3 == "loaded" { print "0x" $1 }' "$card/starter.sym")
 podman build -q -t localhost/fuji-arm "$root/arm" >/dev/null
 podman run --rm --network none --security-opt label=disable -e MODS="$mods" -e BOTH_SIDES=$both -e LONG_FILE=$long -e AFTER_BLUR=${AFTER_BLUR:-$long} -e PIXELS=$pixels -v "$root:/src:ro" -v "$out:/out" localhost/fuji-arm bash -euc '
