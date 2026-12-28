@@ -11,7 +11,7 @@ HELD, HELDFINDER: with the AF-L button made AF-ON, SHUTTER AF off for AF-C and U
 import os, re, struct, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 CASE, FILE = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None; sys.argv = [sys.argv[0], 'nothing']          # try_all.py runs what it is told
-sys.path[:0] = [os.path.join(ROOT, d) for d in ('all', 'menu', 'card', 'emulator')]
+sys.path[:0] = [os.path.join(ROOT, d) for d in ('all', 'menu', 'card', 'emulator', 'ultratrack/emulator')]
 import camera, try_all, files
 INKS, LAYERS, SHOWN, RING, SMALL = tuple(int(re.search(rf'\b{n} = (0x\w+)', open(os.path.join(ROOT, 'mods', 'zebra', 'ours.c')).read())[1], 16) for n in ('INK', 'FAINT')), (0x354d000, 0x384d000), 0x1de8668, 0x1cfbd80, 0x1cfbe60
 RECEIVE, TASK, BLINKED, BLINKED_2, LAYER_SET, ALERT, WISH, OPEN, STATE = 0xcefb60, 0x86, 0x187b5a4, 0x1878d50, 0xcce63c, 0x119f7d0, 0x1cfb24c, 0x1180b20, 0x1cfb164
@@ -186,7 +186,7 @@ elif CASE.startswith(('RAW', 'HELD')):
     c.write(ALERT, b'\1'); alert(1); t.run(500); look_at('JPEG only', 1500, True); quality('menu left right down right', 0); quality('menu left right right down menu', 0); quality('menu left right right down menu', 1)
     look_at('FINE and RAW', 3000, True); check(f'the screen is that of the case: {words(sym["wide"])}', (words(sym['wide'])[0] == 1024) == (CASE == 'RAWFINDER')); inside('by the counts'); pictures_are_clean('by the counts') if CASE == 'RAW' else None
     if CASE.startswith('HELD'):
-        import af_on
+        import af_on; os.makedirs(os.path.join(ROOT, 'work', 'emu-out', 'af-on'), exist_ok=True)
         on = lambda down: c.pin(af_on.AF_L, not down)
         for name in ('up', 'down', 'menu'): c.key(name); t.run(150); c.key(name, False); t.run(900)
         af_on.set_af_on(c, t.run); af_on.shutter_af_off(c, t.run)
