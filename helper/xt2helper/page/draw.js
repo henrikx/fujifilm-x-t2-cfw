@@ -43,9 +43,10 @@ const SCREENS = {
   'no-ultra': () => list('AF MODE', MODES.concat('ALL'), 0, 1),
   format: () => user(0),
   language: () => user(3),
+  read: () => list('AF/MF SETTING', AF.map((t, k) => k === 1 ? '? : ? ? ? ?' : t), 1, 1),
   rescue: () => list('AF/MF SETTING', AF.map((t, k) => k === 1 ? 'RESCUE' : t), 1, 1),
 };
-X.screen = name => (SCREENS[name] || SCREENS.dark)();
+X.screen = name => name.startsWith('af=') ? list('AF/MF SETTING', AF.map((t, k) => k === 1 ? name.slice(3) : t), 1, 1) : (SCREENS[name] || SCREENS.dark)();
 const lcd = name => rect(0, 0, 332, 212, 16, 'body') + `<svg x="16" y="16" width="300" height="180" viewBox="0 0 300 180">${X.screen(name)}</svg>`;
 
 // The camera from above and from behind, 720 x 400. o: screen, on, mark (parts with a ring and a label)
@@ -80,11 +81,11 @@ const bigLamp = name => name === 'dark' || name === 'none' ? rect(0, 0, 240, 132
 // Four seconds of the lamp as a strip
 const pattern = name => { let out = ''; for (let k = 0; k < 48; k++) { const c = X.light(name, k / 12 + .01); out += `<rect x="${24 + k * 4}" y="112" width="4.2" height="7" class="s${c || '0'}"/>`; } return out; };
 X.light = (name, t) => {
-  if (/^blink\d$/.test(name)) { t %= 4; return t % .6 < .25 && t < .6 * +name[5] ? 'g' : ''; }
+  if (/^blink\d$/.test(name)) { t %= 4; return t % .5 < .25 && t < .5 * +name[5] ? 'g' : ''; }
   switch (name) {
     case 'orange': return 'o'; case 'green': return 'g'; case 'red': return 'r';
-    case 'orange_blink': return t % 1 < .5 ? 'o' : ''; case 'green_slow': return t % 2 < 1 ? 'g' : ''; case 'green_gap': return t % 2 > .3 ? 'g' : '';
-    case 'red_fast': return t % .5 < .25 ? 'r' : ''; case 'red_slow': return t % 2 < 1 ? 'r' : ''; case 'green_red': return t % 1 < .5 ? 'g' : 'r';
+    case 'orange_blink': return t % 1 < .5 ? 'o' : ''; case 'green_slow': return t % 2 < 1 ? 'g' : ''; case 'green_gap': return t % 2 > .25 ? 'g' : '';
+    case 'red_fast': return t % .5 < .25 ? 'r' : ''; case 'red_slow': return t % 2 < 1 ? 'r' : ''; case 'red_blink': return t % .5 < .25 ? 'r' : ''; case 'green_red': return t % 2 < 1 ? 'g' : 'r';
   }
   return '';
 };

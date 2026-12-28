@@ -1,4 +1,4 @@
-"""mine/autostart.json: what has been proven on the way to the automatic start. Each proof is sealed together with those before it, and its files are looked at again every time: a changed, missing or added line closes everything behind it.
+"""mine/autostart.json: what has been proven on the way to the automatic start. Each proof is sealed together with those before it, and its files are looked at again every time: a changed, missing or added line closes everything behind it. The files are named from mine/, so that the helper's folder can be moved.
 The seal stops mistakes and simple edits. It is no lock against somebody who takes the script apart."""
 import hashlib, hmac, json, os
 FIRST = ('backup', 'rescue', 'check')               # all of them before the install card
@@ -15,7 +15,7 @@ def digest(path):
 
 class Ledger:
     def __init__(self, folder):
-        self.path = os.path.join(folder, 'autostart.json')
+        self.folder, self.path = folder, os.path.join(folder, 'autostart.json')
         self.proofs, self.notes = {}, {}
         self.seen = {}                          # {(path, size, time): sum}: the copy of the flash is large, and it is asked for often
         self.spoiled = False                    # there is a file, but it can't be trusted
@@ -23,10 +23,11 @@ class Ledger:
             with open(self.path, encoding='utf-8') as f: read = json.load(f)
             if not isinstance(read['proofs'], dict) or not isinstance(read['notes'], dict) or not hmac.compare_digest(read['seal'], self.seal('notes', read['notes'], '')): raise ValueError
             self.proofs, self.notes = read['proofs'], read['notes']
-        except FileNotFoundError: pass
+        except FileNotFoundError: self.spoiled = any(n.startswith(('backup-', 'RESULT-')) or n == 'rescue.jpg' for n in os.listdir(folder)) if os.path.isdir(folder) else False      # deleted, but what it was about is still there
         except (OSError, ValueError, KeyError, TypeError, AttributeError): self.spoiled = True
 
     def digest(self, path):
+        path = os.path.join(self.folder, path)
         try: s = os.stat(path)
         except OSError: return None
         key = path, s.st_size, s.st_mtime_ns
@@ -70,12 +71,14 @@ class Ledger:
         """The facts of a proof that holds, else {}."""
         return self.proofs[name]['facts'] if any(name in self.holds(c) for c in (FIRST, LATER)) else {}
 
+    def paths(self, name): return sorted(os.path.join(self.folder, p) for p in self.facts(name).get('files', ()))
+
     def prove(self, name, files=(), **facts):
         """Only possible when everything before holds. What came after is forgotten."""
         chain = FIRST if name in FIRST else LATER
         k = chain.index(name)
         if self.holds(chain)[:k] != list(chain[:k]): raise RuntimeError(f'{name} before its time')
-        facts['files'] = {path: digest(path) for path in files}
+        facts['files'] = {os.path.relpath(path, self.folder).replace(os.sep, '/'): digest(path) for path in files}
         if None in facts['files'].values(): raise OSError('a file of the proof is missing')
         before = self.proofs[chain[k - 1]]['seal'] if k else ''
         self.drop(name)

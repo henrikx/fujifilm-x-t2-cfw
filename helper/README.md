@@ -36,18 +36,22 @@ Back to Fujifilm: switch off, battery out, card out.
 
 With it the camera starts our card by itself when the card is in, and Fujifilm's firmware when it is out. The choice *Start without buttons* comes in the menu when you have said that the everyday card works with the buttons. Read [docs/sd-start.md](https://github.com/henrikx/fujifilm-x-t2-cfw/blob/main/docs/sd-start.md) first.
 
-**What it writes:** a small program to 3.5 KB of flash that are empty, and one single bit of the camera's start code. Nothing is erased. It can be switched off again, which writes one more bit, but then never be installed again, and this helper can't wipe it out.
+**What can't be undone:** what is written stays. Switching it off again writes one more bit, has never been tried on a real camera, and after it the start can never be installed again. Only Fujifilm's update takes it away, and that rewrites the camera's only copy of its factory adjustments: if the power goes then, they may be lost. Nobody has shown how to write your copy back. Nobody has installed anything with this helper yet.
+
+**What it writes:** a small program to 3.5 KB of flash that are empty, and one single bit of the camera's start code. Nothing is erased.
 
 You need **two** cards of 4 to 32 GB and a full battery. Each step opens only by the proof of the one before:
 
-1. **A copy of the camera's memory**, read twice and compared. It is kept in `mine/`, and you copy it to one more place. **It is private:** the serial number and the adjustments of your camera. Nobody has shown how to write it back.
+1. **A copy of the camera's memory**, read twice and compared. If parts of the adjustments are empty, a second copy after the battery was out has to agree. With this card and the next ones you take a picture, which shows that it is the same camera. It is kept in `mine/`, and you copy it to one more place. **It is private:** the serial number and the adjustments of your camera. Nobody has shown how to write it back.
 2. **The rescue card** starts on your camera, shown by RESCUE in the menu and a picture. Keep it.
 3. **The check card** asks the camera: is it as from Fujifilm, is its boot ROM the known one, does it accept the card? Anything else stops here.
-4. **The install card**, after you have typed a word. While the light is orange: hands off.
+4. **The install card**, after you have typed a word. From orange light until the helper says so: hands off. It says so only when you have read `I:GOOD` (or an error) in the camera's menu, not by the colour of the light.
 5. **The check card once more**, then five starts without a card and one with an empty one.
 6. **The everyday card** that starts by itself.
 
-What is in the camera is always read from the camera with the check card, never assumed. If the page is closed on the way, the helper goes on where it was; if the camera may be writing just then, the first thing that it asks about is the light. *The camera is dark* is a button on every page of this part. It never leads to Fujifilm's update.
+What is in the camera is always read from the camera with the check card, never assumed. If the page is closed on the way, the helper goes on where it was; if the camera may be writing just then, the first thing that it asks about is the light. *The camera is dark* is a button on every page of this part. It never leads to Fujifilm's update. If the camera starts only with the rescue card, the helper writes no more.
+
+When you unpack a newer version, move the folder `mine` into it: it holds the copy, and what the helper knows about your camera.
 
 **Licence:** the programs on these cards are under the GPL-2.0, unlike the rest, which is under the MIT licence. `autostart/` in the zip has the text of the licence and says which commit of this project holds their complete source.
 
@@ -68,7 +72,7 @@ Hjelperen lager minnekortet som starter UltraTrack på en Fujifilm X-T2 med fast
 
 Med kortet i kameraet: aldri PIXEL MAPPING, fastvareoppdatering eller USB-kabel. Mørkt eller fryst: batteriet ut, kortet ut.
 
-**Start uten knapper** er et eget valg i menyen, når hverdagskortet virker. **Det skriver til kameraet, og det blir der.** En feil kan gi et kamera som ikke starter, og som kanskje ingen kan reparere, og denne versjonen er aldri kjørt på et ekte kamera. Knappene gjør det samme uten å skrive noe. Hjelperen lager først en kopi av kameraets minne (den er privat) og et redningskort, og spør kameraet før og etter.
+**Start uten knapper** er et eget valg i menyen, når hverdagskortet virker. **Det skriver til kameraet, og det blir der.** En feil kan gi et kamera som ikke starter, og som kanskje ingen kan reparere, og denne versjonen er aldri kjørt på et ekte kamera. Ingen har installert med denne hjelperen ennå. Det kan slås av igjen, men det er aldri prøvd på et ekte kamera, noe blir liggende, og det kan aldri installeres igjen. Bare Fujifilms oppdatering fjerner det, og den skriver kameraets eneste justeringer på nytt: går strømmen da, kan de være tapt. Knappene gjør det samme uten å skrive noe. Hjelperen lager først en kopi av kameraets minne (den er privat) og et redningskort, og spør kameraet før og etter.
 
 ## For the maker
 

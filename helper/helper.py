@@ -47,12 +47,17 @@ def already(address, show):
 def in_terminal():
     other = lock.take()
     if other is not None: return already(other, False)
+    ui = None
+    def last():
+        """The camera may be writing: that comes last, below any error."""
+        if ui and ui.hold: print('\n  !! ' + screens.WORDS['lost.hold'][ui.language] + '\n', flush=True)
     try:
         typed = ''
         while typed not in ('1', '2'): typed = input('\n  1  Norsk\n  2  English\n\n> ').strip()
-        guide.Guide(terminal.Terminal(int(typed) - 1), drives.system(), HERE).run()
-    except (KeyboardInterrupt, EOFError): print()
-    except OSError as e: print(e); return 1
+        ui = terminal.Terminal(int(typed) - 1); guide.Guide(ui, drives.system(), HERE).run()
+    except (KeyboardInterrupt, EOFError): print(); last()
+    except OSError as e: print(e); last(); return 1
+    except Exception: traceback.print_exc(); last(); return 1
     return 0
 
 def browser():
@@ -79,7 +84,9 @@ def in_browser(address_only=False, frame=None, show=None):
         while t.is_alive():
             t.join(0.5)
             if page and (ui.seen or time.monotonic() - since > 120): close_page(page); page = None
-    except KeyboardInterrupt: out = [0]
+    except KeyboardInterrupt:
+        out = [0]
+        if ui.hold: print('\n  !! ' + '\n  !! '.join(screens.WORDS['lost.hold']) + '\n', flush=True)
     close_page(page); ui.end(); ui.finish()
     return out[0]
 

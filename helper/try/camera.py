@@ -14,10 +14,13 @@ def exif(n, model='X-T2', firmware='4.41', serial='PRETEND1'):
     return b'\xff\xd8\xff\xe1' + struct.pack('>H', len(body) + 2) + body + b'\xff\xda\0\2' + struct.pack('<I', n) * 50 + b'\xff\xd9'
 
 def flash(stock):
-    """All 64 MB of the pretend camera: Fujifilm's firmware, and made-up adjustments."""
+    """All 64 MB of the pretend camera: Fujifilm's firmware, and made-up adjustments, of which two places are empty."""
     r = random.Random(1); noise = lambda n: r.getrandbits(8 * n).to_bytes(n, 'little'); out = bytearray(b'\xff' * proof.SIZE); out[:len(stock)] = stock
-    out[proof.MARK:proof.MARK + 2] = b'\xaa\xaa'; a = proof.ADJUSTMENTS; out[a:a + 0x200000] = noise(0x200000); out[a + 0x202:a + 0x204] = b'\x55\xaa'; return out
+    out[proof.MARK:proof.MARK + 2] = b'\xaa\xaa'; a = proof.ADJUSTMENTS; out[a:a + 0x200000] = noise(0x200000); out[a + 0x202:a + 0x204] = b'\x55\xaa'
+    for at, n in (0x50000, 0x10000), (0x110000, 0xa0000): out[a + at:a + at + n] = b'\xff' * n
+    return out
 
+LETTERS = {'green': 'GOOD', 'green_gap': 'GOOD', 'red': 'NO', 'red_blink': 'ERROR', 'green_red': 'BATT'}
 SAYS = {'STOCK': 'blink1', 'SD-ON': 'blink2', 'SDOFF': 'blink3', 'HALF': 'blink4', 'OTHER': 'red_fast'}
 class Camera:
     START, WORK = 2, 3                                              # seconds until the picture comes, and that a card of the automatic start works
@@ -51,6 +54,11 @@ class Camera:
             elif name == 'install' and self.rom and self.state in ('STOCK', 'HALF', 'SD-ON'): self.state, self.answer = 'SD-ON', 'green'; self.wrote.append(name)
             elif name == 'remove' and self.state in ('HALF', 'SD-ON'): self.state, self.answer = 'SDOFF', 'green_gap'; self.wrote.append(name)
         return self.answer
+    def menu(self):
+        """What the menu shows, or '' while it does not open: the card writes."""
+        if self.running == 'rescue': return 'rescue'
+        if self.running not in ('install', 'remove'): return 'afmode'
+        said = LETTERS.get(self.light()); return f'af={self.running[0].upper()}:{said}' if said else ''
     # the hands
     def change(self):
         """The other of the two cards."""

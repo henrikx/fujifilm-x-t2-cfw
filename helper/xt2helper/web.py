@@ -71,7 +71,7 @@ class Web:
 
     def state(self):
         lang = self.language or 0; text = lambda d: {k: v[lang] for k, v in d.items()}
-        return {'v': self.version, 'n': self.number, 'language': lang, 'words': text(screens.WORDS), 'steps': [s[lang] for s in (screens.autoscreens.STEPS if self.track else screens.STEPS)], 'hold': self.hold, 'dark': self.dark, 'foot': [f[lang] for f in screens.FOOT], 'progress': self.part, 'busy': self.key in BUSY,
+        return {'v': self.version, 'n': self.number, 'language': lang, 'words': text(screens.WORDS), 'steps': [s[lang] for s in (screens.autoscreens.STEPS if self.track else screens.STEPS)], 'hold': self.hold, 'dark': self.dark, 'foot': [f[lang] for f in (screens.autoscreens.FOOT[:1] + screens.FOOT[1:] if self.track else screens.FOOT)], 'progress': self.part, 'busy': self.key in BUSY,
                 'end': self.ended, 'open': bool(self.answers) and self.reply is None, 'screen': screens.fill(self.key, lang, self.kw, self.answers, self.least, self.track) if self.key else None}
 
     def wait_state(self, v, accept, seconds=20):

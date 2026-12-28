@@ -10,7 +10,7 @@ class Terminal:
         s = screens.fill(key, self.language, kw, answers); self.told = 0
         print('\n' + '=' * 60 + '\n' + s['head'].upper() + '\n')
         for line in s['lines']: print(('  !! ' if line['warn'] else '  - ') + line['t'])
-        if key in ('card.in', 'nevers'): print('\n'.join('  ' + f[self.language] for f in screens.FOOT))
+        if key in ('card.in', 'nevers'): print('\n'.join('  ' + f[self.language] for f in (screens.autoscreens.FOOT[:1] + screens.FOOT[1:] if self.track else screens.FOOT)))
         if s['more']: print('\n' + '\n'.join('  ' + t for t in s['more'].split('\n')))
         if s['link']: print('\n  ' + s['link']['to'])
         return s

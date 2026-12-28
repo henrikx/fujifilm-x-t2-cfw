@@ -26,7 +26,7 @@ def begin(to, model='X-T2', firmware='4.41', freezes=False, update=None, state='
             self.server = web.Server(self, Handler); self.port = self.server.server_address[1]; threading.Thread(target=self.server.serve_forever, daemon=True).start()
             return f'http://127.0.0.1:{self.port}/{self.token}/'
         def state(self):
-            with self.lock: return {'on': c.on, 'ready': c.ready(), 'place': c.place, 'note': c.note, 'held': sorted(self.held), 'guide': self.guide, 'light': c.light(), 'wrote': c.wrote, 'menu': 'rescue' if c.running == 'rescue' else 'afmode', 'list': {'trial': 'test', 'everyday': 'ultra'}.get(c.running, 'no-ultra')}
+            with self.lock: return {'on': c.on, 'ready': c.ready(), 'place': c.place, 'note': c.note, 'held': sorted(self.held), 'guide': self.guide, 'light': c.light(), 'wrote': c.wrote, 'menu': c.menu(), 'list': {'trial': 'test', 'everyday': 'ultra'}.get(c.running, 'no-ultra')}
         def do(self, what, a=None):
             with self.lock:
                 if what == 'switch': c.switch(self.held); self.held.clear()

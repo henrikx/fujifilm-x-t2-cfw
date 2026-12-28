@@ -69,6 +69,7 @@ class Page(unittest.TestCase):
         for lang, no in (0, 'ikke slå av'), (1, "don't switch off"): self.assertIn(no, screens.WORDS['lost.hold'][lang])
     def test_the_line_of_steps_of_the_automatic_start(self):
         self.ui.track, self.ui.least = True, 3; self.ui.wait('card.in'); s = self.c.state(); self.assertEqual((s['steps'], s['screen']['step']), ([x[1] for x in screens.autoscreens.STEPS], 3))
+        said = ' '.join(s['foot']); self.assertNotIn('Tried on one camera', said); self.assertIn('never run on a real camera', said); self.assertIn('own risk', said); self.ui.track = False; self.ui.wait('card.in'); self.assertIn('Tried on one camera', ' '.join(self.c.state()['foot']))
     def test_language(self):
         self.ui.language = None; self.ui.wait('card.in'); self.assertEqual(self.c.state(Accept_Language='nb-NO,nb;q=0.9,en;q=0.8')['language'], 0); self.assertEqual(self.c.post('language'), 200); s = self.c.state(); self.assertEqual((s['language'], s['screen']['head']), (1, screens.SCREENS['card.in']['head'][1]))
         self.ui.language = None; self.assertEqual(self.c.state(Accept_Language='de,en;q=0.8')['language'], 1)
@@ -95,6 +96,14 @@ class Text(unittest.TestCase):
             with mock.patch('builtins.input', side_effect=['1', 'no', '1', 'install']): self.assertEqual(t.ask('auto.word.install', ['yes', 'no']), 'yes')
             with mock.patch('builtins.input', side_effect=['m', 't', 'd']), self.assertRaises(Go) as go: t.ask('auto.light.install', ['green', 'orange'])
         self.assertEqual(go.exception.to, 'dark'); self.assertNotIn('  m  ', out.getvalue())
+
+    def test_stopped_while_the_camera_may_write(self):
+        """In a terminal, too, the light is what the last words are about, after an error and after Ctrl+C."""
+        import contextlib, io; from unittest import mock; import helper
+        for stop in KeyboardInterrupt, ValueError('x'):
+            def run(g): g.ui.hold = True; raise stop
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()), mock.patch.object(helper.guide.Guide, '__init__', lambda g, ui, *a: setattr(g, 'ui', ui)), mock.patch.object(helper.guide.Guide, 'run', run), mock.patch.object(helper.lock, 'take', lambda: None), mock.patch.object(helper.drives, 'system', lambda: None), mock.patch('builtins.input', side_effect=['2']): helper.in_terminal()
+            self.assertIn("don't switch off", out.getvalue())
 
 class Once(unittest.TestCase):
     def test_the_second_one_gives_the_address_of_the_first(self):
