@@ -86,7 +86,7 @@ class Check:
         # every all-* and card-* folder in the shared work/ is somebody's: ours are made here, and a test that asks for another one is told that it is not there
         for n in os.listdir(s.shared):
             if n not in own and not n.startswith(('all-', 'card-', '.')): links['work/' + n] = os.path.join(s.shared, n)
-        for out in 'emu-out', 'cache': os.makedirs(os.path.join(s.tree, 'work', out), exist_ok=True)
+        os.makedirs(os.path.join(s.tree, 'work', 'emu-out'), exist_ok=True)
         for pattern in s.table.get('borrow', []):
             folder, last = os.path.split(pattern); there = os.path.join(s.shared, folder)
             for n in fnmatch.filter(os.listdir(there) if os.path.isdir(there) else (), last): links[f'work/{folder}/{n}'] = os.path.join(there, n)
