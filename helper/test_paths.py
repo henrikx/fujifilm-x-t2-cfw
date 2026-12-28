@@ -113,7 +113,7 @@ def truth(key, answers, w):
     if key == 'auto.menu': return set(answers) - ({'already'} if w.flash == 'STOCK' else set()) - ({'remove'} if not w.removes else set())
     if key == 'auto.have': return {'new'} if w.flash == 'STOCK' else {'new', 'already'}
     if key == 'auto.rescue': return {'one' if w.single else 'next'}
-    if key == 'auto.isrescue.any': return {'one'} if w.single else {'next'}
+    if key in ('auto.isrescue', 'auto.isrescue.any', 'auto.rescue.gone'): return {'one'} if w.single else {'next'}
     if key in ('auto.have.rescue', 'auto.dark.rescue', 'auto.dark.rescue.one') and w.single and not w.kept: return {'make'}
     if key == 'auto.ever': return {'maybe'} if w.flash != 'STOCK' or such else {'never', 'maybe'}
     if key == 'auto.dark.which': return {'maybe'} if such else {'no', 'maybe'}

@@ -982,6 +982,10 @@ class AutoOne(AutoCase):
     def test_only_one_after_all(self):
         """Two said, and the first card put in again: the way on is on that page, and it is one card from there."""
         self.camera.other = lambda: None; u = self.go(auto_rescue='next', format=lambda c: 'next', picture=lambda c: 'next', auto_same='one', auto_rescue_gone='one'); self.assertEqual(u.seen.count('auto.same'), 1); self.assertEqual(self.note('cards'), 'one'); self.assertTrue(self.note('started')); self.assertIn('auto.rescue.over', u.seen); self.assertNotIn('auto.rescue.keep', u.seen); self.assertEqual(self.camera.wrote, ['install'])
+    def test_two_said_and_only_one_there(self):
+        """The rescue card is the only card: the way on is on that page, with the same question once more."""
+        del self.camera.other; self.go(auto_rescue='next', auto_rescue_keep=to('menu')); c = self.camera; self.assertEqual(self.note('cards'), 'two'); self.assertIn('RESCUE.TXT', self.on()); c.move('table'); c.other = lambda: None
+        u = self.go(auto_menu=['go', 'back'], auto_isrescue='one', auto_rescue_gone='one'); self.assertLess(u.seen.index('auto.isrescue'), u.seen.index('auto.rescue.gone')); self.assertEqual(self.note('cards'), 'one'); self.assertEqual(c.wrote, ['install'])
     def test_no_longer_on_the_card(self):
         """`It is on the card now` goes away with every other card that is made, also in the ordinary way, and with a rescue card that was not read back."""
         c = self.camera; self.go(auto_rescue_over=to('menu')); self.assertTrue(self.note('there')); c.move('table'); self.go(menu=['everyday', 'quit'], which='same'); self.assertFalse(self.note('there'))

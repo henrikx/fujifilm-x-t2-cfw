@@ -120,7 +120,7 @@ class Auto:
     def spare(self):
         """The rescue card is in the computer, and another card is to be made: whether it may be written over. Who was never asked, is asked now."""
         if self.one(): return True
-        if self.note('cards'): self.ui.ask('auto.isrescue', ['next']); return False
+        if self.note('cards'): return self.ui.ask('auto.isrescue', ['next', 'one']) == 'one' and self.single()
         if self.ui.ask('auto.isrescue.any', ['next', 'one']) == 'next': return False
         self.note('cards', 'one'); return True
 
