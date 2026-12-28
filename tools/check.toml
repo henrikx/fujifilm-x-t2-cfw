@@ -1,0 +1,117 @@
+# What tools/check can't find out by itself (docs/checking.md). if = "mods/iso": the entry counts only when that is there.
+
+# files of the shared work/ that emulator runs made once and tests read
+borrow = ["emu-out/ram.bin", "emu-out/square/memory.bin", "emu-out/room-*"]
+# no check reads these; if one does open such a file, that counts, not this list
+untested = ["docs/", "*.md", ".gitignore", "LICENSE", "*/GPL-2.txt", "ultratrack/docs/", "tools/check", "tools/check.toml", "tools/checking/"]            # the last three count for every result by themselves
+# the emulator opens these by itself, where it is not seen
+emulator_files = ["firmware/4.41/FWUP0010.DAT"]          # and its module, wherever it was built
+# They write files with fixed names in /tmp and get one of their own, in which podman can't be reached: it would spoil the state of all containers of the user.
+# Only what is named here; never a test that starts podman.
+own_tmp = ["tests/test_iso.py"]
+# their tests start podman: the images count for the result
+with_podman = ["tests/test_check.py"]
+# the tests of one build: these also run with --build
+of_a_build = ["tests/test_all.py", "tests/test_button.py", "tests/test_movie_limit.py", "tests/test_card.py", "tests/test_iso.py"]
+
+# what all/build.sh reads
+of_all = ["all/", "card/", "ultratrack/follow/", "ultratrack/square/", "menu/", "afmode/", "mods/", "pixels/", "measure/", "arm/Containerfile"]
+
+# the camera scenes (tools/checking/camera.py) run on the first of these that there is
+[scenes]
+build = ["all-locked-long"]
+needs = ["card"]           # read by every scene, whatever build it judges (card/try_card.py)
+without = ["measure/"]     # of of_all: in the measuring builds only
+
+[[build]]       # out: the folder in work/ that it makes, from: what it is made of, after: other builds first
+out = "card"
+run = "card/build.sh"
+from = ["card/"]
+[[build]]
+out = "card-long"
+run = "LONG_FILE=1 card/build.sh"
+from = ["card/"]
+[[build]]
+out = "follow"
+run = "ultratrack/follow/build.sh"
+from = ["ultratrack/follow/", "measure/", "arm/Containerfile"]
+[[build]]
+out = "fast"
+run = "ultratrack/sim/count.sh"
+from = ["ultratrack/sim/count.c", "ultratrack/sim/count.sh"]
+[[build]]
+out = "arm"
+run = "arm/build.sh"
+from = ["arm/"]
+[[build]]
+out = "square"
+run = "ultratrack/square/build.sh"
+from = ["ultratrack/square/", "arm/Containerfile"]
+after = ["follow"]
+[[build]]
+out = "afmode"
+run = "afmode/build.sh"
+from = ["afmode/", "arm/Containerfile"]
+after = ["follow"]
+[[build]]
+out = "menu"
+run = "menu/build.sh"
+from = ["menu/", "arm/Containerfile"]
+after = ["follow"]
+[[build]]
+out = "menu-single"
+run = "SINGLE=1 menu/build.sh"
+from = ["menu/", "arm/Containerfile"]
+after = ["follow"]
+[[build]]
+out = "room"
+run = "room/build.sh"
+from = ["room/", "card/", "arm/Containerfile"]
+after = ["card", "follow"]
+[[build]]
+out = "sdstart"
+run = "sdstart/build.sh"
+from = ["sdstart/", "card/"]
+after = ["card", "all-long"]
+[[build]]
+out = "all"
+run = "all/build.sh"
+after = ["card", "follow"]
+[[build]]
+out = "all-measure"
+run = "all/build.sh measure"
+after = ["card", "follow"]
+[[build]]
+out = "all-long"
+run = "LONG_FILE=1 all/build.sh"
+after = ["card-long", "follow"]
+[[build]]
+out = "all-locked-long"
+run = "LONG_FILE=1 all/build.sh locked"
+after = ["card-long", "follow"]
+
+# A test file runs once without anything, or as often as it is named here.
+[[tests]]
+file = "ultratrack/tests/test_square.py"
+[[tests]]
+file = "ultratrack/tests/test_square.py"
+env = {SQUARE_BIN = "work/all-locked-long/square.bin"}
+[[tests]]
+file = "tests/test_all.py"
+[[tests]]
+file = "tests/test_all.py"
+env = {ALL_BUILT = "work/all-locked-long", LONG_FILE = "1"}
+[[tests]]
+file = "tests/test_all.py"
+env = {ALL_BUILT = "work/all-measure"}
+[[tests]]
+file = "tests/test_card.py"
+[[tests]]
+file = "tests/test_card.py"
+env = {LONG_FILE = "1"}
+
+# Whole programs: good when they end with 0. emulator: in the emulator's container.
+[[run]]
+name = "ultra scenes"
+run = "ultratrack/sim/rebuild/ultra_arm.py --equal --first 3329 --jobs 2"
+jobs = 2
