@@ -56,7 +56,7 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 
 It follows by the look of the subject, the movement of the whole picture and the subject as a spot, and draws one square on it. The square's size goes with the subject's, and the focus uses that when the subject comes nearer or goes away. At the sides, where the camera has no phase detection, it uses short contrast searches.
 
-**In AF-S:** set the focus switch to S and choose MENU, AF MODE, ULTRATRACK (AF-S). Until then single point is as it always was. Focus, recompose, take the picture, let go: the focus point jumps to the subject. Wait a quarter of a second before the next press, or the camera focuses at the old point. What was tried and what wasn't: [ultratrack/docs/ultratrack-af-s.md](ultratrack/docs/ultratrack-af-s.md).
+**In AF-S:** set the focus switch to S and choose MENU, AF MODE, ULTRATRACK (AF-S). Until then single point is as it always was. Focus, recompose, take the picture, let go: the focus point jumps to the subject. You can press again at once: that press focuses at the subject too (a press within some 0.15 s goes unnoticed by the firmware itself; then press once more). What was tried and what wasn't: [ultratrack/docs/ultratrack-af-s.md](ultratrack/docs/ultratrack-af-s.md).
 
 How the camera's own autofocus works, as far as we found out: the study notes in [ultratrack/docs/study/](ultratrack/docs/study/README.md).
 

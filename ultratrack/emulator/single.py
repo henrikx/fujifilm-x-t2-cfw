@@ -20,6 +20,7 @@ LENS = 0xd49634, 0xd493f4, 0xd49324                       # lens.py: the origina
 FLASH = 0xce3da4, 0xce3f28
 FOCUS, PRIORITY = 0x10c7600, 0x10c8900                  # of the last measurement: 2 found; may the shutter go without it: 1 no
 KIND, INDEX = 0x1d20c84, 0x1b1d78c
+REQUEST_POINT, START = 0xd2e2c4, 0x18879d0               # r1: the point of the request that begins; r2, r3: where the follower is to start
 
 def clouds(seed, w=1600, h=1200):
     rng = np.random.default_rng(seed)
@@ -291,6 +292,101 @@ def af_s_again(s):
         if s.point() == was: s.bad('the point has not moved')
         if not asked[1]: return s.bad(f'{gap} ms after the move: the camera takes no press any more')
         if not asked[0] and gap >= 20: s.bad(f'{gap} ms after the move: the press asks for nothing')
+
+class Quick:
+    """Where each focus is asked for, as the request itself has it, and where the follower is told to start: points."""
+    def __init__(q, s):
+        q.s, q.requests, q.starts, reg, before = s, [], [], s.c.reg, s.stops[REQUEST]
+        def request(core): before(core); q.requests.append(None)
+        def start(core): q.starts.append((reg(core, 'r2') - 12, 6 - reg(core, 'r3')))
+        s.stops |= {REQUEST: request, REQUEST_POINT: q.place, START: start}
+    def place(q, core):
+        if q.requests and q.requests[-1] is None:
+            x, y = struct.unpack('<2i', q.s.c.read(q.s.c.reg(core, 'r1'), 8)); q.requests[-1] = x - 12, 6 - y
+    def after(q, gap, what='S', hold=600, focus=True):
+        """Let go, wait and press again; the subject stands still. Fujifilm's menus take no press before they are through with the last one, some 150 ms after letting go (the same without ours),
+        nor in the first 20 ms after a move of the point (ultratrack/docs/study/point-press.md): then he presses once more. Let go for 20 ms only, it is one press for them."""
+        s = q.s; was, want, moves, ends = s.point(), s.nearest(), s.count['moves'], s.count['end 178dfb0']
+        s.buttons(''); s.go(gap); q.requests.clear(); q.starts.clear(); moved = s.point() != was
+        s.press(what, hold, subject=False, asks=None)
+        how = 'moved before it' if moved else 'moved just then' if s.count['moves'] != moves else 'not moved yet'
+        if not q.requests and s.count['moves'] != moves: s.say(f'{gap} ms: {how}, the press is dropped'); s.buttons(''); s.go(300); s.press(what, max(hold, 600), subject=False, asks=None)
+        if s.count['end 178dfb0'] == ends: return s.say(f'{gap} ms: for the camera he never let go') or want
+        s.say(f'{gap} ms: {how}. Focus at {q.requests}, followed from {q.starts}, subject at {want}')
+        if focus and (q.requests != [want] or q.starts != [want]): s.bad(f'{gap} ms: not at the subject')
+        return want
+    def recompose(q, k=0, what='S'): q.s.press(what); q.s.turn(*PLACES[k], 500); q.s.go(150)
+    def round(q, x, y, what='S'): q.s.press(what); q.s.turn(x, y); q.s.go(200); q.s.still(); q.s.let_go(q.s.nearest(), 900)        # the ui may draw nothing for 0.4 s at rest: the move waits for it
+
+def quick(s, gaps, what='S'):
+    """Focus, recompose, let go, press again after so many ms and recompose, let go: the focus and the square are at the subject each time, and the point is moved once in the end."""
+    q = Quick(s)
+    for k, gap in enumerate(gaps):
+        q.recompose(k % 2, what); s.still(); q.after(gap, what); s.still()
+        s.turn(*PLACES[3 + k % 2], 700); s.go(200); s.still(); s.let_go(s.nearest(), 900); q.round(*PLACES[2], what)
+    return q
+
+def af_s_quick(s):
+    """Pressed again 20 to 300 ms after letting go, mostly before the point has moved."""
+    quick(s, (20, 60, 100, 150, 170, 200, 230, 245, 260, 300))
+
+def af_s_quick_on(s):
+    """The same with AF-ON; and the one after the other."""
+    back_button(s); q = quick(s, (20, 60, 100, 150, 200, 240), 'B')
+    for one, other in 'BS', 'SB':
+        q.recompose(0, one); q.after(200, other); s.still(); s.turn(*PLACES[1], 500); s.go(200); s.still(); s.let_go(s.nearest(), 900); q.round(320, 240)
+
+def af_s_quick_more(s):
+    """Three presses in a row, the ones between short; the second not recomposed; a full press; the subject not found at the second; the lever between."""
+    q = quick(s, (200,))
+    for hold in 60, 150, 300:                                   # so short that there may be no focus yet: what counts is the third
+        q.recompose(); q.after(200, hold=hold, focus=False); q.after(200); s.still(); s.turn(*PLACES[1], 500); s.go(200); s.still(); s.let_go(s.nearest(), 900); q.round(320, 240)
+    q.recompose(); want = q.after(200); s.still(); s.let_go(want, 900); q.round(320, 240)
+    q.recompose(); n = s.count['exposures']; want = q.after(200, 'SF', 300); s.buttons('S'); s.go(2500)
+    s.say('full press:', s.count['exposures'] - n, 'exposures')
+    s.held = s.count.copy(); s.let_go(want, 1500); q.round(320, 240)
+    q.recompose(); s.good = False; want = q.after(175, focus=False); s.good = True; s.let_go(want, 900); q.round(320, 240)
+    for gap in 180, 400:                                        # his step comes before ours, and after it
+        q.recompose(); was = s.point(); s.buttons(''); s.go(gap); s.lever(); s.go(300); at = s.point(); q.requests.clear(); s.press(subject=False)
+        s.say(f'lever {gap} ms after letting go: point {was} to {at}, focus at {q.requests}')
+        if q.requests != [at] or at == was: s.bad('not where he moved it')
+        s.let_go(at, 900); q.round(320, 240)
+
+def shown(s, q, what='S', wait=0):
+    """At rest both sides have the same point, and the next slow press focuses there."""
+    s.go(wait); at = s.point()
+    if s.recorded() != at: s.bad(f'the recording side is at {s.recorded()}, the point at {at}')
+    q.requests.clear(); s.press(what, subject=False, asks=None); s.say('focus at', q.requests)
+    if q.requests[:1] != [at]: s.bad('not at the point that is shown')
+    s.buttons(''); s.go(1500)
+
+def af_s_quick_switch(s):
+    """Let go after recomposing, and the focus switch turned before the point has moved: to C and to M, and from playback. Nothing of ours is left at the recording side, whichever way the switch goes then."""
+    q = Quick(s)
+    for mode in 'C', 'M':
+        q.recompose(); s.buttons(''); s.go(40); s.switch(mode); s.go(2000)
+        if mode == 'C': shown(s, q)
+        for m in ('S', 'M', 'S') if mode == 'C' else ('C', 'S'):
+            s.switch(m); s.go(1500)
+            if s.recorded() != s.point(): s.bad(f'{m}: the recording side is at {s.recorded()}, the point at {s.point()}')
+        shown(s, q); shown(s, q); q.round(*PLACES[1]); q.round(320, 240)
+    q.recompose(); s.buttons(''); s.go(40); s.c.key('play'); s.go(150); s.c.key('play', False); s.go(1500); s.switch('C'); s.go(1500)
+    s.c.half_press(); s.go(300); s.c.half_press(False); s.go(4000)
+    for _ in 1, 2: s.buttons('S'); s.go(500); s.buttons(''); s.go(1500)                       # after playback the emulated camera takes no press until the third one
+    shown(s, q); s.switch('S'); s.go(1500); shown(s, q)
+
+def af_s_quick_limit(s):
+    """The point is already as far out as a large frame can go, and he recomposes further: there is no move, and the next slow presses focus where the frame is. Then a quick press that is recomposed
+    back to the old point, ended by AF-L."""
+    q = Quick(s); s.c.write(AREA_SIZE, [5, 5]); s.press(); s.turn(610, 60); s.go(200); s.buttons(''); s.go(1500); edge = s.point(); s.say('5 x 5 at', edge, 'recorded', s.recorded())
+    if not (0 < edge[0] <= 10 and 0 < edge[1] <= 4): s.bad('too far')
+    s.press(); s.turn(620, 50, 500); s.go(200); s.buttons(''); s.go(1500)
+    if s.point() != edge: s.bad('the point is at', s.point())
+    for _ in 1, 2: shown(s, q)
+    s.c.write(AREA_SIZE, [3, 3]); s.press(); s.turn(320, 240); s.go(200); s.buttons(''); s.go(1500); was = s.point()
+    q.recompose(); q.after(200); s.turn(320, 240, 500); s.go(200); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(500); s.buttons(''); s.go(1500)
+    if s.point() != was: s.bad('the point is at', s.point(), 'and was', was)
+    shown(s, q); shown(s, q)
 
 def af_s_switch(s):
     """The focus switch turned during the lock and back; the point moved in S is where C begins."""

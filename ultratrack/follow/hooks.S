@@ -170,12 +170,18 @@ function wake_vectors
     original all_points, 0xc1d6ac
     original send_event, 0xbf9df4
     original way_of_point, 0xc1d8b0
+    original picture_settings, 0xc198b0
+    original picture_places, 0xcfb518
+    original picture_points, 0xc19924
+    original within, 0xc199ac
+    original send_half, 0x15c69d4
+    original send_button, 0x15c723c
     original pass_on, 0x15f28b4
     original tell_focus, 0x1634290
     original send_request, 0x1731234
 /* 0x178dfb0, 0x1754364: "bl on_end" instead of "bl 0x17b059c"; 0x144de5c: "bl on_lever" instead of "bl 0xb510b8"; 0x154f9d8: "bl on_place" instead of "bl 0xc1d8b0";
    0x163fe00: "bl on_ask" instead of "bl 0x15f28b4"; 0x1640004: "bl on_no_focus" instead of "bl 0x1634290";
-   0x1730030: "bl on_send" instead of "bl 0x1731234": ordinary calls. */
+   0x1730030: "bl on_send" instead of "bl 0x1731234"; 0x14e2d24: "bl on_half" instead of "bl 0x15c69d4"; 0x14fca00: "bl on_button" instead of "bl 0x15c723c": ordinary calls. */
 
 /* 0x24c0378, a jump over two words instead of "blx r0; cmp r0, #1", where the ui draws a screen: r0 its function, r4 its number. */
 function hook_screen

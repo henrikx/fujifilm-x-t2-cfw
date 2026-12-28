@@ -2,7 +2,7 @@
 
 **[R]** read, **[E]** run in the full emulator, **[I]** concluded, **[A]** assumed. The study came first (sections 1 to 6), then the code (this section and the next).
 
-**It runs on the camera tried since 27 December 2026**, one X-T2 with 4.41: a short try of UltraTrack in AF-S works there, and since 28 December so does a half press while AF-ON holds (section 5), in a build that also has other changes. All else on this page comes from the emulator. Not shown on a camera yet: holding it upright with STORE AF MODE BY ORIENTATION, the different displays, and the rest of "Only the camera can show" below.
+**It runs on the camera tried since 27 December 2026**, one X-T2 with 4.41: a short try of UltraTrack in AF-S works there, since 28 December also a half press while AF-ON holds (section 5), and since 29 December a press again right after recomposing, in a build that also has other changes. All else on this page comes from the emulator. Not shown on a camera yet: holding it upright with STORE AF MODE BY ORIENTATION, the different displays, and the rest of "Only the camera can show" below.
 
 ## Answer
 - **It works in the emulator** [E]: focus with half press or AF-ON in AF-S single point, recompose, our square stays on the subject, the lens gets no order; on letting go the focus point is moved to the subject and the next focus is made there.
@@ -22,6 +22,7 @@
 | ui | `0x24f8f90`, the frame of the focus point (`hook_frame` in `ultratrack/square/`) | our square instead of it, kinds 2 and 3; and `single_tick()` |
 | ui | `0x24c0378`, before any screen is drawn (`hook_screen`) | `single_tick()` too: with INFO OFF and the information display no frame is drawn at rest. Only for the numbers of the shooting views |
 | menus | `0x144de5c`, is the lever on? (`on_lever()`) | yes for our event, which carries the mark 0x5afe (read at `0x120d8a4`); for the real lever as set |
+| menus | `0x14e2d24`, `0x14fca00`, the press is sent on (`on_half()`, `on_button()`) | a press before the point has moved, below |
 | menus | `0x154f9d8`, where does the point go? (`on_place()`) | for our event: the nearest point to the subject, of 325 or 91 as set, then the firmware's own limits for the frame's size |
 
 - **`single_tick()` does the end:** when the follower has stopped and the square was more than 11 pixels (half a step) from where it started, send the event; again every 100 ms, 10 times at most, nothing later than 5 s after letting go (playback, menu), nothing if you moved the point yourself, turned the switch or changed the mode. **One move per release**: the first answer ends it.
@@ -31,7 +32,7 @@
 - **A burst ends the follower:** it is started again at the last place, at most every 300 ms, while something is held.
 - **The choice** is a byte of the stored settings, +0xd02: 1 = ours in AF-S, anything else plain single point. The rest of the firmware sees single point. Copies: `0x119357e` in use, `0x1194ca2` confirmed, `0x122134e` for flash; whoever writes it by hand writes all three. AF-C has its own byte, +0xd00.
 - **The name fits everywhere** it is shown (MENU list, function button's list, title in the Q menu; looked at in screenshots). In AF-C it stays ULTRATRACK.
-- **Room, long build:** follower 54,060 of 114,168 bytes, `menu/` 744 of 864, `ultratrack/square/` 616 of 640, table of changes 1,392 of 1,792.
+- **Room, long build:** follower 54,060 of 114,168 bytes (992 of them for the quick press), `menu/` 744 of 864, `ultratrack/square/` 616 of 640, table of changes 1,392 of 1,792.
 
 ### Stored
 `ALL_BUILT=work/all-long emulator/python.sh store/try_store.py single`, on the build without the write lock [E]: chosen, switched off and on twice; Fujifilm's firmware with the byte stored, its settings changed and stored, and ours again; single point chosen again; C1 saved by the menu and C2 and C1 called, switched off and on; 2, 0x80 and 0xff in the byte. No reset, no failed check, the choice kept, C1 to C7 don't hold it, any other value is plain single point until it is chosen anew. In each a half press shows whether ours starts.
@@ -49,6 +50,9 @@
 | `af_s_short`, `af_s_full` | let go while it searches, very short presses; full press at once, picture in the lock, burst |
 | `af_s_menus`, `af_s_displays` | playback and menu in the lock and right after it; all four displays |
 | `af_s_lever`, `af_s_switch` | the lever in the lock (Fujifilm does nothing either); the focus switch turned in the lock; S, C, S |
+| `af_s_again` | pressed again 0 to 60 ms after the point has moved ([point-press.md](study/point-press.md)) |
+| `af_s_quick`, `af_s_quick_on` | pressed again 20 to 300 ms after letting go, half press and AF-ON, and the one after the other |
+| `af_s_quick_more` | three presses in a row, the second very short; not recomposed; full press; no focus found; the lever between |
 | `af_s_grid`, `af_s_large` | 325 and 91 points, beyond the outermost ones; the largest frame |
 | `af_s_and_c` | AF-C starts at the moved point, and never moves it |
 | `af_s_menu`, `af_s_names` | off until chosen, off again with SINGLE POINT; the names |
@@ -67,13 +71,45 @@ Unit tests: `ultratrack/tests/test_single.py`, `tests/test_menu_single.py`; `SQU
 - That the lever's event is taken as quickly as here (next section).
 
 ### Known limits
-- **Pressed again too soon, the focus is at the old point:** the move takes about 0.2 s from letting go (drawing, event, settings) [E]. Up to some 0.1 s after letting go Fujifilm's firmware takes no new press at all, ours or not. **What to do: let go, wait until the frame has jumped to the subject (a quarter of a second), press.** Not shortened: sent at once the event could reach playback or a menu that is just coming up.
+- **A press that Fujifilm's firmware takes no notice of** [E]: before it is through with the last one, some 0.15 s after letting go of the shutter button (0.1 s with AF-ON), the same without ours; and within 20 ms after the point has moved (about 0.25 s after letting go), as after a step of the lever. Then press once more, and it is right. Any other press focuses at the subject (next section).
+- **Your own step of the lever in the 20 ms after our move is dropped** in the same way [E].
 - In the emulator the live view stands still after a half press in the magnified view, with Fujifilm's firmware alone too, so what follows it was not seen.
 - **Face detection on:** without a face as ever. With one, Fujifilm focuses on the face wherever it is, so nothing of ours starts and the point stays.
 - **AF-ON pressed while a half press holds focuses anew at the old point**, as Fujifilm's firmware does, and ours starts there anew: AF-ON is taken as "focus now". Also when AF-ON was let go during the half press and is pressed again.
 - **A half press in the first moment of AF-ON**, before the firmware says that the focus is found (`0x121a1d5` = 2), focuses as ever. Nothing is recomposed by then.
 - After playback the emulated camera takes no half press until the third one, with ours chosen or not.
 - Good when run by hand, not in a scene: AF-L as a switch, 16:9, and 1:1 (there the firmware's own limits keep the point within 8 columns). Not run: ALL in the list with ours chosen (counts as single point with the last choice).
+
+### Pressed again before the point has moved (2026-12-28)
+On the camera tried, SHUTTER AF: half press, recompose, let go quickly and press again at once, and the square and the focus were at the old point. The move takes about 0.2 s from letting go (drawing, event, settings), and the firmware takes a new press after 0.15 s [E]. **Now the recording side has the new place from the moment he lets go, and the request itself gets it once more:**
+
+| task | where | what |
+|---|---|---|
+| AF | `on_end()` | writes the subject's point to the recording side's own copy that is in use (`0x10cd5e0`, number at `0x10c2fe0`, + 4 and + 8). The live view measures the exposure there from its next picture on. With the firmware's limits: the picture's shape is asked for at the press, `0xc199ac` only calculates. Without this the press finds a measurement for another point (`0x17cf6e4` compares it), and the firmware makes a new one first, 130 ms and two orders to the iris [E] |
+| menus | `0x14e2d24` (`on_half()`), `0x14fca00` (`on_button()`), the menus send the half press or AF-ON | if the move is still to come: the exact place, with the firmware's limits for the frame's size. The point itself is never written, not for a moment |
+| recording side | `on_ask()` | writes that place, before the request is made from it. If something of ours is there and doesn't count any more, the menus' point, in every focus mode |
+| AF | `single_result()` | reads where this request has focused (`0x118bbe8`), and starts the follower there |
+
+- The menus and the stored settings keep the old point until the event, after this lock: `from[]` is where a lock has focused, `was[]` what the menus had then. As long as they differ, one move is still owed, also if he has not turned since. Any number of quick presses in a row end in one move.
+- **While something is held our event is not taken** (`on_lever()`), nor in the first 100 ms after a request: the button counts as held only some ms later.
+- A press that finds no focus: the square stays where it was, and the move comes after letting go.
+- **What must hold: but for the time from letting go to the move, and a lock begun in it, the recording side's copy has the point that the menus sent last, whatever is pressed**, and a press at rest focuses there.
+  - **The menus don't see to that** [R, E]. The recording side compares new settings with the last ones (`0xd09450`; the point at `0x1cd92f4`, the same steps as in the copy, right in every focus mode). A record begins as a copy of the one in use (`0xd3b2ec`), and only what differs is written to it (`0xd3444c`, the point with bit 0x4000000). So ours stays there for good when the point is the same: the first version did that when the focus switch was turned before the move, and when the move ended at the old point (a large frame at its limit, 1:1, recomposed back). Then every slow press focused at the wrong place, AF-C's too.
+  - `even()` takes the point from `0x1cd92f4`. The ui calls it at every drawing, playback and menus too, and `on_ask()` before a request of any focus mode, if ours is there and `owed()` says no. `changed` is only a mark that it may be there; it goes when both are found equal, 50 ms after the last correction or later: a record may have been begun as a copy just before.
+  - Tested by `test_at_rest_both_sides_have_the_same_point_whatever_he_did`: random presses, moves, AF-L, focus switch, mode dial, list, playback, menu, magnified view, face, frame size, 1:1, grid, lever, follower gone (lens), with and without anything drawn. `LIVES=2400` were 19,200 times at rest, all right; the first version fails within the first lives. Not modelled: tasks that interrupt each other in the middle of a function, and power-off (what is stored is the menus' own).
+  - Weighed against writing only the request's own place: then nothing could stay, but every quick press measures the exposure anew, 130 ms in which a press may be lost. Not needed as long as the above holds.
+- Not done, as before: AF-ON during a half press, a half press under AF-L.
+- Shown by `af_s_quick`, `af_s_quick_on`, `af_s_quick_more`: the place in the request itself, the follower's start, the square, one move in the end. `af_s_quick_switch`, `af_s_quick_limit`: nothing of ours stays.
+
+| pressed again after [E] | before | now |
+|---|---|---|
+| 20 ms | for the firmware the button was never let go | same |
+| half press 60 to 170 ms, AF-ON 60 and 100 ms | no notice taken, Fujifilm's own | same |
+| half press 200 and 230 ms, AF-ON 150 and 200 ms, the one 200 ms after the other | **the old point** | the subject |
+| half press 245 ms, just after the move | no notice taken, as after the lever | same |
+| 260 and 300 ms, AF-ON 240 ms | the subject, the point had moved | same |
+
+The move waits for the ui to draw something: 0.1 to 0.5 s after letting go, so on another day the third row is longer or shorter. How fast the camera itself is there is not known.
 
 ## 1. The lock, and the pictures
 The menus' side keeps the state, all bytes [E unless marked]:

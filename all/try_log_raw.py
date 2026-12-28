@@ -6,8 +6,9 @@ brighter than the photo to come, so none; and the photo. What the text says is c
 import json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', 'emulator')); sys.argv = [sys.argv[0], 'RAW']
 with open(os.path.join(HERE, '..', 'emulator', 'zebra.py')) as f: source = f.read()
-begin, _ = source.split("    if CASE.startswith('HELD'):\n        import af_on")
-assert '600 - darker)' in begin and 'darker, full, register = 45,' in begin
+begin, _ = source.split("    if CASE.startswith('HELD'):\n        import af_on"); begin = begin.replace('600 - 45)', '600 - DARKER)')
+assert '600 - DARKER)' in begin
+DARKER = 45
 __file__ = os.path.join(HERE, '..', 'emulator', 'zebra.py')
 exec(compile(begin, 'emulator/zebra.py', 'exec'))
 import camera, files
@@ -32,7 +33,7 @@ check(f'the zones {sorted(zones)} and no others have a share', {k for k, x in en
 check('the shares are those in memory', [zones_of(a, f'SHARE {x}') for x in 'RGB'] == [list(x) for x in share])
 check(f'WHY 0, counted, limit of ours: {line(a, "COUNT")}', line(a, 'COUNT')['WHY'] == '0' and int(line(a, 'COUNT')['COUNTED']) < 2000 and int(line(a, 'COUNT')['OURS']) > 0 and line(a, 'COUNT')['BRIGHT'] == '0')
 check(f'nothing against it: {look}', look[1] == '0'); check('RAW and JPEG, stripes by the counts', line(a, 'SET')['RAW'] == '1' and line(a, 'ZEBRA')['BY'] == '2' and line(a, 'ZEBRA')['ALERT'] == '1')
-darker = -60; t.run(5000)
+DARKER = -60; t.run(5000)
 b_ = record('live view brighter'); look = at_rest(b_)[-1]
 check(f'the reason is that: {look}, {line(b_, "COUNT")}', look[1] == '1' and min(int(x[2]) for x in at_rest(b_) if x[2] != '-') < -5 and line(b_, 'COUNT')['BRIGHT'] == '1' and int(line(b_, 'COUNT')['GIVEN']) > 2000 and {k for k, x in enumerate(zones_of(b_, 'LAST G')) if x} == zones)
 n = len(blocks()); c.half_press(); t.run(1000); c.pin(camera.S2, False); t.run(300); c.pin(camera.S2, True); c.half_press(False); t.run(5000)
