@@ -1,0 +1,44 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "receive": {"at": "0x18be96c", "stock": ["0xebd0c47b"], "kind": "call", "to": "0xcefb60", "what": "the histogram's task waits for its next message; (task, message, ms to wait, -1 for ever). Task 0x86, core 1, priority 9, behind the follower; it has nothing else to do"},
+    "blink": {"at": "0x187b5a0", "stock": ["0xebffff7e"], "kind": "call", "to": "0x187b3a0", "what": "(is LIVE VIEW HIGHLIGHT ALERT on) to whether its paint is on in the next picture: half a second yes, half a second no. For each picture of live view"},
+    "blink_again": {"at": "0x1878d4c", "stock": ["0xeb000993"], "kind": "call", "to": "0x187b3a0", "what": "the same, when the settings of the picture change"},
+    "layer": {"at": "0xcce634", "stock": ["0xe92d48f0", "0xe28db014"], "kind": "entry", "goes_on": "0xcce63c", "what": "the layer of texts and icons has been drawn anew in its other buffer, which is shown from now on; (which screen, its width and height, buffer, ...); with HDMI the rear screen's and then HDMI's own. Task 0x58 (vglib), priority 7, core 0; paf_sub0 has the same two"}
+  },
+  "functions": {
+    "CLOCK_MS": {"at": "0xd19570", "what": "ms since the start"}
+  },
+  "values": {
+    "TIMED_OUT": {"is": -50, "what": "what the waiting gives when no message came"},
+    "LAYER_1": {"is": "0x354d000", "what": "the two buffers of the layer: 720 x 480 for the screen, 1024 x 768 for the viewfinder, one word a point: cover, blue, green, red from the lowest byte. Not cached. Emptied and drawn anew as a whole each time"},
+    "LAYER_2": {"is": "0x384d000", "what": ""},
+    "SCREEN": {"is": 0, "what": "which screen: 0 the rear one, 1 the viewfinder; others are HDMI"},
+    "FINDER": {"is": 1, "what": ""},
+    "SHOWN": {"is": "0x1de8668", "what": "the picture that was given to the screen last, for the screen and the viewfinder alike"},
+    "SHOWN_LEFT": {"is": "0x14", "what": "half words: left, top, width, height of the part that is seen, on the screen"},
+    "SHOWN_AT": {"is": "0x1c", "what": "half words: where on the screen the first point of the buffer would be; 0, 43 in the viewfinder"},
+    "SHOWN_PITCH": {"is": "0x20", "what": "half word: points from row to row"},
+    "SHOWN_PICTURE": {"is": "0x2c", "what": "the buffer: Y Y Cb Cr for two points beside each other. Cached; the picture unit writes it past the cache"},
+    "PICTURES": {"is": "0xa7d6000", "what": "the first of the seven buffers in a row of live view, 0x1cfbd80"},
+    "PICTURES_END": {"is": "0xb256000", "what": "0x180000 bytes each"},
+    "STATE_LIVE": {"is": "0x1cfb164", "what": "byte: 3, 4 live view, 5, 6 half pressed or AF-ON in AF-C, 7, 8 in AF-S; 1 none, 0xb to 0xe film. All six use the same buffers"},
+    "LIVE_FIRST": {"is": 3, "what": ""},
+    "LIVE_HELD": {"is": 5, "what": "from here to the last: half pressed or AF-ON held, screen and viewfinder, with SHUTTER AF off and with UltraTrack too (seen in the emulator)"},
+    "LIVE_LAST": {"is": 8, "what": ""},
+    "FILM": {"is": "0x1cfb269", "what": "byte, 1: the drive dial is at film"},
+    "INFORMATION": {"is": "0x1cfb273", "what": "byte: 0 the picture fills the screen, 2 only information is shown, others are smaller or two pictures"},
+    "OTHER_VIEW": {"is": "0x1cfb274", "what": "byte, not 0: another source than live view is shown"},
+    "ALERT_WISH": {"is": "0x1cfb24c", "what": "byte, not 0: live view was told to paint the alert, what blink gets"},
+    "MENU_OPEN": {"is": "0x1180b20", "what": "byte: a menu or playback is on the screen"},
+    "MODE": {"is": "0x1d6fa6c", "what": "byte: the sensor's mode"},
+    "PAINTED_00": {"is": "0xfe3fc1f9", "what": "a bit for each mode from 0 on in which the camera's own alert is painted, from its tables: its own code (0x170cda0, 0x170c560) run for all modes; not in the magnified view"},
+    "PAINTED_20": {"is": "0xfff9f3ff", "what": "from 0x20 on"},
+    "PAINTED_40": {"is": "0x1f", "what": "from 0x40 on; 0x44 is the last mode"},
+    "SETTINGS": {"is": "0x10cd5e0", "what": "the settings of the recording side, two copies that are written by turns"},
+    "SETTINGS_COPY": {"is": "0x1fa0", "what": "from one copy to the other"},
+    "SETTINGS_WHICH": {"is": "0x10c2fe0", "what": "word, 0 or 1: the copy that counts"},
+    "RAW_RECORDED": {"is": "0xb2", "what": "byte in there, 1: a RAW file is recorded, with a JPEG or alone; 0: a JPEG only. From IMAGE QUALITY and the RAW function of a button (docs/zebra.md)"}
+  }
+}
