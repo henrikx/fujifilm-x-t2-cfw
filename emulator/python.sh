@@ -8,13 +8,15 @@ if ! command -v podman >/dev/null && command -v distrobox-host-exec >/dev/null; 
   exec distrobox-host-exec env "${given[@]}" "$root/emulator/python.sh" "$@"
 fi
 out=${EMU_OUT:-$root/work/emu-out}
-mkdir -p "$out"
+mkdir -p "$out" "$root/work/emu-out"          # the second one too: nothing can be made in /proj, and it is the place where the first one appears
 # work, firmware and ref, or folders in work, may be links: they need to be there inside, too
 to() { t=$(readlink "$root/$1"); [[ $t = /* ]] && echo "$t" || realpath -ms "/proj/$(dirname "$1")/$t"; }          # where the link leads, seen from inside
 links=()
 for d in work firmware ref $([ -L "$root/work" ] || cd "$root" && find work -maxdepth 1 -type l); do [ -L "$root/$d" ] && links+=(-v "$(readlink -f "$root/$d"):$(to "$d"):ro"); done
 inside=$([ -L "$root/work" ] && to work || echo /proj/work)
-[ -z "${EMULATOR:-}" ] || links+=(-v "$(readlink -f "$EMULATOR/emu-target/release-emulator/lib_native.so"):$inside/emu-target/release-emulator/lib_native.so:ro")
+if [ -n "${EMULATOR:-}" ]; then          # the folder, not the file: an empty lib_native.so left in work/ as the place for it would look like an emulator
+  mkdir -p "$root/work/emu-target/release-emulator"; links+=(-v "$(dirname "$(readlink -f "$EMULATOR/emu-target/release-emulator/lib_native.so")"):$inside/emu-target/release-emulator:ro")
+fi
 exec podman run --rm --timeout "${WALL_SECONDS:-1200}" --security-opt label=disable --network none --cpus 2 --memory 8g -v "$root:/proj:ro" "${links[@]}" \
   -v "$(readlink -f "$out"):$inside/emu-out" \
   -w /proj -e PYTHONUNBUFFERED=1 -e PYTHONDONTWRITEBYTECODE=1 \
