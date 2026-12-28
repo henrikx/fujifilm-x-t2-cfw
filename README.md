@@ -9,6 +9,12 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 >
 > **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, also not the start by itself, which writes to other places of the flash. But if that goes wrong, the last way back is Fujifilm's update, and that does go through them. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once. PIXEL MAPPING belongs to a start without our card; what it finds is then used with ours, too.
 
+## Install with the helper
+
+**[helper/](helper/README.md)** makes the memory card for you: unpack [`xt2-helper.zip`](https://github.com/henrikx/fujifilm-x-t2-cfw/releases), open one file, and follow the pictures. It fetches Fujifilm's firmware from Fujifilm, makes first the write-locked card and then the ordinary one, and shows how to start: the card in slot 1, the **rear dial pressed in and Fn1 held** while you switch on, every time. It writes nothing to the camera.
+
+It has been tried with a pretend camera on Linux only. **Nobody has tried it on Windows or macOS**, or with a real card yet. By hand: "Build" and "Start it on the camera" below.
+
 ## The additions
 
 ![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video and the ISO in use run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
@@ -138,6 +144,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `ultratrack/` | the tracking: `follow/` (both trackings and the focus at the side, in C), `square/` (the square on the screen), `sim/` (the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal), `scene/` (rendered scenes and photographs, fetched, not included), `emulator/`, `tests/`, `docs/` |
 | `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock; `card/folder.py`: the files for a card as one set |
 | `sdstart/` | the start without buttons: the starter in flash, the cards that back up, rescue, check, install and remove. Under GPL-2.0 |
+| `helper/` | the installation helper: makes the card for the start with the buttons, in the browser |
 | `menu/`, `afmode/` | the entry in the camera's menu; the AF mode for S and C |
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
