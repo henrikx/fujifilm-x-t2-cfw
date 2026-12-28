@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The real helper out of the finished zip, beside a pretend camera, on one page in the browser: click the camera's parts and move the card. No real drive is seen, nothing real is written to.
-  python3 helper/make_helper.py; python3 helper/try/try.py [--update FWUP0010.DAT] [--address] [--model X-T3] [--firmware 4.40] [--freezes] [--state SD-ON|SDOFF|HALF|OTHER] [--other-rom] [--zip ZIP]
---update: is found in Downloads, as if fetched before. Without it the helper asks to fetch it. --address: opens nothing. Ctrl+C ends it; everything is in a folder of its own that is deleted then."""
+  python3 helper/make_helper.py; python3 helper/try/try.py [--update FWUP0010.DAT] [--address] [--model X-T3] [--firmware 4.40] [--freezes] [--state SD-ON|SDOFF|HALF|OTHER] [--other-rom] [--one-card] [--zip ZIP]
+--update: is found in Downloads, as if fetched before. Without it the helper asks to fetch it. --one-card: there is no other card to take. --address: opens nothing. Ctrl+C ends it; everything is in a folder of its own that is deleted then."""
 import argparse, json, os, shutil, sys, tempfile, threading, webbrowser, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ZIP = os.path.join(HERE, '..', '..', 'work', 'helper', 'xt2-helper.zip')
 
-def begin(to, model='X-T2', firmware='4.41', freezes=False, update=None, state='STOCK', rom=True, zip=ZIP):
+def begin(to, model='X-T2', firmware='4.41', freezes=False, update=None, state='STOCK', rom=True, zip=ZIP, one=False):
     """Unpacks the zip there, and gives (helper, the pretend camera's page, its address)."""
     with zipfile.ZipFile(zip) as z: z.extractall(to)
     home = os.path.join(to, 'home'); os.makedirs(os.path.join(home, 'Downloads')); os.environ['HOME'] = os.environ['USERPROFILE'] = home
@@ -16,7 +16,7 @@ def begin(to, model='X-T2', firmware='4.41', freezes=False, update=None, state='
     builds = recipe.Builds(os.path.join(to, 'xt2-helper', 'builds')); cards = recipe.Cards(os.path.join(to, 'xt2-helper', 'autostart'), builds); stock = b''
     if update:
         with open(update, 'rb') as f: stock = recipe.Sources(f.read())['flash']
-    c = camera.Camera(to, builds, model, firmware, freezes, cards, stock, state, rom); drives.system = lambda: c
+    c = camera.Camera(to, builds, model, firmware, freezes, cards, stock, state, rom, one); drives.system = lambda: c
 
     class Side:
         """The camera's page: `state` and `do`, behind the same door as the helper's own."""
@@ -59,9 +59,9 @@ def begin(to, model='X-T2', firmware='4.41', freezes=False, update=None, state='
     side = Side(); return helper, side, side.start()
 
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('--update'); p.add_argument('--address', action='store_true'); p.add_argument('--model', default='X-T2'); p.add_argument('--firmware', default='4.41'); p.add_argument('--freezes', action='store_true'); p.add_argument('--state', default='STOCK'); p.add_argument('--other-rom', action='store_true'); p.add_argument('--zip', default=ZIP); a = p.parse_args()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('--update'); p.add_argument('--address', action='store_true'); p.add_argument('--model', default='X-T2'); p.add_argument('--firmware', default='4.41'); p.add_argument('--freezes', action='store_true'); p.add_argument('--state', default='STOCK'); p.add_argument('--other-rom', action='store_true'); p.add_argument('--one-card', action='store_true'); p.add_argument('--zip', default=ZIP); a = p.parse_args()
     with tempfile.TemporaryDirectory(prefix='xt2-try-') as to:
-        helper, side, address = begin(to, a.model, a.firmware, a.freezes, a.update, a.state, not a.other_rom, a.zip)
+        helper, side, address = begin(to, a.model, a.firmware, a.freezes, a.update, a.state, not a.other_rom, a.zip, a.one_card)
         def show(guide):
             side.guide = guide; print(f'\nPRETEND camera and the real helper on one page:\n\n  {address}\n', flush=True)
             if not a.address: webbrowser.open(address)

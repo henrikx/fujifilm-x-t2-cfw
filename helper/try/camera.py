@@ -1,4 +1,4 @@
-"""A pretend X-T2 and two pretend cards, to try the helper without either. The cards are folders; the camera knows the card files by their sums, and shows what a camera should show. It runs no camera code, and no real drive is touched."""
+"""A pretend X-T2 and two pretend cards (or one), to try the helper without either. The cards are folders; the camera knows the card files by their sums, and shows what a camera should show. It runs no camera code, and no real drive is touched."""
 import os, random, shutil, struct, sys, time
 from xt2helper import card, drives, proof, recipe
 
@@ -24,8 +24,8 @@ LETTERS = {'green': 'GOOD', 'green_gap': 'GOOD', 'red': 'NO', 'red_blink': 'ERRO
 SAYS = {'STOCK': 'blink1', 'SD-ON': 'blink2', 'SDOFF': 'blink3', 'HALF': 'blink4', 'OTHER': 'red_fast'}
 class Camera:
     START, WORK = 2, 3                                              # seconds until the picture comes, and that a card of the automatic start works
-    def __init__(self, folder, builds, model='X-T2', firmware='4.41', freezes=False, cards=None, stock=None, state='STOCK', rom=True):
-        self.stock, self.state, self.rom, self.wrote, self.second = stock, state, rom, [], os.path.join(folder, 'second'); os.makedirs(self.second)
+    def __init__(self, folder, builds, model='X-T2', firmware='4.41', freezes=False, cards=None, stock=None, state='STOCK', rom=True, one=False):
+        self.one = one; self.stock, self.state, self.rom, self.wrote, self.second = stock, state, rom, [], os.path.join(folder, 'second'); os.makedirs(self.second)
         self.root, self.model, self.firmware, self.freezes = os.path.join(folder, 'card'), model, firmware, freezes
         self.digests = {cards.digest(n): n for n in recipe.AUTO} if cards else {}; self.digests.update({builds.digest(n): n for n in recipe.BUILDS}); self.place, self.mounted, self.shots = 'table', False, 0
         self.on, self.running, self.since, self.note, self.answer = False, 'fujifilm', 0, '', ''
@@ -62,6 +62,7 @@ class Camera:
     # the hands
     def change(self):
         """The other of the two cards."""
+        if self.one: self.note = 'You have only this one card.'; return
         if self.place == 'camera' and self.on: self.note = 'Switch the camera off first.'; return
         self.root, self.second = self.second, self.root; self.place, self.mounted, self.note = 'table', False, 'The other card.'
     def move(self, to):
