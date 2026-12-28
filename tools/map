@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""The firmware map, docs/tool-map.md: tools/map 0x10cd5e0 | "words" | --near 0x189d91c | --room"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fwmap                    # its address facts are read from the files each time; compiled, so faster than one file
+sys.exit(fwmap.main(sys.argv[1:]))

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Where a setting is kept and which code reads it, in the emulated camera (docs/tool-map.md):  tools/find-setting --open "menu left right down right" --names FINE,NORMAL
+# From the host or a distrobox; low priority, so other work goes first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ $# -gt 0 ] || { sed -n '4,/^Words/p' emulator/find_setting.py; exit; }
+out=$(readlink -f work)/tool-map/find
+run=(nice -n 19 ionice -c3 emulator/python.sh emulator/find_setting.py "$@")
+if [ -e /run/.containerenv ]; then exec distrobox-host-exec env -C "$PWD" EMU_OUT="$out" WALL_SECONDS="${WALL_SECONDS:-1200}" "${run[@]}"; fi
+EMU_OUT="$out" exec "${run[@]}"
