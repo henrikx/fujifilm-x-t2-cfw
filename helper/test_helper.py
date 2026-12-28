@@ -956,7 +956,7 @@ class AutoOne(AutoCase):
         self.go(auto_rescue_over=to('menu')); self.assertIn('RESCUE.TXT', self.on()); self.camera.move('table'); u = self.go(auto_menu=['go', 'back'], auto_rescue=lambda c: self.fail('asked again')); self.assertEqual(self.camera.wrote, ['install']); self.assertIn('auto.done', u.seen); self.assertNotIn('auto.isrescue', u.seen)
     def test_the_choice_can_be_changed(self):
         """Two, but the first card again: stopped as before. Then one, when the page comes again. And back to two: from when the other card has started."""
-        self.go(auto_rescue=lambda c: 'next', format=lambda c: 'next', picture=lambda c: 'next', auto_same=to('menu')); self.assertEqual(self.note('cards'), 'two'); self.assertEqual(self.camera.starts, ['backup']); self.camera.move('table'); u = self.go(auto_menu=['go', 'back']); self.assertEqual(self.note('cards'), 'one'); self.assertEqual(self.camera.wrote, ['install']); self.assertNotIn('auto.same', u.seen)
+        self.go(auto_rescue=lambda c: 'next', format=lambda c: 'next', picture=lambda c: 'next', auto_same=to('menu')); self.assertEqual(self.note('cards'), 'two'); self.assertEqual(self.camera.starts, ['backup']); self.camera.move('table'); u = self.go(auto_menu=['go', 'back'], auto_rescue_gone='one'); self.assertEqual(self.note('cards'), 'one'); self.assertEqual(self.camera.wrote, ['install']); self.assertNotIn('auto.same', u.seen)
         del self.camera.other; c = self.camera; c.move('table'); self.go(auto_menu=['rescue', 'back'], auto_rescue='next', auto_rescue_look=to('menu')); self.assertEqual(self.note('cards'), 'one'); c.move('table'); c.other(); u = self.go(auto_menu=['rescue', 'back'], auto_rescue='next'); self.assertEqual(self.note('cards'), 'two'); self.assertIn('auto.rescue.keep', u.seen)
         self.assertIn('RESCUE.TXT', card.listing(c.second)); c.move('table'); c.other(); u = self.go(menu=['everyday', 'quit'], which='same'); self.assertIn('auto.isrescue', u.seen)
     def test_two_said_and_the_rescue_card_put_in(self):
@@ -971,13 +971,38 @@ class AutoOne(AutoCase):
         u = self.go(auto_menu=['go', 'back'], auto_isrescue_any='one'); self.assertEqual(u.seen.count('auto.isrescue.any'), 1); self.assertEqual(self.note('cards'), 'one'); self.assertEqual(c.wrote, ['install'])
     def test_the_ordinary_way_may_use_it(self):
         self.go(auto_rescue_over=to('menu')); self.camera.move('table'); u = self.go(menu=['everyday', 'quit'], which='same'); self.assertNotIn('auto.isrescue', u.seen); self.assertEqual(self.on(), ['SHA256SUMS', 'ffboot.bin', 'ffsys.bin'])
+    def test_the_kept_rescue_card_is_not_given_up_by_one_press(self):
+        """Two cards, and then `I have only one card`: asked once more, and nothing changes before the yes."""
+        del self.camera.other; self.go(auto_rescue='next'); c = self.camera; self.assertEqual(self.note('cards'), 'two'); c.move('table'); c.other(); starts = c.starts[:]
+        u = self.go(auto_menu=['rescue', 'back'], auto_rescue_gone=to('menu')); self.assertEqual(self.note('cards'), 'two'); self.assertIn('RESCUE.TXT', self.on()); self.assertEqual(c.starts, starts); self.assertNotIn('auto.off', u.seen)
+        u = self.go(auto_menu=['rescue', 'back'], auto_rescue_gone='next'); self.assertEqual(self.note('cards'), 'two'); self.assertIn('auto.rescue.keep', u.seen); c.root_, c.second = c.second, c.root_; c.move('table')
+        u = self.go(auto_menu=['rescue', 'back'], auto_rescue_gone='one'); self.assertEqual(self.note('cards'), 'one'); self.assertIn('auto.rescue.again', u.seen); c.move('table'); u = self.go(auto_menu=['rescue', 'back']); self.assertNotIn('auto.rescue.gone', u.seen)
+        for key in 'auto.rescue.gone', 'auto.isrescue.any':
+            for lang in 0, 1: self.assertIn('RESCUE', shown(key, lang), key)
+    def test_only_one_after_all(self):
+        """Two said, and the first card put in again: the way on is on that page, and it is one card from there."""
+        self.camera.other = lambda: None; u = self.go(auto_rescue='next', format=lambda c: 'next', picture=lambda c: 'next', auto_same='one', auto_rescue_gone='one'); self.assertEqual(u.seen.count('auto.same'), 1); self.assertEqual(self.note('cards'), 'one'); self.assertTrue(self.note('started')); self.assertIn('auto.rescue.over', u.seen); self.assertNotIn('auto.rescue.keep', u.seen); self.assertEqual(self.camera.wrote, ['install'])
+    def test_no_longer_on_the_card(self):
+        """`It is on the card now` goes away with every other card that is made, also in the ordinary way, and with a rescue card that was not read back."""
+        c = self.camera; self.go(auto_rescue_over=to('menu')); self.assertTrue(self.note('there')); c.move('table'); self.go(menu=['everyday', 'quit'], which='same'); self.assertFalse(self.note('there'))
+        with self.assertRaisesRegex(AssertionError, 'have'): self.dark(auto_dark_rescue_one='have')
+        again(self); self.go(auto_rescue_over=to('menu')); self.assertTrue(self.note('there')); real = card.check; self.addCleanup(setattr, card, 'check', real)
+        def gone(*_): raise card.Gone('out')
+        card.check = gone; self.dark(card_gone=to('menu')); card.check = real; self.assertFalse(self.note('there'))
+    def test_two_and_then_one_forgets_where_it_was(self):
+        """One, two, and one again: the rescue card may be the other card."""
+        del self.camera.other; c = self.camera; self.go(auto_rescue_over=to('menu')); self.assertTrue(self.note('there')); c.move('table'); self.go(auto_menu=['rescue', 'back'], auto_rescue='next', auto_rescue_keep=to('menu')); self.assertEqual(self.note('cards'), 'two')
+        c.move('table'); self.go(auto_menu=['rescue', 'back'], auto_rescue_gone='one', card_in=to('menu')); self.assertEqual(self.note('cards'), 'one'); self.assertFalse(self.note('there'))
+    def test_dark_with_an_unsaved_copy_on_it(self):
+        """It may be the only one: also a dark camera does not get it written over."""
+        self.go(auto_check=['next', to('menu')]); c = self.camera; c.put('FLASH1.BIN', noise(proof.SIZE)); before = card.read(c.root_, 'FLASH1.BIN'); u = self.dark(auto_iscopy=to('menu')); self.assertIn('auto.iscopy', u.seen); self.assertEqual(card.read(c.root_, 'FLASH1.BIN'), before); self.assertNotIn('RESCUE.TXT', self.on())
     def test_remove(self):
         """The rescue card has started on this camera: none is made that would be written over right after."""
         self.go(); c = self.camera; c.move('table'); c.starts.clear(); u = self.go(auto_menu=['remove', 'back']); self.assertEqual(c.flash, 'SDOFF'); self.assertEqual(c.starts, ['check', 'remove', 'check'][:len(c.starts)]); self.assertNotIn('auto.have.rescue', u.seen)
         for lang, w in enumerate(('kortleseren', 'card reader')): self.assertIn(w, ' '.join(x['t'] for x in screens.fill('auto.remove', lang, u.kw['auto.remove'])['lines']))
     def test_remove_where_it_never_started(self):
         """Installed from elsewhere: made and started once, and only once."""
-        c = self.camera; c.flash = 'SD-ON'; self.go(auto_have='already'); c.move('table'); u = self.go(auto_menu=['remove', 'back'], auto_have_rescue='make', auto_word_remove='no'); at = [u.seen.index(k) for k in ('auto.have.rescue', 'auto.rescue.look', 'auto.rescue.over', 'auto.check', 'auto.word.remove')]; self.assertEqual(at, sorted(at)); self.assertEqual(c.wrote, [])
+        c = self.camera; c.flash = 'SD-ON'; self.go(auto_have='already'); c.move('table'); self.go(auto_menu=['remove', 'back'], auto_have_rescue=to('menu')); self.assertEqual(self.last.ui.seen.count('auto.have.rescue'), 1); self.last.auto.note('cards', 'one'); c.move('table'); u = self.go(auto_menu=['remove', 'back'], auto_have_rescue='make', auto_word_remove='no'); at = [u.seen.index(k) for k in ('auto.have.rescue', 'auto.rescue.look', 'auto.rescue.over', 'auto.check', 'auto.word.remove')]; self.assertEqual(at, sorted(at)); self.assertEqual(c.wrote, [])
         c.move('table'); c.starts.clear(); u = self.go(auto_menu=['remove', 'back']); self.assertNotIn('auto.have.rescue', u.seen); self.assertEqual(c.flash, 'SDOFF'); self.assertNotIn('rescue', c.starts)
     def test_dark_with_each_card_in_hand(self):
         """The rescue card is made on the one card, whatever is on it: nothing is formatted, no picture is wanted, and the pictures stay. `Yes, here it is` is not offered while another of our cards is on it."""

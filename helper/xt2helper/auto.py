@@ -3,7 +3,7 @@ Each step opens only by the proof of the one before, and the proofs are looked a
 From the moment a card that writes may be in the camera until its light has given an answer (`writing`), the only screens are those about that light, also after a new start of the helper."""
 import os, shutil, time
 from . import card, proof, recipe
-from .autoscreens import CARDS, CHECK, CONFIRM, COPY, EVERYDAY, KEEP, READS, READY, RESCUE, SHOWS, USED, WRITE
+from .autoscreens import CARDS, CHECK, CONFIRM, COPY, EVERYDAY, KEEP, READS, READY, RESCUE, SHOWS, OVER, USED, WRITE
 from .ledger import FIRST, LATER, Ledger, digest
 from .photo import photo
 from .recipe import Bad, sha
@@ -108,11 +108,15 @@ class Auto:
         return self.note('cards') == 'two' or not self.note('cards') and 'rescue' in self.ledger.holds(FIRST)
     def choose(self):
         """Asked each time that a rescue card is to be made. True: one card. From one to two only when the other card has started: until then there is no rescue card that was kept."""
-        one = self.ui.ask('auto.rescue', ['next', 'one']) == 'one'
-        if one and not self.one(): self.note('there', False)
-        if one or not self.one(): self.note('cards', 'one' if one else 'two')
+        one = self.ui.ask('auto.rescue', ['next', 'one']) == 'one' and self.single()
+        if not one and not self.one(): self.note('cards', 'two')
         if self.left and not one: self.g.out(self.left); self.left = None
         return one
+    def single(self):
+        """The user says that there is only one card. Where a rescue card may have been kept, asked once more: it would no longer be stopped from being written over. Whether it is so."""
+        if self.apart() and self.ui.ask('auto.rescue.gone', ['next', 'one']) == 'next': return False
+        if not self.one(): self.note('there', False)
+        self.note('cards', 'one'); return True
     def spare(self):
         """The rescue card is in the computer, and another card is to be made: whether it may be written over. Who was never asked, is asked now."""
         if self.one(): return True
@@ -138,12 +142,13 @@ class Auto:
         return False
 
     def may_use(self, one, name, dark, same=False):
-        """Whether our files may go on this card; otherwise says what to do, and the card is out. same: the rescue card may be the card that the others were on."""
+        """Whether our files may go on this card; otherwise says what to do, and the card is out. same: the rescue card may be the card that the others were on. 'one': it is not yet looked at with that, but from now on it may."""
         ours, _, foreign = card.sort(one.root, self.cards); rescue = self.holds(one.root, 'rescue')
         if rescue and name != 'rescue' and not self.spare(): pass
         elif self.only_copy(one.root) and not (name == 'backup' and self.retry): self.ui.ask('auto.iscopy', ['next'])           # the one of a run that failed just now is formatted away
         elif dark and foreign: self.ui.ask('auto.dark.card', ['next'])
-        elif name == 'rescue' and ours and not rescue and not dark and not same and not any(n.upper() == 'RESCUE.TXT' for n in ours): self.ui.ask('auto.same', ['next'])
+        elif name == 'rescue' and ours and not rescue and not dark and not same and not any(n.upper() == 'RESCUE.TXT' for n in ours):
+            if self.ui.ask('auto.same', ['next', 'one']) == 'one' and self.single(): return 'one'
         elif dark: return True
         elif foreign: self.g.format(one, 'foreign'); return False
         elif self.who(one.root): return True
@@ -163,11 +168,13 @@ class Auto:
         elif self.only_copy(one.root): self.ui.ask('auto.iscopy', ['next'])
         elif 'FFAUTO.BIN' in names and 'CHECK.TXT' not in names:
             if self.ui.ask('auto.isdaily', ['daily', 'other']) == 'daily': self.left = one; return 'auto.daily'
-        else: return None
+        else:
+            if self.one(): self.note('there', False)            # it is made into something else
+            return None
         self.g.out(one); return 'other'
 
     def put(self, name, room=0, dark=False, same=False):
-        """This card, read back after an unmount; it is out of the computer when this returns. A card that is still in the reader from the step before is used again. dark: the camera can't format or take a picture. same: as in may_use."""
+        """This card, read back after an unmount; it is out of the computer when this returns. A card that is still in the reader from the step before is used again. dark: the camera can't format or take a picture. same: as in may_use; gives it back, as the user may have said on the way that there is only one card."""
         g, writes = self.g, name in ('install', 'remove'); files = self.cards.files(name) if name != 'clean' else {}
         one, self.left, gone, loose = self.left, None, 0, False
         if one and not (g.there(one) and g.root(one)): one = None
@@ -176,11 +183,13 @@ class Auto:
             while True:
                 if not one: one = g.insert()
                 try:
-                    if not self.may_use(one, name, dark, same): one = None; continue
+                    fit = self.may_use(one, name, dark, same)
+                    if fit == 'one': same = True; continue
+                    if not fit: one = None; continue
                     self.had = {n for n in card.listing(one.root) if n.startswith('DCIM/')}
                     self.ui.wait('card.writing')
                     if writes: self.write({'card': name})                                   # from here on it may be in the camera, whatever happens to this program
-                    if self.one() and name != 'rescue': self.note('there', False)
+                    if self.one(): self.note('there', False)
                     loose = True; card.write(one.root, self.cards, files, room)
                     if not (self.g.system.unmount(one) and g.root(one)) and not g.again(one): one = None; continue
                     card.check(one.root, self.cards, files)
@@ -198,7 +207,7 @@ class Auto:
         if name == 'rescue' and self.one(): self.note('there', True)              # until the next card is made
         if name == 'install': self.note('install', 'begun'); self.note('before', self.ledger.facts('check').get('flash'))
         if name == 'remove': self.note('removing', True)
-        g.out(one, 'auto.out', card=CARDS[name])
+        g.out(one, 'auto.out', card=CARDS[name]); return same
 
     def back(self, look):
         """The card comes back from the camera, and `look(root)` reads it. The card stays in the reader for the next step."""
@@ -355,8 +364,7 @@ class Auto:
 
     # --- 2: the rescue card
     def rescue(self):
-        self.track(RESCUE); one = self.choose()
-        self.rescue_starts(one); self.ui.ask('auto.rescue.photo', ['next']); had = self.had
+        self.track(RESCUE); one = self.rescue_starts(self.choose()); self.ui.ask('auto.rescue.photo', ['next']); had = self.had
         while True:
             new = self.mine_back('rescue', lambda root: self.who(root, had))
             if new: break
@@ -370,21 +378,22 @@ class Auto:
         self.g.out(self.left); self.left = None; self.ui.ask('auto.rescue.keep', ['next'])
 
     def rescue_starts(self, one):
-        """Made, and seen to start in the camera. The one card is not formatted for it: it may be the everyday card, with pictures on it."""
+        """Made, and seen to start in the camera. The one card is not formatted for it: it may be the everyday card, with pictures on it. Gives whether it is the one card."""
         if not one: self.g.pages('format', 'picture')
-        self.put('rescue', same=one)
+        one = self.put('rescue', same=one)
         for tries in range(TRIES):
             if tries: self.ui.ask('auto.again', ['next'])
             self.start(bool(tries))
             if self.ui.ask('auto.rescue.look', ['yes', 'no']) == 'yes':
                 if one: self.note('started', True)
                 else: self.note('cards', 'two')
-                return
+                return one
         raise Halt('auto.rescue.never')
 
-    def again_rescue(self):
-        self.source(); one = self.choose()
-        self.rescue_starts(one); self.ui.ask('auto.off', ['next']); self.ui.ask('auto.rescue.over' if one else 'auto.rescue.keep', ['next']); return 'auto'
+    def again_rescue(self, menu=True):
+        """menu: chosen there, and not on the way to another card."""
+        self.source(); one = self.rescue_starts(self.choose()); self.ui.ask('auto.off', ['next'])
+        self.ui.ask(('auto.rescue.again' if menu and self.installed() else 'auto.rescue.over') if one else 'auto.rescue.keep', ['next']); return 'auto'
 
     # --- 3 and 5: what is in the camera
     def check(self, step=CHECK):
@@ -521,7 +530,7 @@ class Auto:
     # --- away with it
     def remove(self):
         self.source(); self.ui.ask('auto.remove', ['next'], ready=READY['remove', self.one()])
-        if not (self.one() and (self.note('started') or 'rescue' in self.ledger.holds(FIRST))) and self.ui.ask('auto.have.rescue', ['have', 'make']) == 'make': self.again_rescue()
+        if not (self.one() and (self.note('started') or 'rescue' in self.ledger.holds(FIRST))) and self.ui.ask('auto.have.rescue', ['have', 'make']) == 'make': self.again_rescue(menu=False)
         flash, path = self.check(CONFIRM); self.take(flash, path, remove=True)
         if flash == 'SDOFF': return 'auto.go'
         if flash not in ('SD-ON', 'HALF'): raise Halt('auto.remove.nothing')
@@ -564,5 +573,5 @@ class Auto:
                 if tries: ask('auto.again', ['next'])
                 self.start(bool(tries))
                 if ask('auto.dark.back', ['yes', 'no']) == 'yes':
-                    self.note('dark', 'rescue'); self.told = False; a = ask('auto.dark.saved', ['check', 'menu']); return a if a == 'menu' else 'auto.go' if a == 'check' and (self.note('install') or self.note('removing')) else 'auto.' + a
+                    self.note('dark', 'rescue'); self.told = False; a = ask('auto.dark.saved', ['check', 'menu'], over=OVER[self.one()]); return a if a == 'menu' else 'auto.go' if a == 'check' and (self.note('install') or self.note('removing')) else 'auto.' + a
             if ask('auto.dark.stop', ['again', 'menu']) == 'menu': return 'menu'
