@@ -29,7 +29,7 @@ def clouds(seed, w=1600, h=1200):
 
 class Single:
     def __init__(s, build, focus='S', chosen=1):
-        os.environ['ALL_BUILT'] = os.path.join(HERE, '..', '..', 'work', 'all-' + build)
+        os.environ['ALL_BUILT'] = os.path.join(HERE, '..', '..', build if '/' in build else 'work/all-' + build)
         import files, try_card
         s.start = try_card.Start(files.read('ffboot.bin')); s.c = c = s.start.c; s.sym = files.symbols('follower')
         s.switch(focus)
@@ -275,6 +275,22 @@ def af_s_lever(s):
     s.press(); s.turn(450, 155); s.go(100); was = s.point(); s.lever(); s.go(300)
     s.say('lever in the lock:', was, 'to', s.point())
     s.let_go(s.nearest() if s.point() == was else s.point(), moves=1 if s.point() == was else 0); s.lever(); s.go(400); s.say('after one step more', s.point()); s.round(320, 240)
+
+def af_s_again(s):
+    """Let go, and pressed again just as the point has moved, 0 to 60 ms after it (ultratrack/docs/study/point-press.md). The camera must go on: the next press asks for the focus, and from 20 ms on this one does too;
+    sooner Fujifilm's menus still wait for the point to be taken and drop the press, with the lever as well."""
+    for k, gap in enumerate((0, 10, 15, 20, 25, 30, 35, 40, 60)):
+        s.press(asks=None); s.turn(*((450, 155), (190, 325))[k % 2], 500); s.go(150)
+        was, t = s.point(), s.c.ms
+        s.buttons('')
+        while s.point() == was and s.c.ms - t < 1500: s.go(5)
+        took = s.c.ms - t; s.go(gap); asked = []
+        for wait in 1000, 1500:
+            n = s.count['requests']; s.buttons('S'); s.go(900); asked.append(s.count['requests'] - n); s.buttons(''); s.go(wait)
+        s.say(f'moved {was} to {s.point()} after {took:.0f} ms, pressed {gap} ms later: {asked} requests')
+        if s.point() == was: s.bad('the point has not moved')
+        if not asked[1]: return s.bad(f'{gap} ms after the move: the camera takes no press any more')
+        if not asked[0] and gap >= 20: s.bad(f'{gap} ms after the move: the press asks for nothing')
 
 def af_s_switch(s):
     """The focus switch turned during the lock and back; the point moved in S is where C begins."""

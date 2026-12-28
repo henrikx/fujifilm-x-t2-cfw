@@ -12,10 +12,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 long = 'long' in sys.argv
 what, build = [a for a in sys.argv[1:] if a != 'long'] + [''] * (len(sys.argv) < 3 + long)
 if build:
-    os.environ['ALL_BUILT'] = os.path.join(HERE, '..', '..', 'work', 'all-' + build)
+    os.environ['ALL_BUILT'] = os.path.join(HERE, '..', '..', build if '/' in build else 'work/all-' + build)       # with a /: that folder
 sys.argv = sys.argv[:1]
 sys.path[:0] = [os.path.join(HERE, '..', '..', d) for d in ('all', 'menu', 'card', 'emulator')]
-import camera, files, try_card, watch
+import camera, chart, files, try_card, watch
 from lens import DEPTH, FASTEST, Lens, units
 
 RECORDS, INDEX, RECORD = 0x1b569b4, 0x1b569aa, 0x159c
@@ -41,8 +41,7 @@ class Run:
         s.priority, s.stock = priority, {'active': 1} if stock else None
         s.start = None if stock else try_card.Start(files.read('ffboot.bin'))
         c = s.c = camera.Camera() if stock else s.start.c
-        with open(os.path.join(camera.ROOT, 'work/emu-py/frames/chart.bmp'), 'rb') as f:
-            c.b.set_scene_picture(bmp=f.read())
+        c.b.set_scene_picture(bmp=chart.picture())
         (c if stock else s.start).run(16500)
         if not stock:
             print(*s.start.log[-2:], sep='\n')

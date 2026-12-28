@@ -2,7 +2,7 @@
 """What a user does with the camera, in the whole emulated one: several presses in a row, at the side and in the middle, between them a full press, a burst and the AF MODE list.
 Before every build that goes to a camera: ultratrack/emulator/guide.sh. One scene alone:
 
-  emulator/python.sh ultratrack/emulator/guide.py SCENE BUILD      BUILD: the word given to all/build.sh, or stock: Fuji's firmware alone, which says whether the emulator can do the scene
+  emulator/python.sh ultratrack/emulator/guide.py SCENE BUILD      BUILD: the word given to all/build.sh, or a folder with a /, or stock: Fuji's firmware alone, which says whether the emulator can do the scene
 
 Wrong is: the camera stands still, a press without a new start, request, scan or result, one that is not in focus at the end or is at the distance of the press before (the subject
 is somewhere else at each press), a request long after letting go, a full press without a picture, a follower that tells nothing. What is made up: ours_short_search.py.
@@ -13,13 +13,14 @@ scene, build = sys.argv[1:3]
 if scene.startswith('af_s_'):                                    # UltraTrack in AF-S: single.py, a camera of its own
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import single
-    made = single.make(scene, build)
+    made = single.make(scene, build); build = os.path.basename(build).removeprefix('all-')
     print(*made[0], sep='\n')
     print(f'{build} {scene}: {"WRONG " + str(len(made[1])) if made[1] else "good"}, {made[2]} presses', made[3])
     sys.exit(bool(made[1]))
 sys.argv = [sys.argv[0], 'found', 'locked' if build == 'stock' else build]
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'emulator')]
 import ours_short_search as o
+build = os.path.basename(build).removeprefix('all-')
 IMAGE, EXPOSURE, HANDLER = 0x187f7d8, 0xc3c340, (0x57b00, 0x57d00)      # a live view image; the sensor's readout is started
 WHERE = [o.units(v) for v in (3000, 3400, 2700, 3300, 2600, 3100, 2800)]                # the subject, press by press; a depth of field is 40
 STOCK = build == 'stock'
@@ -208,7 +209,7 @@ def hold(s, what, ms, want, column=None, near=2, frame=True):
     away = [round(x) if x else 'no place' for x in drawn if x is None or abs(x - s.begun) > 40]
     if away: s.bad(f'a box of the press before: {len(away)} times, x {away[0]}, the start point {s.begun}')
 
-# With nothing but the exposure locked the emulator stops for good after some 0.4 s, at the next thing that is pressed, with Fuji's firmware as well, and the second time after any time
+# With nothing but the exposure locked the emulator stopped for good after some 0.4 s, until its lens got an iris (ultratrack/docs/study/point-press.md): so the short times here
 @buttons(False, True)
 def on_first(s):
     """AF-ON, half press added, AF-ON let go; AF-ON again in the same half press, let go again."""

@@ -18,6 +18,7 @@ Start with these four:
 - [small-subjects.md](small-subjects.md): why small subjects are hard, how the AF areas are laid out.
 - [stay-on-subject.md](stay-on-subject.md): a rule for the choice that gained little; how the boxes get to the screen.
 - [square.md](square.md): one square instead of the boxes, its delay, viewfinder and back button.
+- [point-press.md](point-press.md): a half press just after the focus point has moved.
 
 **The side of the picture, where there is no phase detection**
 - [focus-jump.md](focus-jump.md): why the focus runs away there, and how it is held.
