@@ -2,7 +2,8 @@
 """Every way through the automatic start (auto.py), against a model of the true camera and of the user: python3 helper/test_paths.py [-v]
 A search, not chance: from each screen every answer that the user could give is followed once, for every state of the camera, the helper's notes and the place in its code. The real guide.py, auto.py, ledger.py and the texts run; the card, the files on it and the copy of the flash are pretended.
 The camera: what is in flash, whether it starts by itself, only with Fn1, only with the rescue card or not at all, what the card in it does now. The user answers truly, where there are several true answers with each of them; once in a way one answer is wrong (`wrong`), or (in TWO: and) one thing goes wrong in the camera (`mishap`): the battery is flat at any moment, a card does not start, a write is refused, fails, hangs or is cut off, a reading fails.
-Not in it: two wrong answers, two cameras, cards that are mixed up, pictures without a serial number, a copy that is not good, another boot ROM; those are in test_helper.py. Of the ordinary part, only its menu and its help for a dark camera.
+Not in it: two wrong answers, two cameras, cards that are mixed up by who has two, pictures without a serial number, a copy that is not good, another boot ROM; those are in test_helper.py. Of the ordinary part, only its menu and its help for a dark camera.
+One card or two (`single`): with one, the rescue card is gone (`kept`) as soon as another card is made; the user may say the wrong number once.
 What must hold is in `Walk.screen` and `Walk.ends`; what a screen says, in CLAIMS."""
 import collections, functools, gc, json, multiprocessing, os, re, shutil, sys, tempfile, types, unittest
 from test_helper import AutoCase, Case, AutoUser, exif, result
@@ -12,8 +13,8 @@ SHOT, ONE = exif(serial='61A12345'), types.SimpleNamespace(root='/pretend', text
 CAMERA, WRITERS = auto.photo(SHOT)['camera'], ('install', 'remove')
 
 class World:
-    """The true camera. run: what it runs now, None is off or dark. phase: of the card in it. hand: the card made last. norm: how the last start without buttons went."""
-    START = dict(flash='STOCK', health='ok', flat=False, run=None, phase='', then='', card=None, hand=None, english=True, foreign=False, colour=True, copies=1, norm=None, fn1=None, saved=None, result='', saw='', wrong=0, mishap=0, chose=False, read=0, removes=False, always=False)
+    """The true camera. run: what it runs now, None is off or dark. phase: of the card in it. hand: the card made last. norm: how the last start without buttons went. single: the user has one card. kept: there is a rescue card."""
+    START = dict(flash='STOCK', health='ok', flat=False, run=None, phase='', then='', card=None, hand=None, english=True, foreign=False, colour=True, copies=1, norm=None, fn1=None, saved=None, result='', saw='', wrong=0, mishap=0, chose=False, read=0, removes=False, always=False, single=False, kept=False)
     def __init__(self, **k): self.__dict__.update(self.START, **k)
     def copy(self): w = World.__new__(World); w.__dict__ = self.__dict__.copy(); return w
     def key(self): return tuple(self.__dict__.values())
@@ -111,6 +112,9 @@ def truth(key, answers, w):
     if key == 'trouble': return {'back'} if lit and not w.writing() else {'dark', 'back'}          # the button says dark or frozen, and a card that writes shows nothing that moves
     if key == 'auto.menu': return set(answers) - ({'already'} if w.flash == 'STOCK' else set()) - ({'remove'} if not w.removes else set())
     if key == 'auto.have': return {'new'} if w.flash == 'STOCK' else {'new', 'already'}
+    if key == 'auto.rescue': return {'one' if w.single else 'next'}
+    if key == 'auto.isrescue.any': return {'one'} if w.single else {'next'}
+    if key in ('auto.have.rescue', 'auto.dark.rescue', 'auto.dark.rescue.one') and w.single and not w.kept: return {'make'}
     if key == 'auto.ever': return {'maybe'} if w.flash != 'STOCK' or such else {'never', 'maybe'}
     if key == 'auto.dark.which': return {'maybe'} if such else {'no', 'maybe'}
     if key == 'auto.dark.orange': return yes(w.light() == 'orange')
@@ -161,11 +165,16 @@ class Walk:
     def pretend(self):
         g, a = self.g, self.a; self.L.save = lambda: None; sums = {}; self.L.digest = lambda path: sums.get(path) or sums.setdefault(path, ledger.digest(os.path.join(self.mine, path)));          # a file here always has the same in it
         facts = collections.defaultdict(lambda: None); g.state = facts; g.writable = lambda: True; g.date = lambda: '-'
-        a.source = lambda: a.cards.__dict__.update(sources={'flash': b''}); a.cards.files = lambda name: {'name': name}; a.may_use = lambda *_: True
+        a.source = lambda: a.cards.__dict__.update(sources={'flash': b''}); a.cards.files = lambda name: {'name': name}
+        def may_use(one, name, dark, same=False):                          # of the one card; before the rescue card who said two has formatted it, so that it is not known for the first
+            if not self.w.single or not self.w.kept or name == 'rescue' or a.spare(): return True
+            a.g.out(one); return False
+        a.may_use = may_use
         def insert(): self.wait('card.in'); self.w.off(); self.w.card = None; return ONE
         g.insert = insert; g.there = lambda one: True; g.root = lambda one: one.root; g.system = types.SimpleNamespace(unmount=lambda one: True, drives=lambda: []); g.out = lambda one, key='card.out', **kw: self.wait(key, **kw)
         def write(root, cards, files, room=0):
             self.w.hand, self.w.result = files.get('name', 'clean'), ''
+            if self.w.hand == 'rescue' or self.w.single: self.w.kept = self.w.hand == 'rescue'
             if self.w.hand == 'install' and not (self.L.all(auto.FIRST) and self.w.flash in ('STOCK', 'HALF') and not a.note('barred')): self.fault('the install card without its proofs')
         auto.card = types.SimpleNamespace(Gone=card.Gone, Foreign=card.Foreign, Full=card.Full, listing=lambda root: {}, write=write, check=lambda *_: None)
         def back(name, look):
@@ -218,6 +227,8 @@ class Walk:
         self.keys.add(key); w = self.w; self.trail.append(key); text = self.text = said(key, repr(kw), kw, answers)
         if w.writing() and (says_off(text) or key == 'card.in'): self.fault('told to switch off while it writes')
         if not w.wrong and key in CLAIMS and not CLAIMS[key](w): self.fault('not true')
+        if not w.wrong and not w.kept and ('rescue card lies ready' in text or 'Keep the rescue card' in text and w.single): self.fault('there is no rescue card')
+        if key == 'auto.dark.rescue.one' and ('have' in answers) > w.kept: self.fault('another card taken for the rescue card')
         if key == 'auto.what' and not w.chose and w.flash == 'STOCK': self.fault('led to the offer to install')
     def ask(self, key, answers, **kw):
         if self.closed: raise Closed
@@ -263,6 +274,8 @@ class Walk:
                 x.saw = x.light() if key in ('auto.light.install', 'auto.light.remove', 'auto.light.any') else x.saw if hang or key.startswith('auto.read') else ''
                 if key == 'menu' and name == 'auto': x.chose = True
                 if key == 'auto.dark.rescue' and name == 'have': x.hand = 'rescue'
+                if key == 'auto.dark.rescue.one' and name == 'have': x.hand = 'rescue'
+                if key == 'auto.rescue' and name == 'one': x.single = True
                 add(name, x)
         if not self.hold and key not in ('menu', 'bye'): add('go menu', w.copy())
         if key != 'bye' and self.dark and (w.run in (None, 'frozen') or w.writing()): add('go dark', w.copy())
@@ -317,8 +330,11 @@ FAULTS = 'fn1', 'rescue', 'dead', 'silent'
 WAYS = {'nothing written': {}, 'menu in another language': dict(foreign=True, late=True), 'colours alike': dict(colour=False, late=True), 'two copies': dict(copies=2, late=True), 'two readings fail': dict(read=2), 'ordinary card, frozen': dict(run='frozen', phase='green', card='ordinary'), 'ordinary card, frozen, orange': dict(run='frozen', phase='orange', card='ordinary'), 'never written, dead': dict(health='dead'), 'battery flat': dict(flat=True), 'never written, starts only with the rescue card': dict(health='rescue', always=True), 'half elsewhere, starts only with the rescue card': dict(flash='HALF', health='rescue', always=True),
         'written elsewhere': dict(flash='SD-ON', removes=True), 'half elsewhere': dict(flash='HALF', removes=True), 'removed elsewhere': dict(flash='SDOFF'), 'writes, from elsewhere': dict(run='install', card='install', phase='writing', then='green'), 'hangs, from elsewhere': dict(run='install', card='install', phase='hang')}
 WAYS.update({f'installed here, then {h}': dict(health=h, late=True) for h in FAULTS if h != 'dead'}); WAYS.update({f'written elsewhere, {h}': dict(flash='SD-ON', health=h, removes=True) for h in FAULTS})
+WAYS.update({'one card': dict(single=True), 'one card, two copies': dict(single=True, copies=2, late=True), 'one card, two readings fail': dict(single=True, read=2, late=True), 'one card, the rescue card from elsewhere': dict(single=True, kept=True, late=True), 'one card, written elsewhere': dict(single=True, flash='SD-ON', removes=True), 'one card, written elsewhere, rescue': dict(single=True, flash='SD-ON', health='rescue', removes=True), 'one card, half elsewhere': dict(single=True, flash='HALF', removes=True)})
+WAYS.update({f'one card, installed here, then {h}': dict(single=True, health=h, late=True) for h in FAULTS if h != 'dead'})
 TWO = 'the install card is in the camera'            # here a mishap and a wrong answer in one way
 WAYS[TWO] = dict(card='install', chose=True, notes=dict(agreed=True, ever=True, made=True, install='begun', before='STOCK', writing={'card': 'install'}))
+WAYS['one card: ' + TWO] = dict(WAYS[TWO], single=True, notes=dict(WAYS[TWO]['notes'], cards='one', there=False, started=True))
 def search(name, budget=0):
     case = AutoCase('go'); case.setUp()
     try: return Walk(name, case.folder, budget or 1 + (name == TWO), **WAYS[name]).run()
