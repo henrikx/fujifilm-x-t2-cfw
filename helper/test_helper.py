@@ -577,10 +577,22 @@ class AutoProofs(AutoCase):
         two = bytearray(self.holes()); two[proof.ADJUSTMENTS_END - 1] ^= 1; self.camera.copies = [self.holes(), bytes(two)]
         u = self.none(menu=('auto', 'auto', 'quit'), auto_menu=['go', 'back']); self.assertEqual(u.seen.count('auto.bar.copies'), 2); self.assertEqual(self.camera.starts, ['backup'] * 2)
     def test_no_to_what_nobody_can_know(self): self.camera.copies = [self.holes()] * 2; self.assertNotIn('auto.rescue', self.none(auto_backup_agree='no').seen)
-    def test_zeros_always_ask(self): self.camera.copies = [self.holes((0x3950000, 0x3960000), with_=b'\0')]; u = self.none(); self.assertIn('auto.backup.ask', u.seen); self.assertEqual(self.camera.starts, ['backup'])
+    ZEROS = (0x3950000, 0x3970000)
+    def test_zeros_that_stay_where_they_are(self):
+        """As with ff: one copy alone is not enough, and with a second one that agrees the user still has to say yes."""
+        d = self.holes(self.ZEROS, with_=b'\0'); self.assertEqual(proof.verdict([(d, d)], STOCK), 'SECOND'); self.camera.copies = [d, d]
+        u = self.go(); self.assertEqual(self.camera.starts[:3], ['backup', 'backup', 'rescue']); at = [u.seen.index(k) for k in ('auto.backup.empty', 'auto.backup.agree', 'auto.rescue')]; self.assertEqual(at, sorted(at)); self.assertEqual(self.camera.wrote, ['install']); again(self)
+        self.camera.copies = [d, d]; self.assertNotIn('auto.rescue', self.none(auto_backup_agree='no').seen)
+    def test_zeros_that_move(self):
+        """Moved, longer, or ff the second time: no installation."""
+        for other, fill in ((0x3951000, 0x3971000), b'\0'), ((0x3950000, 0x3971000), b'\0'), (self.ZEROS, b'\xff'):
+            self.camera.copies = [self.holes(self.ZEROS, with_=b'\0'), self.holes(other, with_=fill)]; u = self.none(); self.assertIn('auto.bar.copies', u.seen); self.assertEqual(self.camera.starts, ['backup'] * 2); again(self)
+    def test_zeros_and_no_second_copy(self):
+        """The helper is left there: the next time it begins with the first copy again."""
+        self.camera.copies = [self.holes(self.ZEROS, with_=b'\0')]; self.assertNotIn('auto.backup.good', self.none(auto_backup_empty=to('menu')).seen); self.assertEqual(self.last.auto.ledger.holds(auto.FIRST), [])
     def test_from_how_much_on_it_is_empty(self):
         A = proof.ADJUSTMENTS + 0x90000; v = lambda d, n=1: proof.verdict([(d, d)] * n, STOCK); d = flash()
-        for size, fill, want in (0xf000, b'\xff', 'GOOD'), (0x10000, b'\xff', 'SECOND'), (0x130000, b'\xff', 'SECOND'), (0xf000, b'\0', 'GOOD'), (0x10000, b'\0', 'ASK'): self.assertEqual(v(self.holes((A, A + size), with_=fill)), want, (size, fill))
+        for size, fill, want in (0xf000, b'\xff', 'GOOD'), (0x10000, b'\xff', 'SECOND'), (0x130000, b'\xff', 'SECOND'), (0xf000, b'\0', 'GOOD'), (0x10000, b'\0', 'SECOND'): self.assertEqual(v(self.holes((A, A + size), with_=fill)), want, (size, fill))
         d = self.holes((A, A + 0x10000)); self.assertEqual(v(d, 2), 'GOOD'); self.assertEqual(proof.verdict([], STOCK), 'NOT GOOD'); self.assertEqual(proof.verdict([(d, d), (d, d[:-1])], STOCK), 'NOT GOOD')
     def test_the_check_and_the_copy_are_of_the_same_camera(self):
         """One picture after the light, on the same card: two cameras can't be mixed."""

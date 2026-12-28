@@ -256,7 +256,6 @@ class Auto:
         pairs, paths = [self.copied()], []
         self.kept(pairs[0], paths); word = proof.verdict(pairs, stock); kb = proof.blank(pairs[0][0]); folder = os.path.dirname(paths[0])
         if word == 'CHANGED': self.note('ever', True); raise Halt('auto.backup.changed')
-        if word == 'ASK': raise Halt('auto.backup.ask', kb=kb, folder=folder)
         if word == 'SECOND':
             self.ui.ask('auto.backup.empty', ['next'], kb=kb); pairs.append(self.copied()); self.kept(pairs[1], paths); word = proof.verdict(pairs, stock)
             if word != 'GOOD': self.bar('copies')
