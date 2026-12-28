@@ -10,10 +10,11 @@ if not os.path.exists(os.path.join(BUILT, 'follower.bin')):
 with open(os.path.join(BUILT, 'follower.sym')) as f: SYM = {n: int(a, 16) for a, _, n in map(str.split, f)}
 with open(os.path.join(BUILT, 'follower.bin'), 'rb') as f: CODE = f.read()
 CALLED = {'start': 0x18879d0, 'stop': 0x1887a4c, 'runs': 0x1887b70, 'end': 0x17b059c, 'setting': 0xb510b8, 'all_points': 0xc1d6ac, 'event': 0xbf9df4, 'way': 0xc1d8b0, 'clock': 0xd19570,
-          'kind': 0x1731c44, 'give': 0x1769a44, 'frame_message': 0x1875228}
+          'kind': 0x1731c44, 'give': 0x1769a44, 'frame_message': 0x1875228, 'on': 0x15f28b4, 'send': 0x1731234, 'focus': 0x1634290}
 FOCUS_MODE, POINT, HALF, AF_ON, AF_L, CHOSEN, DRIVE, MOVIE_VIEW, VALUE, FACES, ZOOM = 0x119f2bc, 0x119f2e8, 0x1193f76, 0x121ac55, 0x121ac56, 0x119357e, 0x119f25c, 0x1cfb269, 0x120d8a4, 0x1daea7c, 0x119f785
 MESSAGE, RESULT, OUT, STACK, END = 0x1c6dc00, 0x1c00000, 0x2d00000, 0x2f00000, 0x2e00000
 MARK, LEVER = 0x5afe, 0x33
+ASKED, FOUND, REQUEST, OUTCOME = 0x1cf9cd0, 0x121a1d5, 0x1c10000, 0x10c7600
 
 class Camera:
     def __init__(s, **changes):
@@ -47,6 +48,13 @@ class Camera:
     def result(s, focused=True, kind=0, by='on_single_result'):
         s.uc.mem_write(RESULT, bytes((1, 1, 0, 0) if focused else (0, 0, 2, 2)) + bytes(0x1b0)); s.answers['kind'] = kind
         s.call(by, RESULT); return s.new()
+    def ask(s, what, message=0x3d, mode=2):
+        """The recording side takes a request for a focus mode and sends it: that mode, whether the firmware may tell that nothing is in focus, and the parts of the request."""
+        s.uc.mem_write(ASKED, bytes((message, what)) + bytes(9) + bytes((mode,)))
+        s.call('on_ask'); assert s.new() == [('on', message)] or s.uc.reg_read(A.UC_ARM_REG_PC) == END
+        s.call('on_no_focus', 5, 5); told = s.new()
+        s.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, 15)); s.call('on_send', 6, REQUEST, 0x2c); assert s.new() == [('send', 6)]
+        return s.get(ASKED + 11), told == [('focus', 5)], s.get(REQUEST + 8, 'I')
     def follow(s, at=(320, 240), face=0):
         """The frame task and the follower take the start, one frame."""
         s.uc.mem_write(MESSAGE, bytes(0x60)); s.put(MESSAGE + 0x3d, face); s.uc.mem_write(MESSAGE + 0x48, struct.pack('<2i', *at))
@@ -229,3 +237,38 @@ def test_the_screen_s_own_function_is_called_as_before():
         uc.emu_start(SYM['hook_screen'], 0x24c0380, count=2000)
         assert (uc.reg_read(A.UC_ARM_REG_PC), uc.reg_read(A.UC_ARM_REG_R0), uc.reg_read(A.UC_ARM_REG_SP), uc.reg_read(A.UC_ARM_REG_R4)) == (0x24c0380, answer, STACK, 0x26)
         assert (uc.reg_read(A.UC_ARM_REG_CPSR) >> 30 & 1) == (answer == 1)
+
+HALF_PRESS, PICTURE, BUTTON = 0, 1, 16                                  # what the menus ask for
+AS_EVER, NOT_FOCUSED = (2, True, 15), (0, False, 15)                    # on_send() touches AF-ON's only: for the others the firmware goes by the focus mode
+def by_button(**kw):
+    """AF-ON holds the focus."""
+    c = Camera(**kw); c.put(HALF, 0); c.put(AF_ON, 2); c.put(FOUND, 2); c.put(OUTCOME, 2); assert c.result(kind=10) == [START]; c.follow(); return c
+
+def test_a_half_press_while_af_on_holds_does_not_focus_and_nor_do_its_pictures():
+    c = by_button(); c.square(450, 155)
+    for _ in range(3): assert c.ask(HALF_PRESS) == NOT_FOCUSED and c.ask(PICTURE) == NOT_FOCUSED
+    c.put(HALF, 1); c.put(AF_ON, 1); c.put(FOUND, 0); assert c.ask(PICTURE) == NOT_FOCUSED         # AF-ON let go, the half press holds on
+    c.asked(); assert c.moved() == (6, 4)
+    c.put(HALF, 1); assert c.ask(HALF_PRESS) == AS_EVER and c.ask(PICTURE) == AS_EVER              # and the next one is an ordinary one
+def test_also_before_the_follower_has_its_first_picture():
+    c = Camera(); c.put(AF_ON, 2); c.put(FOUND, 2); c.put(OUTCOME, 2); c.result(kind=10); assert c.ask(HALF_PRESS) == NOT_FOCUSED
+    c.call('single_press'); assert c.ask(HALF_PRESS) == NOT_FOCUSED
+def test_af_on_asked_for_again_after_a_picture():
+    c = by_button(); assert c.ask(BUTTON) == (0, False, 3)
+    c.put(FOUND, 1); assert c.ask(BUTTON) == AS_EVER                                               # pressed anew
+    c = by_button(); c.put(AF_ON, 1); assert c.ask(BUTTON) == AS_EVER
+
+@pytest.mark.parametrize('at, v', ((AF_ON, 1), (FOUND, 0), (FOUND, 1), (OUTCOME, 1), (OUTCOME, 0), (CHOSEN, 0), (ZOOM, 3), (DRIVE, 0x2c), (MOVIE_VIEW, 1), (FOCUS_MODE, 1), (FOCUS_MODE, 5), (FOCUS_MODE, 3)))
+def test_a_half_press_focuses_in_every_other_case(at, v):
+    c = by_button(); c.put(at, v)
+    for what in HALF_PRESS, PICTURE, BUTTON: assert c.ask(what) == AS_EVER
+def test_a_half_press_focuses_when_nothing_of_ours_follows():
+    c = Camera(); c.put(AF_ON, 2); c.put(FOUND, 2); c.put(OUTCOME, 2); assert c.ask(HALF_PRESS) == AS_EVER
+    c = Camera(x=(FACES, 1)); c.put(AF_ON, 2); c.put(FOUND, 2); c.put(OUTCOME, 2); c.result(kind=10); assert c.ask(HALF_PRESS) == AS_EVER
+    c = by_button(); c.let_go(); c.put(AF_ON, 2); assert c.ask(HALF_PRESS) == AS_EVER             # a new one that found nothing, before the last one's end is seen
+def test_the_switch_turned_in_a_half_press_that_only_metered():
+    c = by_button(); c.ask(HALF_PRESS); c.put(FOCUS_MODE, 5); assert c.ask(PICTURE, mode=5) == (5, True, 15)
+def test_other_messages_and_requests_are_left_alone():
+    c = by_button(); c.ask(HALF_PRESS)
+    assert c.ask(HALF_PRESS, message=0x11)[0] == 2
+    for what in 3, 5, 6, 8, 9, 10, 12, 13, 15: assert c.ask(what)[0] == 2

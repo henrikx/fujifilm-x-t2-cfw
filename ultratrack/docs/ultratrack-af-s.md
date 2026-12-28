@@ -2,7 +2,7 @@
 
 **[R]** read, **[E]** run in the full emulator, **[I]** concluded, **[A]** assumed. The study came first (sections 1 to 6), then the code (this section and the next).
 
-**It runs on the camera tried since 27 December 2026**, one X-T2 with 4.41: a short try of UltraTrack in AF-S works there. All else on this page comes from the emulator. Not shown on a camera yet: holding it upright with STORE AF MODE BY ORIENTATION, the different displays, and the rest of "Only the camera can show" below.
+**It runs on the camera tried since 27 December 2026**, one X-T2 with 4.41: a short try of UltraTrack in AF-S works there, and since 28 December so does a half press while AF-ON holds (section 5), in a build that also has other changes. All else on this page comes from the emulator. Not shown on a camera yet: holding it upright with STORE AF MODE BY ORIENTATION, the different displays, and the rest of "Only the camera can show" below.
 
 ## Answer
 - **It works in the emulator** [E]: focus with half press or AF-ON in AF-S single point, recompose, our square stays on the subject, the lens gets no order; on letting go the focus point is moved to the subject and the next focus is made there.
@@ -17,6 +17,7 @@
 |---|---|---|
 | AF | `on_result()`, and two more callers of the result, `0x176e144` and `0x1771c00` (`on_single_result()`) | "in focus", request of kind 0 or 10, AF-S single point (`0x119f2bc` = 2), chosen, no movie, no face the focus was given (`0x1daea7c`), not magnified (`0x119f785` = 0), something held: `0x18879d0` starts the follower at the point. In the emulator the results of AF-S come through `0x176e144` |
 | AF | `0x178dfb0`, `0x1754364`: `bl 0x17b059c`, the end of the lock (`on_end()`) | goes on while AF-L is on (`0x121ac56` = 2), else as ever; notes when |
+| recording side | `0x163fe00` (`on_ask()`), `0x1640004` (`on_no_focus()`), `0x1730030` (`on_send()`) | a half press while AF-ON holds the focus only meters, its pictures too (section 5) |
 | follower | `begin()`, after a frame | the kind of message is set to 2; first and last place of the square are kept |
 | ui | `0x24f8f90`, the frame of the focus point (`hook_frame` in `ultratrack/square/`) | our square instead of it, kinds 2 and 3; and `single_tick()` |
 | ui | `0x24c0378`, before any screen is drawn (`hook_screen`) | `single_tick()` too: with INFO OFF and the information display no frame is drawn at rest. Only for the numbers of the shooting views |
@@ -25,6 +26,7 @@
 
 - **`single_tick()` does the end:** when the follower has stopped and the square was more than 11 pixels (half a step) from where it started, send the event; again every 100 ms, 10 times at most, nothing later than 5 s after letting go (playback, menu), nothing if you moved the point yourself, turned the switch or changed the mode. **One move per release**: the first answer ends it.
 - **What the firmware doesn't end, `end_ours()` does**, whatever is drawn, playback and menus too: a lock that AF-L had taken over; a follower whose start came to the frame task after the button was let go (the firmware's end finds nothing running then), stopped 200 ms after the end, and again every 200 ms if it still runs. If nothing was drawn while AF-L was let go, the 5 s count from when it was last seen to hold: rather no move than a late one.
+- **A half press while AF-ON holds the focus, with SHUTTER AF on, does not focus** (2026-12-28, after a try on the camera: the square jumped back to the focus point). Metering, exposure lock and pictures as ever. The rule for letting go: **the lock ends with the last button.** Shutter first: AF-ON holds on, and he can press again as often as he likes. AF-ON first: the half press holds the focus and the square until it is let go, and can still take pictures. Then one move of the point, as after any lock. Details: section 5.
 - **The magnified view** (`0x119f785`, 0 at rest, 3 magnified): nothing starts in it, a move that waits is dropped, and magnified during a lock the follower stops and the point stays.
 - **A burst ends the follower:** it is started again at the last place, at most every 300 ms, while something is held.
 - **The choice** is a byte of the stored settings, +0xd02: 1 = ours in AF-S, anything else plain single point. The rest of the firmware sees single point. Copies: `0x119357e` in use, `0x1194ca2` confirmed, `0x122134e` for flash; whoever writes it by hand writes all three. AF-C has its own byte, +0xd00.
@@ -40,7 +42,10 @@
 | scene | what |
 |---|---|
 | `af_s_turns` | five presses, each from the point the last one left |
-| `af_s_af_on`, `af_s_af_l` | AF-ON, half press while AF-ON holds; AF-L takes the lock over |
+| `af_s_af_on` | AF-ON; half presses while it holds, short and long, letting go in both orders and at once: no focusing, the square stays and stays green |
+| `af_s_af_on_photo` | the same with pictures: full press straight through, from the half press, after AF-ON was let go, bursts; priority on FOCUS and RELEASE |
+| `af_s_af_on_fails` | AF-ON finds no focus: a half press focuses as ever, also when the AF-ON before had found it |
+| `af_s_af_l` | AF-L takes the lock over |
 | `af_s_short`, `af_s_full` | let go while it searches, very short presses; full press at once, picture in the lock, burst |
 | `af_s_menus`, `af_s_displays` | playback and menu in the lock and right after it; all four displays |
 | `af_s_lever`, `af_s_switch` | the lever in the lock (Fujifilm does nothing either); the focus switch turned in the lock; S, C, S |
@@ -58,13 +63,15 @@ Unit tests: `ultratrack/tests/test_single.py`, `tests/test_menu_single.py`; `SQU
 - Which caller gives AF-S's results there, by phase detection and by contrast.
 - The viewfinder.
 - **Holding the camera upright, with STORE AF MODE BY ORIENTATION, and turning it during the lock: could not be shown.** The emulated camera has no position sensor. With the setting for the position written by hand one way round works, the other gives no half press at all, and which of the stored points is moved was not seen. To try on the camera: focus lying, turn upright, let go; the point belongs in the position you let go in, and the other position's point should be untouched.
+- **The half press while AF-ON holds** with a real lens and real measurements: that the lens stands still at the half press and in the picture, and the pictures are sharp where AF-ON focused. In the emulator the firmware's order to the lens is 0 steps from where it is.
 - That the lever's event is taken as quickly as here (next section).
 
 ### Known limits
 - **Pressed again too soon, the focus is at the old point:** the move takes about 0.2 s from letting go (drawing, event, settings) [E]. Up to some 0.1 s after letting go Fujifilm's firmware takes no new press at all, ours or not. **What to do: let go, wait until the frame has jumped to the subject (a quarter of a second), press.** Not shortened: sent at once the event could reach playback or a menu that is just coming up.
 - In the emulator the live view stands still after a half press in the magnified view, with Fujifilm's firmware alone too, so what follows it was not seen.
 - **Face detection on:** without a face as ever. With one, Fujifilm focuses on the face wherever it is, so nothing of ours starts and the point stays.
-- **A half press while AF-ON holds, with SHUTTER AF on, focuses anew at the old point** (Fujifilm's own, section 5), and ours starts there anew. For AF-ON with recomposing, SHUTTER AF off in AF-S.
+- **AF-ON pressed while a half press holds focuses anew at the old point**, as Fujifilm's firmware does, and ours starts there anew: AF-ON is taken as "focus now". Also when AF-ON was let go during the half press and is pressed again.
+- **A half press in the first moment of AF-ON**, before the firmware says that the focus is found (`0x121a1d5` = 2), focuses as ever. Nothing is recomposed by then.
 - After playback the emulated camera takes no half press until the third one, with ours chosen or not.
 - Good when run by hand, not in a scene: AF-L as a switch, 16:9, and 1:1 (there the firmware's own limits keep the point within 8 columns). Not run: ALL in the list with ours chosen (counts as single point with the last choice).
 
@@ -76,7 +83,7 @@ The menus' side keeps the state, all bytes [E unless marked]:
 | half press held | `0x1193f76` (setting 0x42a) | 1 from the press to letting go [R] |
 | AF-ON | `0x121ac55` | 1 off, 2 held |
 | AF-L | `0x121ac56` | 1 off, 2 locked |
-| focus status, **for AF-ON only** | `0x121a1d5` | 0 none, 1 searching, 2 locked. Stays 0 in a half press |
+| focus status, **for AF-ON only** | `0x121a1d5` | 0 none, 1 searching, 2 the focusing is over, **also when it found nothing** [E]. Stays 0 in a half press |
 | result of the last measurement | `0x10c7600` | 0 none, 1 failed, 2 in focus. **Stays 2 after letting go**, so it does not say "locked" |
 
 The firmware has no function for all three. `0x25018cc` answers "AF-L or AF-ON" for the screen [R].
@@ -84,7 +91,7 @@ The firmware has no function for all three. `0x25018cc` answers "AF-L or AF-ON" 
 | what holds | what happens [E] |
 |---|---|
 | half press, SHUTTER AF on | request of kind 0, result; on letting go `0x14e84f8`, and the AF task calls its "end the follower" `0x17b059c` |
-| half press, SHUTTER AF off (AF-S) | only meters: no request, so nothing starts [R; seen in AF-C, `all/af_on.py`]. Changing the setting alone in memory had no effect here, so AF-S was **not run** |
+| half press, SHUTTER AF off (AF-S) | only meters: no request, so nothing starts [R; seen in AF-C, `all/af_on.py`]. Chosen in the menu (stored byte +0x697 = 1, AF-C +0x698) the emulated camera sends the same request in AF-S as with ON, before and after turning the switch [E], so what OFF does in AF-S **can't be seen here** |
 | AF-ON (AF-L button set to it) | request of **kind 10**, result; on letting go `0x14fccec`, then `0x17b059c` too |
 | half press, then AF-L, half press let go | the lock stays on, the frame stays green. But `0x17b059c` is called at the half press's end already |
 | AF-L alone | locked **without focusing**; the result goes to 0, the frame is white. A half press during it still focuses |
@@ -125,7 +132,13 @@ In the 640 wide working picture one step is 22.4 pixels both ways [E: start (6, 
 ## 5. Does it disturb the lock?
 - **Following:** no request, no change of the result [E]. A picture in the middle: taken, the follower went on (2 pictures in the 0.5 s around it, then 41 in 1.5 s) [E].
 - **After that picture the camera makes a request of kind 9**, with the half press still held [E]. It must not start the tracking anew.
-- **A half press while AF-ON holds, with SHUTTER AF on, focuses again, on the old point** [E]. That is Fujifilm's own, but after recomposing the old point is beside the subject. Whoever uses AF-ON for this wants SHUTTER AF off.
+- **A half press while AF-ON holds, with SHUTTER AF on, focuses again, on the old point** [E: Fujifilm's own; on the camera tried, with ours, the square jumped]. After recomposing that point is beside the subject. **With ours running it is held back:**
+  - The menus ask the recording side with message 0x3d, noted at `0x1cf9cd0`: +1 what for (0 half press, 1 picture, 16 AF-ON), +11 the focus mode (0 is MF) [R, E]. `0x163ff80` makes the AF task's request of it (message 0x1490, 0x2c bytes): word +8 has the parts, 4 and 8 for focusing, 1 and 2 without. For focus mode 0 it leaves out 4 and 8: 3 for the half press and 2 for the picture, in place of 15 and 14 [R, E].
+  - `on_ask()` writes 0 in +11, for this one request, when AF-ON holds (`0x121ac55` = 2), has found the focus (`0x121a1d5` = 2 and the last measurement `0x10c7600` = 2), ours follows and nothing has ended. So a half press goes **the way of manual focus**, all of it Fujifilm's code: the same requests and orders as with the switch at M [E]. The byte is written anew at each request; no setting is touched. The pictures of such a half press go the same way, also once AF-ON is let go.
+  - **After a picture with the shutter button let go, the firmware asks for AF-ON's focus again** (what for 16, and AF-ON is already noted as held; at a new press it isn't yet) [E]. That would jump just the same. The focus mode doesn't count for AF-ON there, so `on_send()` leaves out 4 and 8 itself, as the firmware does with adjustment 0x57e5 at 2 [R].
+  - In MF the firmware tells at the start of the request that nothing is in focus (`0x1634290(5, 5)` puts 0 in `0x10c7600`): the square turned white. `on_no_focus()` leaves that out, so it stays 2, the square and the dot green, and the shutter's check `0x14ef7b4` passes with priority on FOCUS (it would with 0, too [R]). It waits for no result of the half press.
+  - The picture's notes for the focus (Fujifilm's part of the EXIF data) are the same as after an ordinary half press, but for the picture's number [E].
+  - A button event that is lost: everything is decided anew at each half press, and nothing waits.
 - **Moving the point during the lock** was not shown to be harmless: in the run for it the half press was not taken (above). Not needed. With INTERLOCK SPOT AE & FOCUS AREA it would change the metering while only AF-ON or AF-L is held [I].
 - Bursts in AF-S were not run. In a burst other code may end the follower (`0x1789c5c`, `0x178db3c`) [R].
 

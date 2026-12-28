@@ -29,7 +29,7 @@
 | `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,608: **120 free** (without the look to both sides 51,824) |
 | `0x30ff8`, `0x30ffc` | empty, sum of the file | 8 | 8 |
 
-With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at `0x3ec00`: 109,056 bytes. It also has UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)): follower 54,964, **54,092 free**; `menu/` 744 bytes and up to `0x23b60` (864), so `afmode/` begins there and has 544 for its 542; `ultratrack/square/` 616 of 640; table 1,452 of 1,792, locked. Nothing else moves.
+With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at `0x3ec00`: 109,056 bytes. It also has UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)): follower 55,244, **53,812 free**; `menu/` 744 bytes and up to `0x23b60` (864), so `afmode/` begins there and has 544 for its 542; `ultratrack/square/` 616 of 640; table 1,488 of 1,792, locked. Nothing else moves.
 
 **`pixels/`** (bad pixels in videos, [pixels/README.md](../pixels/README.md); long file only) has the last 4 KB before the sums, `0x3f000`-`0x3fff8`: 2,616 of 4,088 bytes. In the working memory it has `0x1d2000`-`0x1dfc00`, 56 KB, of which it uses 51,840 bytes; UltraTrack's part ends at `0x1d2000` then. Two rows in the table of changes. Its code runs in the tasks `imgdc`, `movdc` and `recmvbk1`, with less than 200 bytes of their stacks. With `PIXELS=0` all of it is free again.
 

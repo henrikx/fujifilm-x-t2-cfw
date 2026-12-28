@@ -18,6 +18,7 @@ CHOSEN, POINT, AREA_SIZE = (0x119357e, 0x1194ca2, 0x122134e), 0x119f2e8, 0x119f2
 REQUEST, RESULT, SEND_EVENT, SETTINGS_SENT, PLACE = 0x1769fc8, 0x1769a44, 0xbf9df4, 0x14e5510, 0x154f9d8
 LENS = 0xd49634, 0xd493f4, 0xd49324                       # lens.py: the original's orders to the lens
 FLASH = 0xce3da4, 0xce3f28
+FOCUS, PRIORITY = 0x10c7600, 0x10c8900                  # of the last measurement: 2 found; may the shutter go without it: 1 no
 KIND, INDEX = 0x1d20c84, 0x1b1d78c
 
 def clouds(seed, w=1600, h=1200):
@@ -43,9 +44,11 @@ class Single:
         for at in CHOSEN if chosen is not None else (): c.write(at, [chosen])          # in use, confirmed, for flash
         def add(at, name): s.stops[at] = lambda core: s.count.update([name])
         s.stops = {RESULT: s.result}
-        for at in LENS: add(at, 'lens')
+        for at in LENS[:2]: add(at, 'lens')
+        s.stops[LENS[2]] = lambda core: s.count.update(['lens'] if s.c.reg(core, 'r1') & 0xffff else [])        # by how much; the firmware also sends 0
         for at in FLASH: add(at, 'flash')
-        add(REQUEST, 'requests'); add(SETTINGS_SENT, 'settings'); add(PLACE, 'moves'); add(0xc3c340, 'exposures'); add(0x1885258, 'follower on')
+        s.stops[REQUEST] = lambda core: s.count.update(['requests' if s.c.word(KIND + 0x2c * s.c.word(INDEX, 'B') + 4) & 4 else 'metering only'])       # bit 2: focus too
+        add(SETTINGS_SENT, 'settings'); add(PLACE, 'moves'); add(0xc3c340, 'exposures'); add(0x1885258, 'follower on')
         s.stops[0x17b059c] = lambda core: s.count.update([f'end {c.reg(core, "lr") - 4:x}'])
         s.stops[SEND_EVENT] = lambda core: s.count.update(['events'] if c.reg(core, 'r0') == 0x33 else [])
         s.go(300)
@@ -173,15 +176,56 @@ def af_s_names(s):
     for k in range(1, 5): keys(s, 'right'); shot(f'q-{k}')
     s.say('mode', s.c.word(0x119f2bc, 'B'), [s.c.read(a, 1)[0] for a in CHOSEN])
 
-def af_s_af_on(s):
-    """AF-ON instead of the half press, four times; then a half press while it is held: Fuji's camera focuses anew, at the point as it still is."""
+def back_button(s):
+    """The AF-L button is set to AF-ON, in the camera's own list."""
     keys(s, 'back', 500); s.c.key('back'); s.go(3000); s.c.key('back', False); s.go(500)
     keys(s, 'down ' * 7 + 'right down down menu'); s.go(1000); s.c.half_press(); s.go(400); s.c.half_press(False); s.go(6000)
     for _ in 1, 2: keys(s, 'back', 4500)
+
+def and_then(s, what, at=None, ms=400, near=16):
+    """Something else is held in the same lock, and then he turns on: still no focusing since the first press, and the square stays at the subject."""
+    s.buttons(what); s.go(ms); s.say('NOW', what); s.still(near)
+    if s.c.word(FOCUS, 'B') != 2: s.bad('no longer said to be in focus')
+    if at: s.turn(*at, 500); s.go(200); s.still(near)
+
+def af_s_af_on(s):
+    """AF-ON instead of the half press, four times; then, SHUTTER AF on, half presses while it is held: they only meter, and the square stays. All ways of letting go."""
+    back_button(s)
     for at in PLACES[:4]: s.round(*at, 'B')
     s.press('B'); s.turn(320, 240); s.go(200); s.still()
-    s.look(*s.place()); s.press('BS', subject=False); s.buttons('B'); s.go(300); s.let_go(None)
-    s.round(320, 240, 'B')
+    and_then(s, 'BS', PLACES[1]); s.c.screenshot('single-af-on-half'); and_then(s, 'B', PLACES[0])
+    for ms in 60, 150, 300: and_then(s, 'BS', ms=ms); and_then(s, 'B', ms=ms)
+    and_then(s, 'BS', (400, 200)); and_then(s, 'B', PLACES[1]); s.let_go(s.nearest())                          # the shutter button first
+    s.press('B'); s.turn(*PLACES[0]); s.go(200); and_then(s, 'BS'); and_then(s, 'S', PLACES[2], 600); s.let_go(s.nearest())       # AF-ON first: the half press goes on holding
+    s.press('B'); s.turn(*PLACES[1]); s.go(200); and_then(s, 'BS', PLACES[2]); s.let_go(s.nearest())        # both at once
+    s.round(*PLACES[0], 'B'); s.round(320, 240)
+
+def af_s_af_on_photo(s):
+    """AF-ON holds, he composes and takes pictures: straight through, from the half press, and with AF-ON let go before."""
+    back_button(s)
+    def photo(what, then, priority=1, ms=300):
+        s.c.write(PRIORITY, [priority]); n = s.count['exposures']; s.buttons(what); s.go(ms); s.buttons(then); s.go(2500)
+        s.say(what, s.count['exposures'] - n, 'exposures, priority on', ('RELEASE', 'FOCUS')[s.c.word(PRIORITY, 'B')])
+        if s.count['exposures'] == n: s.bad('no picture')
+        s.still(None)
+        s.turn(190, 325, 800); s.go(400); s.still()
+    s.press('B'); s.turn(*PLACES[0]); s.go(200); s.still(); photo('BSF', 'B', 0); photo('BSF', 'B'); photo('BSF', 'BS'); and_then(s, 'B'); s.let_go(s.nearest(), 1500)
+    s.press('B'); s.turn(*PLACES[2]); s.go(200); s.still(); and_then(s, 'BS'); photo('BSF', 'BS'); s.let_go(s.nearest(), 1500)
+    s.press('B'); s.turn(*PLACES[0]); s.go(200); s.still(); and_then(s, 'BS'); and_then(s, 'S'); photo('SF', 'S'); s.let_go(s.nearest(), 1500)
+    s.drive(6)                                                  # a burst
+    s.press('B'); s.turn(*PLACES[0]); s.go(200); s.still(); photo('BSF', 'BS', ms=900); photo('BSF', 'B', ms=900); s.let_go(s.nearest(), 1500)
+    s.round(320, 240, 'B'); s.round(190, 325)
+
+def af_s_af_on_fails(s):
+    """AF-ON finds no focus: a half press focuses as ever. And AF-ON pressed anew without success after a good one, also while the half press still holds that one."""
+    back_button(s)
+    for again in 0, 1:
+        if again: s.round(*PLACES[0], 'B')
+        s.good = False; s.press('B'); s.turn(400, 200, 300); s.good = True
+        s.press('BS'); s.turn(*PLACES[1 + again]); s.go(200); s.still(); s.let_go(s.nearest())
+    s.press('B'); s.turn(450, 155, 500); s.buttons('BS'); s.go(700); s.buttons('S'); s.go(700)              # the half press holds on; AF-ON anew finds nothing, the shutter is let go: now nothing is in focus
+    s.good = False; s.buttons('BS'); s.go(900); s.good = True; s.buttons('B'); s.go(700)
+    s.press('BS'); s.turn(*PLACES[1]); s.go(200); s.still(); s.let_go(s.nearest())
 
 def af_s_af_l(s):
     """AF-L takes the lock over from the half press, twice; the point moves only when it is let go too. Then AF-L alone: nothing of ours."""

@@ -24,7 +24,7 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 | | what | state |
 |---|---|---|
 | 🎯 **[UltraTrack](ultratrack/docs/ultratrack.md)** | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | 🟢 works on the camera |
-| 📌 **[UltraTrack in AF-S](ultratrack/docs/ultratrack-af-s.md)** | focus with a half press or AF-ON, recompose, and the square stays on the subject while the focus stays locked. When you let go, the focus point is moved there. Only in the long file, the ordinary build; off until chosen | 🟢 on the camera, after a short try |
+| 📌 **[UltraTrack in AF-S](ultratrack/docs/ultratrack-af-s.md)** | focus with a half press or AF-ON, recompose, and the square stays on the subject while the focus stays locked. A half press while AF-ON is held leaves it there too. When you let go, the focus point is moved there. Only in the long file, the ordinary build; off until chosen | 🟢 on the camera, after a short try |
 | ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
 | 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
 | 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |

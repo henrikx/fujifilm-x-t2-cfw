@@ -7,11 +7,15 @@
 #define POINT       ((volatile int8_t *)0x119f2e8)              /* column -12 to 12 and row -6 to 6, from the middle; up is more */
 #define HALF        (*(const volatile uint8_t *)0x1193f76)      /* 1 while the shutter button is held */
 #define AF_ON       (*(const volatile uint8_t *)0x121ac55)      /* 2 while held */
+#define AF_ON_DONE  (*(const volatile uint8_t *)0x121a1d5)      /* 1 while AF-ON searches, 2 when that is over, also if it found nothing; 0 without AF-ON, a half press too */
+#define IN_FOCUS    (*(const volatile uint8_t *)0x10c7600)      /* the last measurement: 2 in focus, 1 failed. Stays after letting go */
 #define AF_LOCK     (*(const volatile uint8_t *)0x121ac56)      /* 2 while locked */
 #define FACES       (*(const volatile uint8_t *)0x1daea7c)      /* that the focus was given: any at all are focused on, wherever the point is (face-detection/face-detection.md) */
 #define MAGNIFIED   (*(const volatile uint8_t *)0x119f785)      /* 0 at rest, 3 in the magnified view, where a place is no focus point's */
 #define EVENT_VALUE (*(const volatile uint32_t *)0x120d8a4)     /* what came with the event that the menus are at */
+#define ASKED       ((volatile uint8_t *)0x1cf9cd0)             /* what the menus ask of the recording side: 0 the message, 1 what for, 11 the focus mode, 0 is MF */
 enum { AF_S_SINGLE = 2, FOR_HALF_PRESS = 0, FOR_AF_ON = 10,     /* kinds of request */
+       A_REQUEST = 0x3d, FOR_HALF = 0, FOR_PICTURE = 1, FOR_BUTTON = 16, MANUAL = 0, FOCUSING = 4 | 8,       /* in ASKED; of a request's word 2 */
        LEVER = 0x33, MARK = 0x5afe, LEVER_SETTING = 0x31b, LEVER_ON = 2, POINTS_SETTING = 0x34d, NOT_RUNNING = 0x11,
        STEP = 57344,                                            /* from point to point: 22.4 pixels, 1/2560 */
        NOT_MOVED = 11 * 256, REPEAT = 100, TRIES = 10, LATE = 5000, AGAIN = 300, FOLLOWS = 2, STOP_AGAIN = 200 };
@@ -25,6 +29,9 @@ uint32_t end_follower(void);
 uint32_t setting(uint32_t number, uint32_t a);
 uint32_t all_points(uint32_t number);           /* 1 with 325 points, 0 with 91 */
 void send_event(uint32_t event, uint32_t value);
+uint32_t pass_on(void);
+void tell_focus(uint32_t first, uint32_t second);
+void send_request(uint32_t message, uint32_t *request, uint32_t bytes);
 void way_of_point(uint32_t key, int8_t *x, int8_t *y, uint8_t *stopped, uint32_t by);
 
 static struct {
@@ -36,6 +43,7 @@ static struct {
     volatile uint32_t pending;                  /* the point is to be moved */
     volatile uint32_t seen, stopped;            /* the clock when AF-L was last seen to hold, and at the last word to the follower to stop */
     volatile uint32_t magnified;                /* during this lock: the point stays */
+    volatile uint32_t metered;                  /* the last half press came while AF-ON held the focus: it only meters, and its pictures don't focus */
     uint32_t tries, tried, again, since;        /* the clock at the last try, at the last start anew, when it was let go */
     volatile int32_t from[2], origin[2], first[2], last[2];     /* the point at the start; where that is, and the square at first and now, 1/256 pixel */
 } s;
@@ -70,6 +78,38 @@ void on_single_result(uint8_t *result)
 {
     give_result(result);
     single_result(result);
+}
+
+static int metering(void) { return s.metered && FOCUS_MODE == AF_S_SINGLE; }
+
+/* The recording side has taken over what the menus ask for (0x163fe00), and goes on. A half press while AF-ON holds the focus, with SHUTTER AF on, would focus anew at the point, which is still where
+   he began. It is made one of manual focus, for this request alone: Fuji's own way to meter without focusing (0x163ff80), and so are its pictures. The same goes for AF-ON itself when it is asked for
+   again after a picture, still held: at a new press it is not yet noted as held. No setting is changed: the byte is written at each request. */
+uint32_t on_ask(void)
+{
+    const uint32_t what = ASKED[1];
+    if (ASKED[0] == A_REQUEST) {
+        if (what == FOR_HALF || what == FOR_BUTTON)
+            s.metered = AF_ON == 2 && AF_ON_DONE == 2 && IN_FOCUS == 2 && (s.on || s.starting) && !s.ended && CHOSEN == 1 && !MAGNIFIED && !movie();
+        if (metering() && (what == FOR_HALF || what == FOR_BUTTON || what == FOR_PICTURE))
+            ASKED[11] = MANUAL;
+    }
+    return pass_on();                           /* who asked looks at the answer */
+}
+
+/* It starts on a request without focusing (0x1640004) by telling that nothing is in focus: here AF-ON's still is, so the square stays green, and the shutter may be released with priority on FOCUS. */
+void on_no_focus(uint32_t first, uint32_t second)
+{
+    if (!metering())
+        tell_focus(first, second);
+}
+
+/* ... and sends the request to the AF task (0x1730030). For AF-ON the firmware doesn't look at the focus mode: the parts are left out here, as it does itself with adjustment 0x57e5 at 2. */
+void on_send(uint32_t message, uint32_t *request, uint32_t bytes)
+{
+    if (metering() && ASKED[1] == FOR_BUTTON)
+        request[2] &= ~FOCUSING;
+    send_request(message, request, bytes);
 }
 
 /* AF task: the firmware ends the lock, but AF-L may have taken it over (0x178dfb0 when a button is let go, 0x1754364). */
