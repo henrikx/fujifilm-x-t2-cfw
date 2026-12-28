@@ -739,7 +739,7 @@ class AutoProofs(AutoCase):
             d = dump(change); self.assertEqual(sorted(g for _, g in backup.checks(d, d, STOCK)), sorted(proof.backup(d, d, STOCK).values())); self.assertEqual(backup.empty(d), proof.empty(d))
         d = self.holes(); self.assertTrue(backup.empty(d)); self.assertEqual(backup.empty(d), proof.empty(d))          # what is empty there is so here; here a little more is
 
-def shown(key, lang): s = screens.fill(key, lang); return ' '.join([s['head']] + [x['t'] for x in s['lines']])
+def shown(key, lang, kw=()): s = screens.fill(key, lang, kw); return ' '.join([s['head']] + [x['t'] for x in s['lines']])
 def again(case): case.doCleanups(); case.setUp()
 def to(where): return lambda c: (_ for _ in ()).throw(guide.Go(where))
 
@@ -845,7 +845,7 @@ class AutoTrouble(AutoCase):
         u = self.go(auto_five=['yes', 'no'], auto_dark_plain='no', auto_dark_fn1='yes'); self.assertIn('auto.only.fn1', u.seen); self.assertNotIn('auto.dark.fine', u.seen); self.camera.move('table')
         u = self.go(auto_menu=['go', 'back'], auto_still='no'); self.assertIn('auto.only.fn1', u.seen); self.assertNotIn('auto.daily', u.seen)
         for lang, words in enumerate((('Hold Fn1', 'Meld fra', 'Behold redningskortet'), ('Hold Fn1', 'Report it', 'Keep the rescue card'))):
-            for w in words: self.assertIn(w, shown('auto.only.fn1', lang))
+            for w in words: self.assertIn(w, shown('auto.only.fn1', lang, u.kw['auto.only.fn1']))
     def test_half_and_no_copy_from_before(self):
         """A copy taken now is not of Fujifilm's start: no install card. It can stay so, or be switched off."""
         self.camera.flash = 'HALF'; u = self.go(auto_have='already'); self.assertIn('auto.half.nocopy', u.seen); self.assertNotIn('auto.write', u.seen); self.camera.move('table')
@@ -928,6 +928,92 @@ class AutoWrites(AutoCase):
         self.go(); c = self.camera; c.move('table'); c.format(); shots = c.shots
         u = self.go(menu=[lambda c: (_ for _ in ()).throw(guide.Go('dark')), 'quit'], auto_dark_plain='no', auto_dark_fn1='no', auto_dark_rescue='make', auto_dark_back='yes', auto_dark_saved='menu'); self.assertIn('RESCUE.TXT', card.listing(c.root_)); self.assertNotIn('format', u.seen); self.assertEqual(c.shots, shots)
     def test_after_the_installation_dark_starts(self): u = self.go(auto_five=['yes', 'no'], auto_dark_fine='menu'); self.assertIn('auto.dark.out', u.seen); self.assertNotIn('auto.daily', u.seen)
+
+class AutoOne(AutoCase):
+    """The same with one memory card: the rescue card is written over once it has started, and made again when it is wanted."""
+    def setUp(self):
+        super().setUp(); self.camera.other = lambda: self.fail('there is no other card')
+    def go(self, **does): return super().go(**dict(dict(auto_rescue='one'), **does))
+    def on(self): return sorted(n for n in card.listing(self.camera.root_) if not n.startswith('DCIM'))
+    def dark(self, **does):
+        """The user says that the camera is dark, and only the rescue card helps."""
+        self.camera.move('table'); return self.go(**dict(dict(menu=[to('dark'), 'quit'], auto_dark_plain='no', auto_dark_fn1='no', auto_dark_rescue_one='make', auto_dark_rescue='make'), **does))
+    def test_the_whole_way(self):
+        c, over = self.camera, []
+        def check(c): over.append((os.path.exists(os.path.join(self.folder, 'mine', 'rescue.jpg')), 'RESCUE.TXT' in card.listing(c.root_))); return 'next'
+        formats = []; u = self.go(auto_backup=lambda c: (formats.append(c.formats), 'next')[1], auto_check=check)
+        self.assertEqual(over, [(True, True), (True, False)]); self.assertEqual(c.formats, formats[0])             # the picture is saved before the card is written over, and the pictures on it stay
+        self.assertEqual(c.starts, ['backup', 'rescue', 'check', 'install', 'check']); self.assertEqual(c.wrote, ['install']); self.assertEqual(self.on(), ['FFAUTO.BIN', 'SHA256SUMS', 'ffboot.bin', 'ffsys.bin'])
+        at = [u.seen.index(k) for k in ('auto.rescue', 'auto.rescue.look', 'auto.rescue.photo', 'auto.rescue.over', 'auto.check', 'auto.write', 'auto.done')]; self.assertEqual(at, sorted(at)); self.assertEqual(self.note('cards'), 'one')
+        for k in 'auto.isrescue', 'auto.isrescue.any', 'auto.same', 'auto.rescue.keep': self.assertNotIn(k, u.seen)
+    def test_the_proof_is_as_strict(self):
+        """The rescue card did not start, or its picture is of another camera, or there is none: no check card and no install card."""
+        def swap(c): c.photo = exif(serial='999'); c.shoot(); return 'next'
+        for does, key in (dict(auto_rescue_look='no'), 'auto.rescue.never'), (dict(auto_rescue_photo=swap), 'auto.camera.other'), (dict(auto_rescue_photo=lambda c: 'next', photo_none=to('menu')), 'photo.none'):
+            u = self.go(**does); self.assertIn(key, u.seen); self.assertEqual(self.camera.starts[0], 'backup'); self.assertEqual(set(self.camera.starts[1:]), {'rescue'}); self.assertFalse(self.last.auto.may_install()); self.assertNotIn('rescue', self.last.auto.ledger.holds(auto.FIRST)); again(self)
+    def test_the_choice_is_kept(self):
+        """Closed after the rescue card has started: it is not asked for again, and the card is written over without a word."""
+        self.go(auto_rescue_over=to('menu')); self.assertIn('RESCUE.TXT', self.on()); self.camera.move('table'); u = self.go(auto_menu=['go', 'back'], auto_rescue=lambda c: self.fail('asked again')); self.assertEqual(self.camera.wrote, ['install']); self.assertIn('auto.done', u.seen); self.assertNotIn('auto.isrescue', u.seen)
+    def test_the_choice_can_be_changed(self):
+        """Two, but the first card again: stopped as before. Then one, when the page comes again. And back to two: from when the other card has started."""
+        self.go(auto_rescue=lambda c: 'next', format=lambda c: 'next', picture=lambda c: 'next', auto_same=to('menu')); self.assertEqual(self.note('cards'), 'two'); self.assertEqual(self.camera.starts, ['backup']); self.camera.move('table'); u = self.go(auto_menu=['go', 'back']); self.assertEqual(self.note('cards'), 'one'); self.assertEqual(self.camera.wrote, ['install']); self.assertNotIn('auto.same', u.seen)
+        del self.camera.other; c = self.camera; c.move('table'); self.go(auto_menu=['rescue', 'back'], auto_rescue='next', auto_rescue_look=to('menu')); self.assertEqual(self.note('cards'), 'one'); c.move('table'); c.other(); u = self.go(auto_menu=['rescue', 'back'], auto_rescue='next'); self.assertEqual(self.note('cards'), 'two'); self.assertIn('auto.rescue.keep', u.seen)
+        self.assertIn('RESCUE.TXT', card.listing(c.second)); c.move('table'); c.other(); u = self.go(menu=['everyday', 'quit'], which='same'); self.assertIn('auto.isrescue', u.seen)
+    def test_two_said_and_the_rescue_card_put_in(self):
+        """Stopped as before: what was said counts."""
+        def other(c): c.root_, c.second = c.second, c.root_; c.move('table'); return 'next'
+        u = self.go(auto_rescue=other, auto_rescue_keep=lambda c: 'next', auto_isrescue=to('menu')); self.assertIn('auto.isrescue', u.seen); self.assertIn('RESCUE.TXT', self.on()); self.assertEqual(self.camera.starts, ['backup', 'rescue'])
+    def test_nothing_said_and_the_rescue_card_put_in(self):
+        """From another folder: the user is asked, since it may be the only card."""
+        self.go(auto_rescue_over=to('menu')); mine = os.path.join(self.folder, 'mine'); shutil.rmtree(mine); c = self.camera; c.move('table'); os.makedirs(mine)
+        with open(os.path.join(mine, 'state.json'), 'w') as f: json.dump({'ready': True, 'started': True, 'camera': True}, f)
+        self.go(auto_isrescue_any=to('menu')); self.assertIn('RESCUE.TXT', self.on()); self.assertIsNone(self.note('cards')); c.move('table')
+        u = self.go(auto_menu=['go', 'back'], auto_isrescue_any='one'); self.assertEqual(u.seen.count('auto.isrescue.any'), 1); self.assertEqual(self.note('cards'), 'one'); self.assertEqual(c.wrote, ['install'])
+    def test_the_ordinary_way_may_use_it(self):
+        self.go(auto_rescue_over=to('menu')); self.camera.move('table'); u = self.go(menu=['everyday', 'quit'], which='same'); self.assertNotIn('auto.isrescue', u.seen); self.assertEqual(self.on(), ['SHA256SUMS', 'ffboot.bin', 'ffsys.bin'])
+    def test_remove(self):
+        """The rescue card has started on this camera: none is made that would be written over right after."""
+        self.go(); c = self.camera; c.move('table'); c.starts.clear(); u = self.go(auto_menu=['remove', 'back']); self.assertEqual(c.flash, 'SDOFF'); self.assertEqual(c.starts, ['check', 'remove', 'check'][:len(c.starts)]); self.assertNotIn('auto.have.rescue', u.seen)
+        for lang, w in enumerate(('kortleseren', 'card reader')): self.assertIn(w, ' '.join(x['t'] for x in screens.fill('auto.remove', lang, u.kw['auto.remove'])['lines']))
+    def test_remove_where_it_never_started(self):
+        """Installed from elsewhere: made and started once, and only once."""
+        c = self.camera; c.flash = 'SD-ON'; self.go(auto_have='already'); c.move('table'); u = self.go(auto_menu=['remove', 'back'], auto_have_rescue='make', auto_word_remove='no'); at = [u.seen.index(k) for k in ('auto.have.rescue', 'auto.rescue.look', 'auto.rescue.over', 'auto.check', 'auto.word.remove')]; self.assertEqual(at, sorted(at)); self.assertEqual(c.wrote, [])
+        c.move('table'); c.starts.clear(); u = self.go(auto_menu=['remove', 'back']); self.assertNotIn('auto.have.rescue', u.seen); self.assertEqual(c.flash, 'SDOFF'); self.assertNotIn('rescue', c.starts)
+    def test_dark_with_each_card_in_hand(self):
+        """The rescue card is made on the one card, whatever is on it: nothing is formatted, no picture is wanted, and the pictures stay. `Yes, here it is` is not offered while another of our cards is on it."""
+        c = self.camera; stop = lambda key: dict({key: to('menu')})
+        for name, does in ('backup', stop('auto_rescue')), ('rescue', stop('auto_rescue_over')), ('check', stop('auto_stock')), ('check', stop('auto_word_install')), ('install', stop('auto_installed')), ('clean', stop('auto_five')), ('daily', stop('auto_daily')), ('remove', None):
+            c = self.camera
+            if name == 'remove': self.go(); c.move('table'); self.go(auto_menu=['remove', 'back'], auto_check=['next', to('menu')])
+            else: self.go(**does)
+            pictures = {n for n in card.listing(c.root_) if n.startswith('DCIM')}; formats, shots, offered = c.formats, c.shots, []; c.starts.clear(); wrote = c.wrote[:]
+            u = self.dark(); key = 'auto.dark.rescue' if name == 'backup' else 'auto.dark.rescue.one'; self.assertIn(key, u.seen, name); self.assertIn('auto.dark.saved', u.seen); self.assertEqual(c.starts, ['rescue']); self.assertEqual(c.wrote, wrote)
+            self.assertIn('RESCUE.TXT', self.on()); self.assertEqual({n for n in card.listing(c.root_) if n.startswith('DCIM')}, pictures); self.assertEqual((c.formats, c.shots), (formats, shots)); again(self); self.camera.other = lambda: self.fail('there is no other card')
+    def test_here_it_is_only_when_it_is(self):
+        written = ['next', to('menu')]; self.go(auto_check=written[:]); u = self.dark(auto_dark_back='no', auto_dark_stop=[lambda c: (c.move('table'), 'again')[1], 'menu'], auto_dark_rescue_one=['make', 'have']); self.assertEqual(u.seen.count('auto.dark.stop'), 2); self.assertEqual(u.seen.count('auto.out'), 1)
+        again(self); self.go(auto_check=written[:])
+        with self.assertRaisesRegex(AssertionError, 'have'): self.dark(auto_dark_rescue_one='have')                 # the install card is on it: that answer would start it
+    def test_dark_with_foreign_files(self):
+        """They are not touched. The camera can't format: the user is told to move them, or take another card."""
+        self.go(auto_check=['next', to('menu')]); c = self.camera; c.put('letter.txt', b'dear'); kept = []
+        def move(c): kept.append(card.read(c.root_, 'letter.txt')); os.remove(os.path.join(c.root_, 'letter.txt')); return 'next'
+        u = self.dark(auto_dark_card=move); self.assertEqual(kept, [b'dear']); self.assertNotIn('card.format', u.seen); self.assertIn('auto.dark.saved', u.seen); self.assertIn('RESCUE.TXT', self.on())
+        for key in 'auto.dark.card', 'auto.iscopy':
+            for lang, w in enumerate(('datamaskinen', 'computer')): self.assertIn(w, shown(key, lang))
+    def test_dark_while_it_may_write(self):
+        """First the light, twice, then battery before card, and only then the rescue card."""
+        u = self.go(menu=('auto', 'quit'), auto_light_install=[to('dark')], auto_dark_plain='no', auto_dark_fn1='no', auto_dark_rescue_one='make')
+        at = [u.seen.index(k) for k in ('auto.dark.light', 'auto.quiet', 'auto.dark.out', 'auto.dark.charge', 'auto.dark.plain', 'auto.dark.fn1', 'auto.dark.rescue.one', 'auto.dark.back')]; self.assertEqual(at, sorted(at)); self.assertEqual(u.seen[:at[2]].count('auto.dark.light'), 2)
+    def test_what_is_said(self):
+        said = lambda u, key, lang: ' '.join(x['t'] for x in screens.fill(key, lang, u.kw[key])['lines'])
+        u = self.go(); again(self); two = self.go_two(); self.assertNotEqual(u.kw['auto.write'], two.kw['auto.write'])
+        for lang, w, menu, ready, keep in (0, 'kortleseren', 'menyen', 'Redningskortet ligger klart', 'Behold redningskortet'), (1, 'card reader', 'menu', 'The rescue card lies ready', 'Keep the rescue card'):
+            self.assertIn(w, said(u, 'auto.write', lang)); self.assertNotIn(ready, said(u, 'auto.write', lang)); self.assertIn(ready, said(two, 'auto.write', lang)); self.assertIn(menu, said(u, 'auto.done', lang)); self.assertNotIn(keep, said(u, 'auto.done', lang)); self.assertIn(keep, said(two, 'auto.done', lang)); self.assertIn(w, shown('auto.rescue.over', lang))
+            self.assertNotIn(('to minnekort', 'two memory cards')[lang], screens.fill('auto.what', lang)['more'])
+        for texts in autoscreens.READY, autoscreens.KEEP, autoscreens.USED:
+            for both in texts.values():
+                for t in both: self.assertLessEqual(len(t), 135, t)
+    def go_two(self): del self.camera.other; return AutoCase.go(self)
 
 class Texts(unittest.TestCase):
     def test_few_words(self):
