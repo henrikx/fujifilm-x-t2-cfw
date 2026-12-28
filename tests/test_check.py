@@ -86,6 +86,7 @@ def test_a_file_it_does_not_know_runs_everything(project):
     project.write('data.bin', 'x'); said = project.check(); assert 'everything runs' in said and len(project.last) == 4; project.check(); assert not project.last
     project.write('data.bin', 'y'); project.check(); assert len(project.last) == 4; (project.root / 'data.bin').unlink()
     project.write('tools/lonely.py', 'x = 1\n'); said = project.check(); assert 'no check covers: tools/lonely.py' in said and not project.last
+    project.write('tools/checking/scenes.json', '{"files": {"tools/lonely.py": ""}}'); assert 'no check covers: tools/lonely.py' in project.check('--list')          # the list of the scenes names every script
 
 def test_a_file_that_was_asked_for_and_now_comes(project):
     project.write('tests/test_there.py', 'import os\ndef test_a(): assert not os.path.exists("mods/flag.txt")\ndef test_b():\n    try: open("mods/more.txt")\n    except FileNotFoundError: return\n    assert 0\n'); project.check('--all')

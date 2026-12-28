@@ -300,7 +300,7 @@ class Check:
         """A Python program whose name stands in no other file of code: nothing can use it."""
         if not f.endswith('.py') or f not in s.content or re.search(r'(^|/)(test_\w+|conftest)\.py$', f): return False
         word = re.compile(rb'\b' + re.escape(os.path.basename(f)[:-3]).encode() + rb'\b')
-        return not any(word.search(read(os.path.join(s.tree, g))) for g in s.now if g != f and not under(g, ['docs/']) and not g.endswith('.md'))
+        return not any(word.search(read(os.path.join(s.tree, g))) for g in s.now if g not in (f, camera.FACTS) and not under(g, ['docs/']) and not g.endswith('.md'))
     def plan(s):
         """[(entry, reason or None, {id: outcome} known, how many tests it has)]"""
         s.unknown_content, s.values = {}, {}; todo = s.entries(); s.changed = changed = s.changes()
