@@ -117,7 +117,7 @@ static int search(int x, int y, int seen)
 
 int size_known(int x, int y, int seen, int small)
 {
-    const int dt = min(tracker.time - s->time, 100), u = x + s->off[0], v = y + s->off[1];         /* the look has its own middle, which the place may wander about */
+    const int dt = clamp(tracker.time - s->time, 0, 100), u = x + s->off[0], v = y + s->off[1];         /* the look has its own middle, which the place may wander about */
     s->time = tracker.time;
     s->fits = 0;
     if (!s->detail) {
