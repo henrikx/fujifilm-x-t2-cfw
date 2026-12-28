@@ -4,6 +4,8 @@
 
 Our own additions to the X-T2's firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch.
 
+<p align="center"><img src="docs/ultratrack.gif" alt="The back of an X-T2 by the sea. The camera is turned, and the green square stays on the same stone in the picture" width="480"><br><em>UltraTrack on the camera, in AF-S: focus on a stone, turn the camera, and the square stays on it.</em></p>
+
 Started with the buttons, **no firmware is written to the camera**. One addition is different: [the start by itself](docs/sd-start.md) writes to the camera's flash, once, and stays there. It is not needed for anything else here, and **the version in this repository has never run on a camera**, only in a model and an emulator.
 
 > **Warning. Use this at your own risk.**
