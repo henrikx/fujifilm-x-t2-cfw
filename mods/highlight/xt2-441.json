@@ -1,0 +1,44 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "result": {"at": "0x1836ee0", "stock": ["0xe92d4810", "0xe28db008"], "kind": "entry", "goes_on": "0x1836ee8", "what": "a result of the statistics unit is there; r0: 0 good, r1: the result, r2: its settings. In the interrupt at the end of the frame, core 0, before any reader has it"},
+    "reading": {"at": "0x16506fc", "stock": ["0xe92d4ff0", "0xe28db020"], "kind": "entry", "goes_on": "0x1650704", "what": "a reading of the automatic exposure is stored and shown; r0: the reading. Task 3, core 0; mods/iso/ calls it too, from its hook"}
+  },
+  "functions": {
+    "LIMIT": {"at": "0x172bec8", "what": "(mode, dynamic range, automatic dynamic range, sensitivity) to the limit of the counts, from the adjustments: what 0x1716a18 puts into the register. Writes nothing"},
+    "APERTURE": {"at": "0xd1c230", "what": "(place in the lens's list, zoom) to the aperture value, signed 16 bit, 1/1000 stop, from the lens's table; ours.c takes it for 1/100, the known fault in docs/highlight-warning.md"},
+    "ZOOM": {"at": "0xd4893c", "what": "place of the zoom in the lens's list, 0 for a fixed lens"},
+    "CLOCK_MS": {"at": "0xd19570", "what": "ms since the start"}
+  },
+  "values": {
+    "RESULTS": {"is": "0x3f480000", "what": "the first of the two buffers, not cached"},
+    "RESULT_BYTES": {"is": "0x3690", "what": "the second is behind it"},
+    "LIMITED": {"is": "0x2670", "what": "8 x 8 sums, then their counts, of the points that are not above the limit: 64 words each of red, green, blue. The only parts the limit is for"},
+    "REST": {"is": "0x14a0", "what": "all in front of it that is read as sums: windows of the focus, 16 x 16 sums at 0x360, boxes of the exposure at 0x1360"},
+    "COUNT_HEIGHT": {"is": "0xd0", "what": "of the settings of a result: points of a zone of the counts, and the next word its width; 8 and 8 while half pressed"},
+    "DUMMY": {"is": 8, "what": ""},
+    "LIMIT_REGISTER": {"is": "0xfff54190", "what": "the limit, 12 bits: a point above it is left out. The only register this mod writes. 0x17173b4 writes the camera's own at every start of the unit"},
+    "MODE": {"is": "0x1d6fa6c", "what": "byte: the sensor's mode"},
+    "IDLE_FIRST": {"is": "0x23", "what": "live view, nothing pressed: 0x23 to 0x27, two kinds in the table at 0x199f940. Seen: 0x24 on the camera, 0x26 in the emulator"},
+    "IDLE_LAST": {"is": "0x27", "what": ""},
+    "LIVE_SHUTTER": {"is": "0x1d6fa6e", "what": "signed 16 bit, 1/100 stop, 0 is 1 s: the exposure live view uses"},
+    "LIVE_SENSITIVITY": {"is": "0x1d6fa70", "what": "signed 16 bit, 1/100 stop, 600 is ISO 200"},
+    "LIVE_APERTURE": {"is": "0x1d6fa72", "what": "byte: place in the lens's list. 0x1713c88 puts it there from the same message as the other two"},
+    "READING_SHUTTER": {"is": 2, "what": "in the reading: signed 16 bit, the photo's"},
+    "READING_APERTURE": {"is": 4, "what": "byte: place in the lens's list, the photo's"},
+    "READING_SENSITIVITY": {"is": 12, "what": "in the reading: four signed 16 bit parts, their sum is the photo's sensitivity, also with AUTO ISO. 0x1dadf28, as live view is told, is 0 then"},
+    "READING_HELD": {"is": 11, "what": "byte: 1 the exposure is fixed, 0 not; anything else is no reading"},
+    "APERTURES": {"is": 31, "what": "places in the list; the same again from there on, read in 0xd1bf8c"},
+    "RANGE": {"is": "0x1dadf1d", "what": "byte, dynamic range: 2 is 200, 3 is 400, else 100"},
+    "RANGE_OTHER": {"is": "0x1dadf42", "what": "byte that LIMIT gets beside it. Stays 0 when DYNAMIC RANGE is AUTO; what makes it 1 is not known"},
+    "SETTINGS": {"is": "0x10cd5e0", "what": "the settings of the recording side, two copies that are written by turns"},
+    "SETTINGS_COPY": {"is": "0x1fa0", "what": "from one copy to the other"},
+    "SETTINGS_WHICH": {"is": "0x10c2fe0", "what": "word, 0 or 1: the copy that counts"},
+    "RANGE_CHOSEN": {"is": "0x98", "what": "byte in there, DYNAMIC RANGE as chosen: 0 AUTO, 1 to 3 DR100 to DR400. With AUTO live view is told 1 (emulator/zebra.py RAW)"},
+    "PARTS_ASKED": {"is": "0x118b21c", "what": "which parts of the next result are copied for the readers (0x179084c, soon after the interrupt); "},
+    "LIMITED_ASKED": {"is": 4, "what": "that bit: the parts with the limit, for the white balance. 0x184d094 is their only reader"},
+    "ALERT": {"is": "0x119f7d0", "what": "byte, 1: LIVE VIEW HIGHLIGHT ALERT is on (0xc022c8, from property 0x2e7)"},
+    "MENU_OPEN": {"is": "0x1180b20", "what": "byte: a menu or playback is on the screen"}
+  }
+}

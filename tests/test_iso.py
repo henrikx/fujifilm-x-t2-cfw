@@ -204,5 +204,5 @@ def test_a_wrong_stock_word_is_refused(built):
     for name, k in ('exposure', 0), ('text', 0), ('text', 1):
         f = copy.deepcopy(FACTS); f['hooks'][name]['stock'][k] = '0xe3a00000'
         with pytest.MonkeyPatch.context() as m, pytest.raises(ValueError, match='stock word|unexpected word'):
-            m.setattr(built, 'facts', lambda mod: f); built.changes()
+            m.setattr(built, 'facts', lambda mod, real=built.facts: f if mod == 'iso' else real(mod)); built.changes()
     assert hooks.changes(FACTS, symbols, built.jump).keys() == {0x16058e8, 0x24f9d5c, 0x24f9d60}

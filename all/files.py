@@ -40,7 +40,7 @@ MOVIE = {0x199f570: (0x8e6a, 0x8e86), 0x199f598: (0x8e6c, 0x8e88), 0x199f5c0: (0
 
 SCREEN = 0x24c0378, (0xe12fff30, 0xe3500001)       # where the ui draws a screen: hook_screen of ultratrack/follow/
 
-MODS = [n for n in ('iso',) if os.path.exists(os.path.join(BUILT, f'mod-{n}.bin'))]       # docs/mods.md; only in the long file, all/build.sh
+MODS = [n for n in ('log', 'zebra', 'highlight', 'iso') if os.path.exists(os.path.join(BUILT, f'mod-{n}.bin'))]       # docs/mods.md; only in the long file, all/build.sh
 
 def read(name):
     with open(os.path.join(BUILT, name), 'rb') as f:
@@ -62,7 +62,8 @@ def parts():
     out = {name: (symbols(name)['CODE'], read(name + '.bin')) for name in PARTS}
     at, code = out['follower']                                                      # hook_bridge goes on to the texts of the menus, which are linked later
     k = symbols('follower')['text_hook'] - at
-    out['follower'] = at, code[:k] + struct.pack('<I', symbols('menu')['hook_text']) + code[k + 4:]
+    texts = symbols('mod-log')['hook_log'] if 'log' in MODS else symbols('menu')['hook_text']      # that one goes on there
+    out['follower'] = at, code[:k] + struct.pack('<I', texts) + code[k + 4:]
     out |= {f'mod-{n}': (symbols(f'mod-{n}')['CODE'], read(f'mod-{n}.bin')) for n in MODS}
     return out
 
@@ -107,8 +108,15 @@ def changes():
             if word(at) != old:
                 raise ValueError(f'unexpected word at {at:#x} for {n}')
             put(at, struct.pack('<I', w))
-        if not follower['ULTRA_LAST'] <= symbols(f'mod-{n}')['STATE'] < symbols(f'mod-{n}')['STATE_END'] <= follower['MARK_3']:
+        if n != 'log' and not follower['ULTRA_LAST'] <= symbols(f'mod-{n}')['STATE'] < symbols(f'mod-{n}')['STATE_END'] <= follower['MARK_3']:
             raise ValueError(f'the memory of {n} is not free')
+    if 'log' in MODS:                                                               # its memory is in its own part of the file, and mods/zebra/ waits through it
+        s = symbols('mod-log')
+        if not s['CODE'] + len(read('mod-log.bin')) <= s['STATE'] < s['STATE_END'] <= s['CODE_END'] or 'zebra' not in MODS:
+            raise ValueError('the log is not in its place, or without the mods it reads')
+    memory = sorted((symbols(f'mod-{n}')['STATE'], symbols(f'mod-{n}')['STATE_END'], n) for n in MODS)
+    if any(a[1] > b[0] for a, b in zip(memory, memory[1:])):
+        raise ValueError(f'the memory of a mod is not free: {memory}')
     for at, (old, name, kind) in (FOLLOWER | (MEASURED if 'hook_handler' in follower else {}) | (SINGLE if 'on_place' in follower else {})).items():
         if word(at) != old:
             raise ValueError(f'unexpected instruction at {at:#x}')

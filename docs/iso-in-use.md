@@ -13,7 +13,7 @@ With AUTO ISO the camera shows the upper limit, e.g. 6400, and not the sensitivi
 | step | where | task, core |
 |---|---|---|
 | a result of the automatic exposure (AE) arrives: 36 bytes at `0x1c21ac4` | handler `0x16058dc`, calls `0x16506fc(0x1c21ac4)` | 3, core 0 [E] |
-| `+0` aperture, `+2` shutter time, `+4` state, `+0xb` 1: exposure fixed | | [E; aperture and time I] |
+| `+0` state, `+2` shutter time, `+4` aperture, `+0xb` 1: exposure fixed | | [E; aperture and time I] |
 | **`+0xc`, `+0xe`, `+0x10`, `+0x12`: four signed 16 bit numbers, their sum is the sensitivity**, 1/100 stop, 600 is ISO 200 | `0x1650b88`: only if `+0xb` is 1 | [R, E] |
 | sensitivity to number: tenths of a stop, a table at `0xf8a7f4`, thirds from ISO 25 to 51200 | `0xd02ad4` | [R, U] |
 | stored as the number of the fixed exposure | `*(0x10c62b4) + 0x3bc` | |

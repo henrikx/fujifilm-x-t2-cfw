@@ -8,6 +8,7 @@ Two kinds of hook, no more than were needed so far:
   call   a "bl" of the firmware to the function `to` calls on_NAME instead, which calls the original itself: its address is there under the hook's name
   entry  the first words of a function become a jump to entry_NAME: on_NAME gets its arguments; if it returns 0 the original goes on, else it has done the work.
          The words are run elsewhere, so none of them may depend on its place: movable()
+And "words" of the firmware's tables: `new` is a number, or a name of the linked mod.
 """
 import json, os, sys
 
@@ -76,6 +77,10 @@ def changes(facts, symbols, jump):
         else:
             raise ValueError(f'{name}: no such hook')
         out |= {at + 4 * k: pair for k, pair in enumerate(zip(stock, new))}
+    for d in facts.get('words', []):
+        if number(d['at']) in out:
+            raise ValueError(f'two changes at {d["at"]}')
+        out[number(d['at'])] = number(d['stock']), symbols[d['new']] if d['new'] in symbols else number(d['new'])
     return out
 
 if __name__ == '__main__':

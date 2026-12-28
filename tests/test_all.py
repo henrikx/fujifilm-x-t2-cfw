@@ -95,6 +95,7 @@ def test_only_the_follower_gives_way_to_a_mod(monkeypatch):
     assert [r[1] for r in files.regions() if r[2] == 'follower'] == [first]
     end, taken = follower[0] + len(follower[1]), [(files.symbols(n)['CODE'], files.symbols(n)['CODE_END']) for n in files.PARTS if n != 'follower'] + [(SYM['TABLE'], SYM['TABLE_END'])]
     for at, why in [(b - 16, 'two in one place') for _, b in taken] + [(end - 16, 'no place for follower')]:
+        if 'log' in files.MODS: why += '|the log is not in its place'      # asked first, and stricter
         monkeypatch.setattr(files, 'symbols', lambda n: real(n) | ({'CODE': at, 'CODE_END': at + 16} if n == mod else {}))
         monkeypatch.setattr(files, 'parts', lambda: parts() | {mod: (at, bytes(16))})
         with pytest.raises(ValueError, match=why):
