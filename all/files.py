@@ -33,9 +33,9 @@ FRAME = 0x24f8f90, (0xe3050928, 0xeb9fa8a8)       # where the ui draws the focus
 MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', 0xeb), 0x188422c: (0xe12fff33, 'hook_event', 0xeb),
             0x1770444: (0xebffe0c0, 'on_request', 0xeb)}       # only in the build that measures
 LOCKED = {0xce3da4: 0xe92d48f0, 0xce3f28: 0xe92d4818, 0xce3d40: 0xe92d4878, 0xce457c: 0xe92d4818}       # only in the locked builds: all erasing and writing of flash
-# 4K without the battery grip as long as with it, 29:59 in place of 10 minutes: numbers of adjustments in two tables (docs/recording-limit.md, section 5)
-MOVIE = {at: (old, old + 14) for at, old in ((0x199f570, 0x8e6a), (0x199f598, 0x8e6c), (0x199f5c0, 0x8e6e), (0x199f5e8, 0x8e70),
-                                             (0x1a9c4e4, 0x8e6a), (0x1a9c51c, 0x8e6c), (0x1a9c554, 0x8e6e), (0x1a9c58c, 0x8e6e))}
+# 4K without the battery grip up to 15 minutes, as Full HD, in place of 10: numbers of adjustments in two tables (docs/recording-limit.md, section 5). Not 29:59: a user's camera overheated after about 20
+MOVIE = {0x199f570: (0x8e6a, 0x8e86), 0x199f598: (0x8e6c, 0x8e88), 0x199f5c0: (0x8e6e, 0x8e88), 0x199f5e8: (0x8e70, 0x8e86),
+         0x1a9c4e4: (0x8e6a, 0x8e86), 0x1a9c51c: (0x8e6c, 0x8e88), 0x1a9c554: (0x8e6e, 0x8e88), 0x1a9c58c: (0x8e6e, 0x8e88)}
 
 SCREEN = 0x24c0378, (0xe12fff30, 0xe3500001)       # where the ui draws a screen: hook_screen of ultratrack/follow/
 

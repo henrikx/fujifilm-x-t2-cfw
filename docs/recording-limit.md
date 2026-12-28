@@ -1,15 +1,15 @@
 # The time limit for movies (X-T2 4.41)
 
-**State:** the change below is in every build of `all/`, also in the one that runs on the camera. Its effect was seen in the emulator only: **no clip longer than the old limit has been recorded on a camera yet.** The idea came from a note by [FujiMod](https://fujimod.com); thanks for it. What is written here was read in the X-T2's own code.
+**State:** The limit in `all/` is **15 minutes** since 28 December 2026 ([port.md](port.md)); before that it was 29:59. **A user reports that 4K overheated after about 20 minutes** [C, one report; which camera set-up, how warm the room was and whether the files play is not known]. With 15 minutes there is no proof either that every camera stays cool: stop at the temperature warning. The new limit itself was run in Unicorn only. The idea came from a note by [FujiMod](https://fujimod.com); thanks for it. What is written here was read in the X-T2's own code.
 
-**[R]** read in the code, **[U]** run in Unicorn (the firmware's own functions, factory default adjustments), **[G]** guess. **[E]** run in the whole-camera emulator. The 29:59 change is built into `all/` ([port.md](port.md)), without the 15 minute step below: that the battery runs down is accepted, and with the grip Fujifilm allows the same time in the same body.
+**[R]** read in the code, **[U]** run in Unicorn (the firmware's own functions, factory default adjustments), **[G]** guess. **[E]** run in the whole-camera emulator. What is built into `all/` stands above.
 
 ## Short
 - The limit is a number of seconds per movie mode, stored in the factory adjustments. Each mode has **two: one without and one with the battery grip**. 4K: 10 min and 30 min.
 - With the grip, the recorder runs the same code with the larger number. So the camera already handles 4K clips of 30 minutes: files, counters, card.
 - The temperature warning and shutdown are separate code and don't use the limit.
 - Extending it means 8 changed words in two tables in memory, no adjustment written.
-- **Extend to 29:59, not beyond.** Carefully: to 15 minutes first. What the grip changes for real is power, and perhaps heat; only the camera can answer that.
+- **15 minutes, not 29:59:** Fujifilm allows 15 minutes for Full HD at the same bit rate in the same body. What the grip changes for real is power, and perhaps heat.
 
 ## 1. Where it is
 Seconds, 16 bit, adjustment ids `0x8e6a`-`0x8ea8` (`0xce35f4(id)`) [R, U]:
@@ -90,7 +90,7 @@ Without grip, full battery, a fast card (U3) with at least 32 GB free, freshly f
 2. Our build: record 1 min in 4K, play it.
 3. Record 12 min, stop by hand: three files, all play, no gap in picture or sound at the joints.
 4. Card with about 5 GB free: it must stop by itself (about 6 min) with all files playable.
-5. Let it run to its own stop at 29:59: six files. Leave it to cool before that, stay with the camera.
+5. Let it run to its own stop at 15:00: three files. Leave it to cool before that, stay with the camera.
 6. A Full HD clip still stops at 15 min (once is enough). If the temperature sign appears, stop by hand and note the minute.
 7. If the camera ever switches off because of heat: check that the earlier files play, and stay below that time.
 

@@ -41,8 +41,8 @@ The byte of the menu (`0x119357c`, 1 is WIDE/TRACKING chosen by hand, anything e
 - **Movie: the tracking is the original, untouched** (what is changed for movies: the length of 4K, below, and in the long file the list of bad pixels, `pixels/`). Known by the drive dial's code 0x2c (`0x119f25c`) or the frame task's flag `0x1cfb269`; with the dial on movie (position 7) both are set in the emulator [E]. There a half press did not start the follower at all, neither with the movie's own area mode nor with 5 written in its place [E]; that is one try, not a proof. A movie being recorded was not run.
 - The memory check with the dial really on movie: both our places untouched (`room.md`).
 
-## 4K up to 29:59 without the battery grip: `MOVIE` in `all/files.py`
-Eight words in the two tables that cut a recording's length ([recording-limit.md](recording-limit.md), section 5) point at the numbers that Fujifilm uses with the grip. No code, no adjustment written; the temperature warning and shutdown are not touched. `tests/test_movie_limit.py`: both functions with every mode, only 4K without the grip changes; a card with little room still ends it earlier [U]. In every build of `all/`; for a comparison use the original firmware. No long clip has been recorded on a camera with it yet.
+## 4K up to 15 minutes without the battery grip: `MOVIE` in `all/files.py`
+Eight words in the two tables that cut a recording's length ([recording-limit.md](recording-limit.md), section 5) point at the numbers that Full HD uses without the grip. No code, no adjustment written; the temperature warning and shutdown are not touched. `tests/test_movie_limit.py`: both functions with every mode, only 4K without the grip changes; a card with little room still ends it earlier [U]. In every build of `all/`; for a comparison use the original firmware. No long clip has been recorded on a camera with it yet.
 
 ## The write lock
 The locked build is for the first tries on a camera, the unlocked one for normal use after that. Both work on one X-T2 with 4.41; without the lock the choices are remembered and the original firmware starts with the settings as before.

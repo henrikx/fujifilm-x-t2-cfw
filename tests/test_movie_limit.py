@@ -1,4 +1,4 @@
-"""4K without the battery grip may last as long as with it (docs/recording-limit.md, docs/port.md): the firmware's own two functions that cut a recording's length, in
+"""4K without the battery grip may last 15 minutes, as Full HD (docs/recording-limit.md, docs/port.md): the firmware's own two functions that cut a recording's length, in
 Unicorn, with the table of changes of the build and without. The adjustments are the factory defaults of the update."""
 import os, struct, sys
 import pytest
@@ -82,15 +82,15 @@ def test_only_4k_without_grip_changes(both):
     assert {k for k in changed if k[0] == 'recorder'} == {('recorder', FOUR_K, rate, 0) for rate in range(1, 5)}
     assert len(changed) == 8 and not any(k[0] == 'file' or k[-1] for k in changed)
     for k in changed:
-        assert old[k] in (599, 600) and new[k] == old[k[:-1] + (1,)] == new[k[:-1] + (1,)] and new[k] in (1797, 1799)
+        assert old[k] in (599, 600) and new[k] in (899, 900) and new[k[:-1] + (1,)] == old[k[:-1] + (1,)] in (1797, 1799)
 
 def test_a_full_card_still_ends_it(both):
     mode = next(m for m in range(16) if both[0].before(m, 0) in (599, 600))
     for free in (2 * 10 ** 9, 5 * 10 ** 9):
         assert both[0].before(mode, 0, free) == both[1].before(mode, 0, free) == both[1].before(mode, 1, free) < 599
-    assert 599 < both[1].before(mode, 0, 16 * 10 ** 9) < 1797
+    assert 599 < both[1].before(mode, 0, 10 * 10 ** 9) < 899 <= both[1].before(mode, 0, 16 * 10 ** 9) <= 900
 
 def test_no_adjustment_is_written():
     """The new words are numbers of adjustments that the camera has already; only the two tables in memory change."""
     movie = {at: w for c in files.changes() for at, w in c.items() if 0x199f560 <= at < 0x199f900 or 0x1a9c4d4 <= at < 0x1a9cc00}
-    assert movie == files.MOVIE and len(movie) == 8 and all(new - old == 14 for old, new in movie.values())
+    assert movie == files.MOVIE and len(movie) == 8 and {new for _, new in movie.values()} == {0x8e86, 0x8e88}
