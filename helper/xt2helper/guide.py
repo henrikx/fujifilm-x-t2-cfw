@@ -112,7 +112,7 @@ class Guide:
         if a == 'everyday': return self.card('everyday', same=self.ui.ask('which', ['same', 'new']) == 'same')
         if a == 'start': self.ui.least = EVERYDAY if self.state['made'] == 'everyday' else 0; return self.start(self.state['made'])
         if a == 'newer': self.ui.ask('newer', ['menu'], date=self.date())
-        if a == 'fuji': self.ui.ask('fuji' if not self.auto or not self.auto.touched() else 'auto.fuji' if self.auto.installed() else 'auto.fuji.maybe', ['menu'])
+        if a == 'fuji': self.ui.ask('fuji' if not self.auto or not self.auto.touched() else 'auto.fuji' if self.auto.installed() and not self.auto.note('removing') else 'auto.fuji.maybe', ['menu'])
         return a if a in ('trouble', 'quit', 'auto') else 'menu'
 
     def date(self):
@@ -174,8 +174,8 @@ class Guide:
 
     def dark(self):
         if self.auto:                           # this folder may be new, and the camera not: only the user knows
-            if not self.auto.touched() and self.ui.ask('auto.ever', ['never', 'maybe']) == 'maybe': self.auto.note('ever', True); return 'dark.any'
-            if self.auto.touched(): return 'dark'
+            to = 'dark' if self.auto.touched() else self.auto.unknown()
+            if to: return to
         self.pages('dark.battery', 'dark.card')
         if self.ui.ask('dark.on', ['yes', 'no']) == 'no' and self.ui.ask('dark.still', ['yes', 'no']) == 'no': self.ui.ask('dark.stop', ['menu']); return 'menu'
         if self.ui.ask('dark.good', ['again', 'menu']) == 'menu': return 'menu'

@@ -26,14 +26,15 @@ class Auto:
     def __init__(self, guide, folder):
         self.g, self.ui, self.cards = guide, guide.ui, recipe.Cards(folder, guide.builds)
         self.mine = os.path.join(guide.folder, 'mine'); self.ledger = Ledger(self.mine); self.note = self.ledger.note
-        self.cards.saved = set(self.note('saved') or ()); self.left, self.fresh, self.had, self.bad, self.retry, self.accepted = None, None, set(), set(), False, False
+        self.cards.saved = set(self.note('saved') or ()); self.left, self.fresh, self.had, self.bad, self.retry, self.accepted, self.told = None, None, set(), set(), False, False, False
         if self.ledger.spoiled: self.note('ever', True); self.note('made', True); self.note('writing', {'card': 'any'})          # nobody knows any more what is in the camera: the light is asked about first, then everything anew
         self.ui.hold, self.ui.dark = bool(self.writing()), self.touched()
 
     # --- where we are
     def writing(self): return self.note('writing')
     def write(self, value):
-        if value: self.note('ever', True); self.note('made', True)
+        if value: self.note('ever', True)
+        if value and value['card'] != 'any': self.note('made', True)
         self.note('writing', value); self.ui.hold = bool(value)
     def installed(self): return self.ledger.all(LATER, 'after')
     def track(self, step): self.ui.track, self.ui.least, self.ui.dark = True, step, True
@@ -54,19 +55,21 @@ class Auto:
         if not self.note('agreed'):
             if self.g.pages('auto.what', 'auto.undo') or self.ui.ask('auto.risk', ['yes', 'no']) != 'yes': return 'menu'
             self.note('agreed', True)
+            if self.installed(): return 'auto.go'
             if self.ui.ask('auto.have', ['new', 'already']) == 'new': return 'auto.go'
             self.note('ever', True); return 'auto.check'
         rescue = ['rescue'] if 'rescue' in self.ledger.holds(FIRST) or self.installed() else []
-        a = self.ui.ask('auto.menu', ['go'] + rescue + ['back'] if self.note('install') or self.note('removing') else (['daily', 'check'] if self.ledger.all(LATER) else ['go'] + [['already'], ['check']][self.installed()]) + rescue + ['remove'] * bool(self.installed() or self.note('barred') in ('twice', 'removal')) + ['back'])
+        a = self.ui.ask('auto.menu', ['go'] + rescue + ['back'] if self.note('install') or self.note('removing') else (['daily', 'check'] if self.ledger.all(LATER) and not self.note('dark') else ['go'] + [['already'], ['check']][self.installed()]) + rescue + ['remove'] * bool(self.installed() or self.note('barred') in ('twice', 'removal') or self.note('half')) + ['back'])
         return {'back': 'menu', 'already': 'auto.check'}.get(a, 'auto.' + a)
 
     def go(self):
         """What comes next, from the proofs."""
-        if not self.note('agreed'): return 'auto'
+        if not self.note('agreed'): return 'auto.check' if self.touched() else 'auto'            # who only had trouble is not led to the offer to install
         self.source()
         while True:
             if self.note('removing'): return self.removed()
             if self.installed(): return self.later()
+            if self.note('dark') and not self.told or self.note('barred') == 'unread': self.take(*self.check()); continue          # what is in it, and whether it still is so
             if self.note('barred'): raise Halt('auto.bar.' + self.note('barred'))
             if self.note('install'): self.take(*self.check(CONFIRM)); continue            # an install card may have been started: first of all, what is in the camera?
             have = self.ledger.holds(FIRST)
@@ -75,11 +78,22 @@ class Auto:
             elif not self.install(): return 'menu'
 
     def later(self):
-        if self.note('dark'): raise Halt('auto.dark.installed')
+        if not self.awake(): raise Halt(self.only())
         while not self.ledger.all(LATER):
             if LATER[len(self.ledger.holds(LATER))] == 'daily': return self.daily()
             if self.normal(): return 'dark'
         return 'menu'
+
+    # --- a camera that did not start by itself
+    def awake(self):
+        """Whether it starts by itself. What was noted about a bad start goes away when the user says that it does again, and only then."""
+        if not self.note('dark'): return True
+        if self.ui.ask('auto.still', ['yes', 'no']) != 'yes': return False
+        self.woke(); return True
+    def woke(self):
+        """The ordinary starts have to be seen again."""
+        if self.note('dark'): self.note('dark', None); self.note('woke', True); self.note('five', None); self.ledger.drop('normal')
+    def only(self): return 'auto.only.fn1' if self.note('dark') == 'fn1' else 'auto.only.rescue'
 
     def source(self):
         """Fujifilm's file, which all the cards are made from."""
@@ -159,7 +173,7 @@ class Auto:
             if loose and not isinstance(e, (Halt, KeyboardInterrupt)): self.ui.ask('card.unread', ['next'])
             raise
         finally: g.no_camera = False
-        if name == 'install': self.note('install', 'begun')
+        if name == 'install': self.note('install', 'begun'); self.note('before', self.ledger.facts('check').get('flash'))
         if name == 'remove': self.note('removing', True)
         g.out(one, 'auto.out', card=CARDS[name])
 
@@ -216,15 +230,21 @@ class Auto:
         if not again: self.start()
         while True:
             a = self.asks(name, *['notyet'] * again)
-            if a == 'orange':
-                if orange: self.hangs()
+            if a == 'orange' and not orange:                # for long: the menu is asked then, as with any other light
                 orange = 1; self.ui.wait('auto.wait'); self.ui.sleep(ORANGE); continue
-            if a == 'notyet': return self.nothing()
+            if a == 'notyet':
+                if self.notyet(): return self.other()
+                continue
             if a != 'none':
-                self.ui.wait('auto.second'); self.ui.sleep(ORANGE); said = self.ui.ask('auto.read.' + name, list(READS))
+                if a != 'orange': self.ui.wait('auto.second'); self.ui.sleep(ORANGE)
+                said = self.letters(name)
+                if a == 'orange' and said in READS[:4]:           # the two do not go together, but orange and green are alike to many: the letters once more
+                    self.ui.wait('auto.wait'); self.ui.sleep(ORANGE)
+                    if self.letters(name) != said: continue
                 if said == 'battery': self.ui.ask('auto.low', ['next']); return self.nothing()
                 if said in READS[:3]: self.ui.ask({'good': 'auto.install.done', 'refused': 'auto.refused', 'error': 'auto.failed'}[said], ['next']); return self.over()
-                if orange: self.hangs()                 # nothing says that it is over: as with orange
+                if said == 'plain': self.ui.ask('auto.idle', ['next']); return self.nothing()
+                if orange and self.hangs(name): return self.other()                 # the menu does not open, so that nothing says that it is over: as with orange
                 orange = 1; self.ui.wait('auto.wait'); self.ui.sleep(ORANGE); continue
             orange = 0
             if not quiet: quiet = 1; self.ui.wait('auto.quiet'); self.ui.sleep(QUIET); continue
@@ -235,9 +255,22 @@ class Auto:
             if tries == TRIES: self.nothing(); self.starts(); raise Halt('auto.never.wrote')
             self.ui.ask('auto.again', ['next']); self.start(True)
 
-    def hangs(self):
-        """It does not come to an end. The camera stays on, for as long as it does."""
-        if self.ui.ask('auto.hang', ['light', 'off']) == 'light': return
+    def letters(self, name):
+        """What stands in the menu. The program works in the task that opens the menu, and does not begin while the menu is open (sdstart/program.c, `turn`): a menu that opens is never in the middle of a write. But the program knows only the English menu."""
+        said = self.ui.ask('auto.read.' + name, list(READS))
+        if said == 'plain': self.ui.ask('auto.english', ['next']); said = self.ui.ask('auto.read.' + name, list(READS))
+        return said
+
+    def notyet(self): return self.ui.ask('auto.sure.notyet', ['no', 'yes']) == 'yes'
+    def other(self):
+        """No card that writes was started. Who came here with a dark camera goes on with that."""
+        dark = self.writing().get('dark'); self.nothing(); return 'dark' if dark else 'auto.go'
+
+    def hangs(self, name):
+        """It does not come to an end. The camera stays on, for as long as it does. True: it is no card that writes."""
+        a = self.ui.ask('auto.hang.any', ['light', 'opens', 'off', 'notyet']) if name == 'any' else self.ui.ask('auto.hang', ['light', 'opens', 'off'])
+        if a == 'notyet': return self.notyet()
+        if a != 'off' or self.ui.ask('auto.sure', ['no', 'yes']) == 'no': return False
         self.ui.ask('auto.wentoff', ['next']); self.over(); self.starts(); raise Turn('auto.go')
 
     def over(self):
@@ -246,9 +279,11 @@ class Auto:
 
     def nothing(self):
         """The user says that the card has not run, or that it wrote nothing: no failure of it. But a press can be wrong, so that the check card is asked: `maybe`."""
+        self.unsure(); self.ledger.drop('check'); self.write(None); return 'auto.go'
+
+    def unsure(self):
         for n in 'install', 'removing':
             if self.note(n): self.note(n, 'maybe')
-        self.ledger.drop('check'); self.write(None); return 'auto.go'
 
     # --- 1: the copy of the flash
     def backup(self):
@@ -328,7 +363,7 @@ class Auto:
     # --- 3 and 5: what is in the camera
     def check(self, step=CHECK):
         """Runs the check card. (what is in flash, our copy of RESULT.TXT): only when light and file agree, with the known ROM, and with a picture of the same camera that was taken while the card was in it. self.accepted: whether the start could read this card."""
-        self.track(step); self.ledger.drop('check'); self.ui.ask('auto.check', ['next'])
+        self.track(step); self.ledger.drop('check'); self.ui.ask('auto.check', ['next']); red = unread = 0
         for tries in range(TRIES):
             self.put('check', room=PICTURE)                     # an old RESULT.TXT is gone after this
             light = self.light('check'); self.ui.ask('auto.shot', ['next'])
@@ -337,7 +372,8 @@ class Auto:
             shot, data = self.mine_back('check', look)
             try: said = proof.report(data or b'')
             except Bad:
-                if light == 'red_slow': self.bar('rom')
+                red += light == 'red_slow'
+                if red > 1: self.bar('rom')
                 self.ui.ask('auto.noresult', ['next']); continue
             if not shot: self.ui.ask('auto.noshot', ['next']); continue
             path = os.path.join(self.mine, time.strftime('RESULT-%Y%m%d-%H%M%S.txt'))
@@ -345,22 +381,27 @@ class Auto:
                 with open(path, 'wb') as f: f.write(data)
             except OSError as e: raise Halt('auto.disk', what=e)
             if not said['rom']: self.bar('rom')
-            if said['flash'] in ('OTHER', 'READ?'): self.note('ever', True); self.bar('unknown')
+            if said['flash'] == 'READ?':                            # it could not read: that says nothing about what is in it
+                unread += 1
+                if unread > 1: self.bar('unread')
+                self.ui.ask('auto.unread', ['next']); continue
+            if said['flash'] == 'OTHER': self.note('ever', True); self.bar('unknown')
             if light != LIGHT[said['flash']]: raise Halt('auto.disagree')
             self.accepted = said['accepted']; return said['flash'], path
         raise Halt('auto.disagree')
 
     def bar(self, why):
-        """Shuts the installation for good, for this camera."""
-        if self.note('barred') != 'rom': self.note('barred', why)
+        """Shuts the installation for this camera: for good, but for `unread`, which the next good check takes away."""
+        if self.note('barred') != 'rom' and (why != 'unread' or not self.note('barred')): self.note('barred', why)
         raise Halt('auto.bar.' + why)
 
     def take(self, flash, path, remove=False):
         """The camera's answer decides what is open: `after` for one that is installed, `check` for one that may be installed. remove: a removal is under way, which nothing here stops."""
         tried = self.note('install'); self.note('install', None); self.ledger.drop('check')
+        if self.note('barred') == 'unread': self.note('barred', None)           # the proofs are looked at again in any case
         if flash != 'STOCK': self.note('ever', True)
         if flash == 'SD-ON':
-            self.note('removing', None)
+            self.note('removing', None); self.note('half', None)
             if self.note('barred') in ('removed', 'twice', 'removal'): self.note('barred', None)
             self.note('fails', 0)
             if not self.installed():
@@ -370,15 +411,22 @@ class Auto:
             return
         self.ledger.drop('after')
         if flash == 'SDOFF':
-            self.note('removing', None); self.note('barred', 'removed'); self.ui.ask('auto.is.removed', ['next']); return
+            self.note('removing', None); self.note('half', None); self.note('barred', 'removed'); self.ui.ask('auto.is.removed', ['next'])
+            if not self.awake(): raise Halt(self.only())
+            return
         if remove:
             if flash == 'HALF': self.ui.ask('auto.half.remove', ['next'])
             return
-        if self.note('removing') or self.note('barred'): return
-        if self.note('dark'):                                   # it did not start by itself, and that is not explained
-            if flash == 'STOCK': self.bar('dark')
+        if self.note('removing'): return
+        if not self.told and not self.awake():                  # it did not start by itself, and that is not explained
+            if flash == 'STOCK': raise Halt('auto.bar.dark')
             if self.ui.ask('auto.half.dark', ['menu', 'told']) == 'menu': raise Turn('menu')
-        if tried and (tried != 'maybe' or flash == 'HALF'):     # nothing written, or half, which the install card finishes: once more, but only once
+            self.told = True
+        if self.note('barred'): return
+        self.note('half', flash == 'HALF' and 'backup' not in self.ledger.holds(FIRST))            # from another folder: a copy taken now is not one of Fujifilm's start, and without that nothing is installed
+        if self.note('half'): raise Halt('auto.half.nocopy')
+        if flash == 'STOCK' and not self.note('agreed'): raise Halt('auto.clean')
+        if tried and (tried != 'maybe' or flash == 'HALF' != self.note('before')):     # nothing written, or half, which the install card finishes: once more, but only once
             self.note('fails', (self.note('fails') or 0) + 1)
             if self.note('fails') > 1: self.bar('twice')
             self.ui.ask('auto.once', ['next'])
@@ -386,7 +434,11 @@ class Auto:
         if not self.accepted: raise Halt('auto.notaccepted')
         if self.ledger.all(FIRST, 'rescue'): self.ledger.prove('check', [path], flash=flash, camera=self.note('camera')); self.fresh = path
 
-    def look(self): self.source(); self.take(*self.check(CONFIRM if self.installed() else CHECK)); return 'auto.go' if not self.ledger.all(LATER) else 'auto'
+    def look(self):
+        self.source(); flash, path = self.check(CONFIRM if self.installed() else CHECK); self.take(flash, path)
+        if self.installed() and not self.awake(): raise Halt(self.only())
+        if not self.note('agreed'): return 'menu' if flash == 'SDOFF' else 'auto'
+        return 'auto.go' if not self.ledger.all(LATER) else 'auto'
 
     # --- 4: the install card
     def may_install(self):
@@ -419,21 +471,23 @@ class Auto:
     # --- after it
     def normal(self):
         """Ordinary starts. True if one did not go well. Not asked for where the start was in the camera before this helper saw it."""
-        if self.ledger.facts('after')['tried']:
+        if self.ledger.facts('after')['tried'] or self.note('woke'):
             self.track(CONFIRM)
             if not self.note('five'): self.put('clean')
             for n in range(self.note('five') or 0, STARTS):
                 if self.ui.ask('auto.five', ['yes', 'no'], n=n + 1) != 'yes': return True
                 self.note('five', n + 1)
             if self.ui.ask('auto.ordinary', ['yes', 'no']) != 'yes': return True
-        self.ledger.prove('normal'); self.note('five', None); return False
+        self.ledger.prove('normal'); self.note('five', None); self.note('woke', None); return False
 
     def daily(self):
         self.source(); self.track(EVERYDAY); self.put('daily'); self.g.pages('slot')
         for tries in range(TRIES):
             if tries: self.ui.ask('auto.daily.no', ['next'])
             self.ui.ask('auto.on', ['next'])
-            if self.ui.ask('auto.daily', ['yes', 'no']) == 'yes': break
+            a = self.ui.ask('auto.daily', ['yes', 'no', 'dark'])
+            if a == 'dark': raise Turn('dark')
+            if a == 'yes': break
         else: raise Halt('auto.daily.never')
         if self.ledger.holds(LATER) == list(LATER[:2]): self.ledger.prove('daily')           # else: a card that was made again in a folder that knows nothing
         self.ui.ask('auto.done', ['menu']); return 'menu'
@@ -458,6 +512,12 @@ class Auto:
         raise Halt('auto.remove.failed')
 
     # --- the camera is dark
+    def unknown(self):
+        """A dark camera, in a folder that knows of no write: which help it needs. None is the ordinary one. Two questions, so that one wrong press does not take the battery out of a camera that writes; and a frozen ordinary camera is not told to stay on."""
+        ever, such = self.ui.ask('auto.ever', ['never', 'maybe']), self.ui.ask('auto.dark.which', ['no', 'maybe'])
+        if ever == 'never' and such == 'no': return None
+        self.note('ever', True); return 'dark' if such == 'no' and self.ui.ask('auto.dark.orange', ['no', 'yes']) == 'no' else 'dark.any'
+
     def dark(self, known=True):
         """From the easiest to the rescue card, in the order of docs/sd-start.md. Writes nothing to the camera, and never leads to Fujifilm's update. known=False: nobody knows which card is in the camera."""
         ask = self.ui.ask
@@ -465,17 +525,18 @@ class Auto:
             self.track(WRITE)
             for once in range(2):
                 if ask('auto.dark.light', ['light', 'no']) == 'light':
-                    if not self.writing(): self.write({'card': 'any'})
+                    if not self.writing(): self.write({'card': 'any', 'dark': True})
                     return 'light'
                 if not once: self.ui.wait('auto.quiet'); self.ui.sleep(QUIET)
-        ask('auto.dark.out', ['next']); self.write(None); self.left = None
-        if ask('auto.dark.plain', ['yes', 'no']) == 'yes' or ask('auto.dark.fn1', ['yes', 'no']) == 'yes': return {'menu': 'menu', 'check': 'auto.go' if self.note('install') or self.note('removing') else 'auto.check'}[ask('auto.dark.fine', ['check', 'menu'])]
-        self.note('ever', True); self.note('dark', True)
+        if self.writing(): self.unsure()                      # nobody saw whether it ran
+        ask('auto.dark.out', ['next']); self.write(None); self.left = None; ask('auto.dark.charge', ['next'])            # an empty battery looks the same
+        if ask('auto.dark.plain', ['yes', 'no']) == 'yes': self.woke(); return {'menu': 'menu', 'check': 'auto.go' if self.note('install') or self.note('removing') else 'auto.check'}[ask('auto.dark.fine', ['check', 'menu'])]
+        if ask('auto.dark.fn1', ['yes', 'no']) == 'yes': self.note('dark', 'fn1'); self.told = False; raise Halt('auto.only.fn1')          # Fn1 goes round our starter
         while True:
             if ask('auto.dark.rescue', ['have', 'make']) == 'make': self.source(); self.put('rescue', dark=True)
             for tries in range(TRIES):
                 if tries: ask('auto.again', ['next'])
                 self.start(bool(tries))
                 if ask('auto.dark.back', ['yes', 'no']) == 'yes':
-                    a = ask('auto.dark.saved', ['check', 'remove', 'menu']); return a if a == 'menu' else 'auto.go' if a == 'check' and (self.note('install') or self.note('removing')) else 'auto.' + a
+                    self.note('dark', 'rescue'); self.told = False; a = ask('auto.dark.saved', ['check', 'menu']); return a if a == 'menu' else 'auto.go' if a == 'check' and (self.note('install') or self.note('removing')) else 'auto.' + a
             if ask('auto.dark.stop', ['again', 'menu']) == 'menu': return 'menu'

@@ -5,16 +5,11 @@ from .recipe import Bad
 # --- the copy of the flash: the checks of sdstart/backup.py; the tests hold the two against each other
 SIZE, PART, FIRMWARE = 64 << 20, 0x80000, 0x3310000
 ADJUSTMENTS, ADJUSTMENTS_END, DEFAULTS, MARK = 0x3840000, 0x3a40000, 0x0c0000, 0x331001e
-def empty(one, least=0x10000):
-    """[(from, to)] among the adjustments, all ff or all 00."""
-    out, start = [], None
-    for at in range(ADJUSTMENTS, ADJUSTMENTS_END + 1, 0x1000):
-        part = one[at:at + 0x1000]
-        if at < ADJUSTMENTS_END and (not part.strip(b'\xff') or not part.strip(b'\0')): start = at if start is None else start
-        elif start is not None:
-            if at - start >= least: out.append((start, at))
-            start = None
-    return out
+EMPTY, READ = 0x10000, 0x8000           # so much in a row, wherever it begins; and one reading of the copy card (PART in sdstart/program.c)
+def empty(one):
+    """[(from, to)] among the adjustments, all ff or all 00: 64 KB or more, or less where a whole reading of the copy card is empty."""
+    runs = ((ADJUSTMENTS + r.start(), ADJUSTMENTS + r.end()) for r in re.finditer(rb'\xff+|\0+', one[ADJUSTMENTS:ADJUSTMENTS_END]))
+    return [(a, b) for a, b in runs if b - a >= EMPTY or a + -a % READ + READ <= b]
 
 def backup(one, two, stock):
     """{name: good}"""
@@ -32,7 +27,7 @@ def backup(one, two, stock):
 def verdict(pairs, stock):
     """pairs: one or two runs of the copy card, each its two files. The answer is about all of them:
     NOT GOOD, and CHANGED: a good copy, but the firmware is not as from Fujifilm: something is installed already.
-    SECOND: 64 KB or more in a row of the adjustments are empty, ff or 00. That may be right, or a reading that failed the same way twice; no amount says which. So the card has to run once more, with the battery out in between.
+    SECOND: 64 KB or more in a row of the adjustments are empty, ff or 00, or all of what the copy card reads at once. That may be right, or a reading that failed the same way twice; no amount says which. So the card has to run once more, with the battery out in between.
     DIFFER: the adjustments of the second run are not those of the first. GOOD."""
     results = [backup(one, two, stock) for one, two in pairs]
     wrong = {k for r in results for k, good in r.items() if not good}
