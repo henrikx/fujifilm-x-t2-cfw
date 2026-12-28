@@ -708,6 +708,14 @@ class AutoProofs(AutoCase):
                     if n == 'FLASH2.BIN': os.remove(os.path.join(d, n))
             raise guide.Go('menu')
         self.go(auto_write=spoil); self.camera.move('table'); self.assertEqual(self.camera.wrote, []); u = self.go(auto_menu=['go', 'back']); self.assertEqual(self.camera.starts.count('backup'), 2)
+    def test_files_that_change_at_the_last_moment(self):
+        """While the user types the word: everything is read once more before the install card is made."""
+        for name in 'FLASH1.BIN', 'rescue.jpg', 'RESULT-':
+            def spoil(c):
+                mine = os.path.join(self.folder, 'mine'); path = next(os.path.join(d, n) for d, _, names in os.walk(mine) for n in names if n.startswith(name))
+                with open(path, 'r+b') as f: f.seek(40); f.write(b'?')
+                return 'yes'
+            u = self.none(auto_word_install=spoil, auto_backup=[None, to('menu')], auto_rescue=[None, to('menu')], auto_check=[None, to('menu')]); self.assertIn('auto.word.install', u.seen, name); again(self)
     def test_progress_that_was_edited(self):
         self.go(auto_write=lambda c: (_ for _ in ()).throw(guide.Go('menu'))); p = os.path.join(self.folder, 'mine', 'autostart.json')
         with open(p) as f: d = json.load(f)
