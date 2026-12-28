@@ -209,7 +209,7 @@ Don't go on before a step is shown.
 | 2 | give up early if something essential is missing | there is a follower, its pictures, the choice of the point, free memory |
 | 3 | **Unicorn:** run the original's functions with made-up data: the search, the choice, the prediction, the menu's functions | they give what you expect, and you can change their result from outside |
 | 4 | change `follow.h`, `hooks.S` and the rest; first a build **without any change of behaviour**: each hook does what was there and goes back | registers, flags, stack the same as the original's, in every hook |
-| 5 | the tracker beside the Python on pictures in your camera's format | equal to the bit (`tools/check quick`). No write outside of our memory, with your camera's page rights |
+| 5 | the tracker beside the Python on pictures in your camera's format | equal to the bit (`tools/check "ultra scenes"`). No write outside of our memory, with your camera's page rights |
 | 6 | **emulator** of the whole camera, for your body | your firmware runs there unchanged: start, menus, half press. Without that go no further |
 | 7 | the start from the card alone, with one changed text (`card/`) | start, menus, playback as before; the second core at 24 moments; damaged and wrong files don't start; no command to the flash |
 | 8 | the write lock | settings changed, switched off: no command to the flash, contents the same |

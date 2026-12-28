@@ -126,6 +126,8 @@ export ALL_BUILT=$PWD/work/all-locked-long   # with LONG_FILE=1 from above; the 
 work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py tests/test_folder.py tests/test_iso.py afmode
 ```
 
+For work on a change `tools/check` does the builds and the tests that the change needs, several at once ([docs/checking.md](docs/checking.md)). `tools/map ADDRESS` says what is known here about a place in the firmware, and `tools/find-setting` finds in the emulator where a setting is kept ([docs/tool-map.md](docs/tool-map.md)).
+
 More in [docs/testing.md](docs/testing.md). What was known about the ways to run changed code before the first start: [docs/loading.md](docs/loading.md). The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
 
 ## Start it on the camera
@@ -158,7 +160,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use |
 | `pixels/` | the bad pixels in videos: the code, its tests and the study |
 | `measure/`, `face-detection/`, `boot-rom/` | the measuring build and the other studies, see the top |
-| `tests/`, `tools/`, `docs/` | of everything that is not only the tracking's |
+| `tests/`, `tools/`, `docs/` | of everything that is not only the tracking's. For developers: `tools/check`, the tests that a change needs; `tools/map`, the map of the firmware; `tools/find-setting` |
 
 ## Thanks to
 

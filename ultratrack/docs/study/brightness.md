@@ -138,7 +138,7 @@ Known limit: a cover only a quarter darker than the scene is still taken for a c
   `covered`: 143 of 144 kept, before 144: one run of `covered:95` is lost, the only loss with constant light that is left.
 - **Going nearer** (12 seeds each): 12 and 12 kept, and 10 before, 11 now.
 - All of this rests on the model of the camera: its S curve, and an exposure that moves by 8 stops/s. How fast the X-T2 really moves it is not measured. An aperture that moves or pulses is not in it either.
-- **In the camera code:** 496 bytes more, 568 were free then ([room.md](../../../docs/room.md)). Equal to the model on the 17 scenes of `tools/check quick`. Measuring the light takes at most 0.47 million instructions in three scenes; with the 13.5 million of the dearest later frame known that is about 14 (added up, not measured together). The dearest press stays below 14.5.
+- **In the camera code:** 496 bytes more, 568 were free then ([room.md](../../../docs/room.md)). Equal to the model on the 17 scenes of `tools/check "ultra scenes"`. Measuring the light takes at most 0.47 million instructions in three scenes; with the 13.5 million of the dearest later frame known that is about 14 (added up, not measured together). The dearest press stays below 14.5.
   Bringing the tones to the light of the press costs besides, which was missing here: a division for each pixel, up to 2 million in a press and 1.7 in the full search for a lost subject known by its tones. Now a table of the 16 steps of brightness for each row, with the same results: presses 0.1 to 0.6 million less (`flat:plain:10` 9.97 -> 9.35), that search 0.4 to 0.6 less (9.36 -> 8.81).
 
 **Green on something else: where it came from.** [the 80 scenes of the second proof, taken apart]
