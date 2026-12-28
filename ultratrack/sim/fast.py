@@ -5,11 +5,12 @@
 Unicorn: with a limit on the number of instructions it calls a hook before every single instruction. Without it the same code
 runs about six times as fast; a watchdog on the clock stops a call that never ends. Pictures: sums from level to level, only
 the part of a texture that is needed, and rows in blocks that fit the processor's cache.
+Counting: the three places that count instructions block by block are called from C (count.c, built by count.sh).
 A function is only replaced while its source is the one the fast version was checked against (KNOWN); a changed one runs as it is.
 """
-import hashlib, inspect, os, sys, threading
+import ctypes, hashlib, inspect, os, sys, threading
 import numpy as np
-from unicorn import UcError
+from unicorn import Uc, UcError, UC_HOOK_BLOCK
 from unicorn import arm_const as A
 
 STUCK = 120.            # seconds of one call into the firmware, then it is an error; the slowest one takes well under a second
@@ -70,11 +71,69 @@ def call(s, addr, *args, limit=None):
         err = str(e)
     finally:
         stuck = _dog.end()
+        for c in uc.__dict__.get('_counters', ()):
+            c.hand_over()
     pc, lr = uc.reg_read(A.UC_ARM_REG_PC), uc.reg_read(A.UC_ARM_REG_LR)
     if err or s.fault or pc != tracker.END:
         why = err or (f'no end within {_dog.limit:g} s' if stuck else 'stopped early')
         raise tracker.EmuError(f'{why}; {s.fault or ""} PC={pc:#x} LR={lr:#x}')
     return uc.reg_read(A.UC_ARM_REG_R0)
+
+# --- counting instructions -------------------------------------------------------------------------
+
+class Counted(ctypes.Structure):
+    _fields_ = [('n', ctypes.c_uint64), ('lowest', ctypes.c_uint32), ('lost', ctypes.c_uint32), ('reg', ctypes.c_void_p), ('mem', ctypes.c_void_p), ('cpsr', ctypes.c_int32), ('sp', ctypes.c_int32)]
+
+def _insns(o, n, lowest): o.insns += n
+def _instructions(o, n, lowest): o.instructions += n; o.lowest = min(o.lowest, lowest)
+def _added(o, n, lowest): o.added[-1] += n; o.lowest = min(o.lowest, lowest)
+COUNTING = '5f007e60c2a9f091be9f2872ac2af137d030b7b3dfb5a2dd3539949fd03e2fc4'      # sha256 of chase.instructions, which all of them use
+COUNTERS = {              # sha256 of the source of a callback: what it does with the numbers
+    '85d38444dc9decb61566a8ba922cd3c8768612b87d1a9c1ff93cc089cb062bd9': _insns,             # chase.Chase._count
+    'f3992bdf72c2c8fa1abb42df12fc15e8efd6184b753f5f3648abf2c6c8f2d5de': _instructions,      # ultra_arm.Ultra._count
+    '8853e0a7952e82def2953ade648f1900b912d117d03a43748d8964e13473de2f': _added}             # follow_arm: Camera._added
+_library = None
+
+def library():
+    """count.so, if it was built from the present count.c. False: count in Python."""
+    global _library
+    if _library is None:
+        here = os.path.dirname(os.path.abspath(__file__)); built = os.path.join(here, '..', '..', 'work', 'fast')
+        try:
+            with open(os.path.join(here, 'count.c'), 'rb') as f, open(os.path.join(built, 'count.sha256')) as g:
+                _library = hashlib.sha256(f.read()).hexdigest() == g.read().strip() and ctypes.CDLL(os.path.join(built, 'count.so'))
+        except OSError:
+            _library = False
+    return _library
+
+class Counter:
+    """In place of a callback that counts: hands the sum to the callback's owner at the end of each call into the firmware."""
+    def __init__(s, uc, owner, does, begin, end):
+        from unicorn.unicorn_py3 import unicorn as u
+        s.owner, s.does, s.lib, s.handle = owner, does, library(), ctypes.c_size_t()
+        s.c = Counted(0, 0xffffffff, 0, ctypes.cast(u.uclib.uc_reg_read, ctypes.c_void_p).value, ctypes.cast(u.uclib.uc_mem_read, ctypes.c_void_p).value, A.UC_ARM_REG_CPSR, A.UC_ARM_REG_SP)
+        error = u.uclib.uc_hook_add(uc._uch, ctypes.byref(s.handle), UC_HOOK_BLOCK, ctypes.cast(s.lib.on_block, ctypes.c_void_p), ctypes.c_void_p(ctypes.addressof(s.c)), ctypes.c_uint64(begin), ctypes.c_uint64(end))
+        if error:
+            raise UcError(error)
+    def hand_over(s):
+        n, lowest, lost, s.c.n, s.c.lowest = s.c.n, s.c.lowest, s.c.lost, 0, 0xffffffff
+        if lost:
+            raise RuntimeError('count.c could not read a block')
+        if n:
+            s.does(s.owner, n, lowest)
+
+def hook_add(s, htype, callback, user_data=None, begin=1, end=0, *more):
+    """Uc.hook_add, but a callback that only counts goes to C."""
+    if htype == UC_HOOK_BLOCK and inspect.ismethod(callback) and user_data is None and not more:
+        import chase
+        code = lambda f: hashlib.sha256(inspect.getsource(f).encode()).hexdigest()
+        does = COUNTERS.get(code(callback.__func__))
+        if does and code(chase.instructions) == COUNTING and s is callback.__self__.uc and library():
+            c = Counter(s, callback.__self__, does, begin, end)
+            s.__dict__.setdefault('_counters', []).append(c)
+            return c.handle.value
+    return _hook_add(s, htype, callback, user_data, begin, end, *more)
+_hook_add = Uc.hook_add
 
 # --- pictures for the follower ---------------------------------------------------------------------
 
@@ -241,9 +300,12 @@ def enable(names=None):
             _original.setdefault(name, getattr(owner, last))
             setattr(owner, last, REPLACED[name])
             out.append(name)
+    if 'tracker.Emulator.call' in out:
+        Uc.hook_add = hook_add                              # call() hands the numbers over
     return out
 
 def disable():
+    Uc.hook_add = _hook_add
     while _original:
         name, f = _original.popitem()
         owner, last = _find(name)

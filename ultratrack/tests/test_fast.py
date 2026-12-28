@@ -73,6 +73,27 @@ def test_follower_and_all_its_memory(switched, who):
     a, b = both(switched, run)
     assert a == b
 
+@pytest.mark.parametrize('kind', ('firmware', 'plain', 'neon', 'ultra'))
+def test_counting(switched, kind):
+    """The same number of instructions and the same stack: the firmware, our code in Thumb, UltraTrack."""
+    assert fast.library(), 'ultratrack/sim/count.sh first'
+    import follow_arm, ultra_arm
+    w, _, times = bench.make('turn:hard:120', 4)
+    frames = [w.frame(t) for t in times[:6]]
+    def run():
+        if kind == 'firmware':
+            c, counts = bench.Camera(bench.beside(frames[0], .1, 0), '3:2', count=True), []
+            for f in frames[:2]: c.live_frame(f); counts.append(c.insns)
+            return counts, bool(getattr(c.uc, '_counters', ()))
+        if kind == 'ultra':
+            b = ultra_arm.follow('smallwalk:hard:16+press', 3327, frames=2, count=True)
+            return dict(b.calls), b.arm.lowest, bool(getattr(b.arm.uc, '_counters', ()))
+        c = follow_arm.Camera((6, 3), kind, measure=True, count=True)
+        for f in frames: c.live_frame(f)
+        return c.insns, c.added, c.lowest, len(getattr(c.uc, '_counters', ())) == 2
+    a, b = both(switched, run)
+    assert a[:-1] == b[:-1] and a[0] and (a[-1], b[-1]) == (False, True)
+
 def test_endless_call_is_an_error(switched, monkeypatch):
     switched(True)
     e = tracker.Emulator()
