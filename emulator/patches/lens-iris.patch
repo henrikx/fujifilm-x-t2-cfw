@@ -1,0 +1,17 @@
+--- a/crates/emulator-xpp/src/lens.rs
++++ b/crates/emulator-xpp/src/lens.rs
+@@ -78,7 +78,13 @@
+ /// playback screen never appears. Which of the three moves the lens is not
+ /// decoded; 0xa0 carries a data word like a drive and is the last before
+ /// the wait, so it is taken to be the move.
+-const MOVES: [u32; 4] = [0x40, 0x56, 0xa9, 0xa0];
++///
++/// 0x62 is the iris drive, as in the shared X-mount model, where 0xa0 is only
++/// a setting: which drive the ready line shows (X-T2 4.41 0xd504b4, "IntrBusy":
++/// 2 focus, 4 iris). The X-T2 sends 0xa0 only when it changes (0xc8691c), then
++/// 0x61 and 0x62, and waits without a time limit for the ready line to rise. A
++/// second iris drive in a row has no 0xa0, so the drive itself has to answer.
++const MOVES: [u32; 5] = [0x40, 0x56, 0x62, 0xa9, 0xa0];
+ 
+ fn checksum(word: u32) -> u32 {
+     ([7, 12, 17, 22, 27]

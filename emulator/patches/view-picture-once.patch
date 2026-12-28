@@ -1,0 +1,152 @@
+--- a/crates/emulator-xpp/src/blocks.rs
++++ b/crates/emulator-xpp/src/blocks.rs
+@@ -466,6 +466,9 @@
+     width: u64,
+     lines: u64,
+     image: Vec<u8>,
++    /// What the words, the light and the reference come to.
++    levels: [Vec<u16>; 3],
++    film: fujimod_emulator_imaging::film::Film,
+ }
+ impl Block {
+     pub fn new(
+@@ -1086,8 +1089,41 @@
+         }) {
+             return Some(Ok(frame.image.clone()));
+         }
++        let reference = match board.and(self.picture_daylight.as_ref()) {
++            Some(_) => crate::picture::Daylight::reference(reference),
++            None => reference,
++        };
++        let film = crate::development::film(None, words).ok()?;
++        let balance = crate::development::white_balance(words, reference).ok()?;
++        let light: Vec<u16> = (0..=255u8)
++            .map(|v| {
++                (crate::statistics::linear(v) * 16383. * factor)
++                    .round()
++                    .clamp(0., 16383.) as u16
++            })
++            .collect();
++        // The registers also hold what changes from frame to frame and plays no
++        // part here, as addresses: the same law on the same picture is the same.
++        let levels: [Vec<u16>; 3] = std::array::from_fn(|c| {
++            light
++                .iter()
++                .map(|&l| crate::development::balanced(l, balance[c]))
++                .collect()
++        });
++        if picture.is_some()
++            && let Some(frame) = cached.as_mut().filter(|f| {
++                f.picture == picture
++                    && f.width == width
++                    && f.lines == lines
++                    && f.levels == levels
++                    && f.film == film
++            })
++        {
++            frame.words = words.clone();
++            frame.factor = factor.to_bits();
++            return Some(Ok(frame.image.clone()));
++        }
+         let rendered;
+-        let mut reference = reference;
+         let (w, h, rgb): (&u64, &u64, &[u8]) = match board {
+             Some((scene, _)) => {
+                 let mut raster = Vec::with_capacity((width * lines * 3) as usize);
+@@ -1103,7 +1139,6 @@
+                 .ok()?;
+                 if let Some(daylight) = &self.picture_daylight {
+                     daylight.convert_row(&mut raster);
+-                    reference = crate::picture::Daylight::reference(reference);
+                 }
+                 rendered = raster;
+                 (&width, &lines, &rendered)
+@@ -1113,25 +1148,23 @@
+                 (w, h, rgb)
+             }
+         };
+-        let film = crate::development::film(None, words).ok()?;
+-        let balance = crate::development::white_balance(words, reference).ok()?;
+-        let light: Vec<u16> = (0..=255u8)
+-            .map(|v| {
+-                (crate::statistics::linear(v) * 16383. * factor)
+-                    .round()
+-                    .clamp(0., 16383.) as u16
+-            })
+-            .collect();
+         let scene = fujimod_virtual_scene::Scene {
+             width: *w,
+             height: *h,
+             frame: 0,
+         };
++        // A color is developed once for the places of a picture that have it.
++        let memo = std::cell::RefCell::new(vec![(u32::MAX, [0u8; 3]); 1 << 14]);
+         let develop = |x: u64, y: u64| {
+             let i = ((y * w + x) * 3) as usize;
+-            let level =
+-                |c: usize| crate::development::balanced(light[usize::from(rgb[i + c])], balance[c]);
+-            film.develop([level(0), level(1), level(2)])
++            let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
++            let key = u32::from_le_bytes([r, g, b, 0]);
++            let entry = &mut memo.borrow_mut()[(key.wrapping_mul(0x9e37_79b1) >> 18) as usize];
++            if entry.0 != key {
++                let level = |c: usize, v: u8| levels[c][usize::from(v)];
++                *entry = (key, film.develop([level(0, r), level(1, g), level(2, b)]));
++            }
++            entry.1
+         };
+         let image = fujimod_virtual_scene::output_pairs(
+             scene,
+@@ -1149,6 +1182,8 @@
+                 width,
+                 lines,
+                 image: image.clone(),
++                levels: levels.clone(),
++                film: film.clone(),
+             });
+         }
+         Some(image)
+--- a/crates/emulator-imaging/src/film.rs
++++ b/crates/emulator-imaging/src/film.rs
+@@ -35,7 +35,7 @@
+     *points.last().unwrap()
+ }
+ 
+-#[derive(Clone, Serialize, Deserialize)]
++#[derive(Clone, PartialEq, Serialize, Deserialize)]
+ pub struct Film {
+     words: Vec<u32>,
+     gain: Vec<u16>,
+--- a/crates/virtual-scene/src/lib.rs
++++ b/crates/virtual-scene/src/lib.rs
+@@ -193,13 +193,26 @@
+         .try_reserve_exact(length)
+         .map_err(|_| SceneError::Allocation)?;
+     result.resize(length, 0); // Every padding byte, including the final row, is zero.
++    let columns: Vec<(u64, u64)> = (0..width)
++        .step_by(2)
++        .map(|x| {
++            let at = |x: u64| crop.x + (2 * x + 1) * crop.width / (2 * width);
++            (at(x), at(x + 1))
++        })
++        .collect();
++    let mut before = None;
+     for y in 0..height {
+         let sy = crop.y + (2 * y + 1) * crop.height / (2 * height);
+-        for x in (0..width).step_by(2) {
+-            let sx0 = crop.x + (2 * x + 1) * crop.width / (2 * width);
+-            let sx1 = crop.x + (2 * (x + 1) + 1) * crop.width / (2 * width);
++        let row = (y * stride) as usize;
++        if before == Some(sy) {
++            // An enlarged picture has the same line more than once.
++            result.copy_within(row - stride as usize..row - stride as usize + row_bytes as usize, row);
++            continue;
++        }
++        before = Some(sy);
++        for (x, &(sx0, sx1)) in columns.iter().enumerate() {
+             let word = pixels(sx0, sx1, sy);
+-            let offset = (y * stride + x * 2) as usize;
++            let offset = row + x * 4;
+             result[offset..offset + 4].copy_from_slice(&word);
+         }
+     }

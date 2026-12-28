@@ -1,0 +1,718 @@
+--- a/crates/emulator-cpu-dynarmic/csrc/dynarmic_ffi.cpp
++++ b/crates/emulator-cpu-dynarmic/csrc/dynarmic_ffi.cpp
+@@ -273,6 +273,7 @@
+     }
+ 
+     bool PreCodeReadHook(bool thumb, VAddr pc, IREmitter& ir) override;
++    bool AppThumbHook(VAddr pc, bool entry, VAddr start, IREmitter& ir);
+ 
+     std::uint8_t* ram_read_ptr(VAddr vaddr, size_t size) const;
+     std::uint8_t* ram_write_ptr(VAddr vaddr, size_t size) const;
+@@ -566,6 +567,8 @@
+ constexpr uint32_t exit_recheck_irq = 0x01000001;
+ constexpr uint32_t max_thumb_block_instructions = 24;
+ constexpr uint32_t max_arm_block_instructions = 512;
++constexpr uint32_t max_app_thumb_block_bytes = 256;
++constexpr uint32_t vfp_context = 16;
+ std::optional<Dynarmic::IR::A32CountedShift> UserCallbacksImpl::MatchCountedShift(VAddr pc, uint32_t first) {
+     using Dynarmic::IR::A32CountedShift;
+     constexpr uint32_t bytes = A32CountedShift::instruction_count * 4;
+@@ -637,6 +640,66 @@
+                                 static_cast<uint8_t>(place), static_cast<uint8_t>(quotient)};
+ }
+ 
++// Thumb of the A profile, by the rules of ARM state: an instruction that the host
++// has to see leaves before it, a transfer that could stop halfway or that moves
++// its base is guarded and starts a block, and a single access may stand anywhere
++// outside of an IT block, as the instructions retired before it are recorded.
++bool UserCallbacksImpl::AppThumbHook(VAddr pc, bool entry, VAddr start, IREmitter& ir) {
++    const auto end_block = [&] {
++        if (entry) {
++            ir.BranchWritePC(ir.Imm32(pc));
++            ir.CallSupervisor(ir.Imm32(exit_before_instruction));
++            ir.SetTerm(Dynarmic::IR::Term::CheckHalt{Dynarmic::IR::Term::ReturnToDispatch{}});
++        } else {
++            ir.SetTerm(Dynarmic::IR::Term::LinkBlock{ir.current_location});
++        }
++        return false;
++    };
++    if (pc - start >= max_app_thumb_block_bytes
++        || std::binary_search(instance->watched_pcs.begin(), instance->watched_pcs.end(),
++            static_cast<std::uint32_t>(pc))) return end_block();
++    const VAddr aligned = pc & ~3u;
++    const auto word = ReadCheckedCode(aligned);
++    if (!word) return end_block();
++    const auto first = static_cast<uint16_t>(*word >> ((pc & 2) * 8));
++    const bool wide = first >= 0xe800;
++    const auto next_word = wide && (pc & 2) ? ReadCheckedCode(aligned + 4) : std::nullopt;
++    uint32_t instruction = first;
++    if (wide) {
++        const auto second_word = (pc & 2) ? next_word : word;
++        if (!second_word) return end_block();
++        instruction |= static_cast<uint32_t>(static_cast<uint16_t>(*second_word >> (((pc + 2) & 2) * 8))) << 16;
++    }
++    uint64_t transfer = 0;
++    auto kind = callbacks.app_thumb_instruction(callbacks.user_data, instruction, &transfer);
++    if (kind == THUMB_BATCH_OBSERVE && transfer != 0 && !ir.current_location.IT().IsInITBlock()
++        && (LocationDescriptor{ir.block.Location()}.TranslationContext() & vfp_context)) {
++        // VFP or Advanced SIMD, in its ARM form.
++        const auto vfp = callbacks.vfp_batch(static_cast<uint32_t>(transfer));
++        if (vfp != 0) kind = vfp == 1 ? THUMB_BATCH_ORDINARY : THUMB_BATCH_SINGLE_ACCESS;
++    }
++    const bool in_it = ir.current_location.IT().IsInITBlock();
++    if (kind == THUMB_BATCH_MULTI_ACCESS) {
++        if (!entry || in_it) return end_block();
++        const auto base = ir.GetRegister(static_cast<Reg>((transfer >> 16) & 15));
++        const auto from = ir.Add(base, ir.Imm32(static_cast<uint32_t>(transfer >> 32)));
++        ir.CallHostFunction(&UserCallbacksImpl::GuardTransfer,
++            ir.Imm64(reinterpret_cast<uintptr_t>(this)), ir.Imm64(static_cast<uint32_t>(transfer)),
++            ir.ZeroExtendWordToLong(from));
++        compiled_multiple_transfer = true;
++    } else if (kind == THUMB_BATCH_SINGLE_ACCESS) {
++        if (!entry) {
++            if (in_it || compiled_multiple_transfer) return end_block();
++            ir.block.AddThumbAccess(pc, ir.block.CycleCount());
++        }
++    } else if (kind != THUMB_BATCH_ORDINARY) {
++        return end_block();
++    }
++    // Translation and the transfer guard must see the same bytes.
++    prefetched_code = PrefetchedCode{aligned, *word, next_word};
++    return true;
++}
++
+ bool UserCallbacksImpl::PreCodeReadHook(bool thumb, VAddr pc, IREmitter& ir) {
+     prefetched_code.reset();
+     const LocationDescriptor start{ir.block.Location()};
+@@ -743,6 +806,7 @@
+         return true;
+     }
+     if (entry) compiled_multiple_transfer = false;
++    if (thumb) return AppThumbHook(pc, entry, start.PC(), ir);
+     const auto word = thumb ? std::nullopt : ReadCheckedCode(pc);
+     if (word && instance->loop_acceleration) {
+         if (auto counted_shift = MatchCountedShift(pc, *word)) {
+@@ -766,6 +830,7 @@
+         return true;
+     };
+     uint32_t kind = word ? callbacks.batch_instruction(*word) : 0;
++    if (kind == 0 && word && (start.TranslationContext() & vfp_context)) kind = callbacks.vfp_batch(*word);
+     if (kind >= 4 && kind <= 6 && (instance->jit->Cpsr() & 31) == 0x10) kind = 0;
+     if (!instance->watched_pcs.empty()
+         && std::binary_search(instance->watched_pcs.begin(), instance->watched_pcs.end(),
+--- a/crates/emulator-cpu-dynarmic/csrc/dynarmic_ffi.h
++++ b/crates/emulator-cpu-dynarmic/csrc/dynarmic_ffi.h
+@@ -41,7 +41,11 @@
+     void* user_data;
+     void* inline_read32;
+     uint32_t (*batch_instruction)(uint32_t);
++    uint32_t (*vfp_batch)(uint32_t);
+     ThumbBatchInstruction (*thumb_batch_instruction)(void*, uint32_t);
++    /* Thumb outside the M profile: how a native block takes it. The low word of
++       `transfer` is the ARM form of a guarded access, the high one what is added to its base. */
++    ThumbBatchInstruction (*app_thumb_instruction)(void*, uint32_t, uint64_t* transfer);
+     bool (*is_counted_loop)(uint32_t, uint32_t, uint32_t, uint32_t);
+     bool (*guard_transfer)(void*, uint32_t, uint32_t);
+     void (*guard_thumb_transfer)(void*, uint32_t, uint32_t);
+--- a/crates/emulator-cpu-dynarmic/src/athumb.rs
++++ b/crates/emulator-cpu-dynarmic/src/athumb.rs
+@@ -108,6 +108,157 @@
+     Some(Mapped::Status(status))
+ }
+ 
++/// How a native block of the A profile takes a Thumb instruction.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum Native {
++    /// Left to the step path.
++    Observe,
++    /// Touches no memory; it may branch.
++    Ordinary,
++    /// One access that moves no base register.
++    Single,
++    /// Several words or a moved base: the transfer in its ARM form, and what is
++    /// added to the base first (an offset that the ARM form can't hold).
++    Guarded(u32, u32),
++}
++
++/// What is not known to be harmless is left to the step path.
++pub(super) fn native(first: u16, second: u16) -> Native {
++    use Native::{Guarded, Observe, Ordinary, Single};
++    let (f, s) = (u32::from(first), u32::from(second));
++    let multiple = |word: u32| {
++        let (base, list) = ((word >> 16) & 15, word & 0xffff);
++        let kept = word & (1 << 21) == 0
++            || list & (1 << base) == 0
++            || word & (1 << 20) == 0 && list.trailing_zeros() == base;
++        if base != 15 && list != 0 && kept {
++            Guarded(word, 0)
++        } else {
++            Observe
++        }
++    };
++    if !wide(first) {
++        return match first {
++            // CPS, SETEND; REV has a hole for HLT; BKPT; hints other than NOP; UDF, SVC.
++            0xb600..=0xb6ff | 0xba80..=0xbabf | 0xbe00..=0xbeff | 0xde00..=0xdfff => Observe,
++            0xbf01..=0xbfff if first & 15 == 0 => Observe,
++            0x4700..=0x47ff if first & 7 != 0 => Observe,
++            0xb800..=0xb8ff => Observe,
++            0x4800..=0x9fff => Single,
++            0xb400..=0xb5ff => multiple(0xe92d_0000 | f & 0xff | (f & 0x100) << 6),
++            0xbc00..=0xbdff => multiple(0xe8bd_0000 | f & 0xff | (f & 0x100) << 7),
++            0xc000..=0xc7ff => multiple(0xe8a0_0000 | (f & 0x700) << 8 | f & 0xff),
++            0xc800..=0xcfff => {
++                let moved = u32::from(f & 0xff & 1 << ((f >> 8) & 7) == 0);
++                multiple(0xe890_0000 | moved << 21 | (f & 0x700) << 8 | f & 0xff)
++            }
++            _ => Ordinary,
++        };
++    }
++    if arm_encoding(first, second).is_some() {
++        return Observe;
++    }
++    let (rn, rt) = (f & 15, s >> 12);
++    let load = (f >> 4) & 1;
++    match first {
++        // LDM, STM by address after or before, without SP or both of LR and PC.
++        _ if matches!(first & 0xffc0, 0xe880 | 0xe900) => {
++            let refused = s & 0x2000 != 0
++                || s & 0xc000 == 0xc000
++                || load == 0 && s & 0x8000 != 0
++                || s.count_ones() < 2;
++            let before = u32::from(first & 0xffc0 == 0xe900);
++            if refused {
++                return Observe;
++            }
++            let word = 0xe800_0000 | before << 24 | (1 - before) << 23 | (f & 0x3f) << 16 | s;
++            multiple(word)
++        }
++        // LDRD, STRD with an offset.
++        _ if first & 0xff60 == 0xe940 => {
++            let rt2 = (s >> 8) & 15;
++            if rn == 15 || matches!(rt, 13 | 15) || matches!(rt2, 13 | 15) || load == 1 && rt == rt2 {
++                return Observe;
++            }
++            let offset = (s & 255) * 4;
++            let offset = if f & 0x80 != 0 { offset } else { offset.wrapping_neg() };
++            // The registers of the ARM form play no part.
++            Guarded(0xe1c0_00f0 & !(load << 5) | rn << 16, offset)
++        }
++        0xea00..=0xebff | 0xfa00..=0xfbff => Ordinary,
++        0xf000..=0xf7ff if s & 0x8000 == 0 => Ordinary,
++        // B, BL, BLX; DSB and DMB.
++        0xf000..=0xf7ff if s & 0x5000 != 0 || (f >> 6) & 14 != 14 => Ordinary,
++        0xf3bf if matches!(s & 0xfff0, 0x8f40 | 0x8f50) => Ordinary,
++        0xf800..=0xf9ff => {
++            let (size, signed) = ((f >> 5) & 3, f & 0x100 != 0);
++            if size == 3 || signed && (load == 0 || size == 2) || rt == 15 && (size != 2 || load == 0) {
++                return Observe;
++            }
++            if rn == 15 {
++                return if load == 1 { Single } else { Observe };
++            }
++            if f & 0x80 != 0 || s & 0x0fc0 == 0 {
++                return Single;
++            }
++            match (s >> 8) & 15 {
++                // A negative offset.
++                0b1100 => Single,
++                // Before or after with the base moved.
++                0b1001 | 0b1011 | 0b1101 | 0b1111 if rt != rn && rt != 15 => {
++                    let (before, up) = ((s >> 10) & 1, (s >> 9) & 1);
++                    let place = before << 24 | up << 23 | before << 21 | load << 20 | rn << 16 | rt << 12;
++                    let word = match (size, signed) {
++                        (0 | 2, false) => {
++                            0xe400_0000 | place | u32::from(size == 0) << 22 | s & 255
++                        }
++                        _ => {
++                            let kind = if !signed { 0xb0 } else if size == 0 { 0xd0 } else { 0xf0 };
++                            0xe040_0000 | place | (s & 0xf0) << 4 | kind | s & 15
++                        }
++                    };
++                    Guarded(word, 0)
++                }
++                _ => Observe,
++            }
++        }
++        _ => Observe,
++    }
++}
++
++impl super::CoreShared {
++    /// Whether native blocks run Thumb here: the A profile only.
++    pub(super) fn native_thumb(&self) -> bool {
++        !self.thumb_only && self.rprofile.is_none()
++    }
++
++    pub(super) unsafe extern "C" fn app_thumb_instruction(
++        user_data: *mut std::ffi::c_void,
++        instruction: u32,
++        transfer: *mut u64,
++    ) -> ffi::ThumbBatchInstruction {
++        let shared = unsafe { &*user_data.cast::<Self>() };
++        if !shared.native_thumb() {
++            return ffi::ThumbBatchInstruction::Observe;
++        }
++        let (first, second) = (instruction as u16, (instruction >> 16) as u16);
++        match native(first, second) {
++            Native::Observe => {
++                if let Some(Mapped::Coprocessor(word)) = arm_encoding(first, second) {
++                    unsafe { *transfer = word.into() };
++                }
++                ffi::ThumbBatchInstruction::Observe
++            }
++            Native::Ordinary => ffi::ThumbBatchInstruction::Ordinary,
++            Native::Single => ffi::ThumbBatchInstruction::SingleAccess,
++            Native::Guarded(word, offset) => {
++                unsafe { *transfer = u64::from(offset) << 32 | u64::from(word) };
++                ffi::ThumbBatchInstruction::MultiAccess
++            }
++        }
++    }
++}
++
+ /// What the step path does with a Thumb instruction before the JIT.
+ #[derive(Debug, PartialEq, Eq)]
+ pub(super) enum Step {
+--- a/crates/emulator-cpu-dynarmic/src/ffi.rs
++++ b/crates/emulator-cpu-dynarmic/src/ffi.rs
+@@ -70,7 +70,10 @@
+     pub user_data: *mut c_void,
+     pub inline_read32: *mut DynarmicDirectRead,
+     pub batch_instruction: extern "C" fn(u32) -> u32,
++    pub vfp_batch: extern "C" fn(u32) -> u32,
+     pub thumb_batch_instruction: unsafe extern "C" fn(*mut c_void, u32) -> ThumbBatchInstruction,
++    pub app_thumb_instruction:
++        unsafe extern "C" fn(*mut c_void, u32, *mut u64) -> ThumbBatchInstruction,
+     pub is_counted_loop: extern "C" fn(u32, u32, u32, u32) -> bool,
+     pub guard_transfer: unsafe extern "C" fn(*mut c_void, u32, u32) -> bool,
+     pub guard_thumb_transfer: unsafe extern "C" fn(*mut c_void, u32, u32),
+--- a/crates/emulator-cpu-dynarmic/src/lib.rs
++++ b/crates/emulator-cpu-dynarmic/src/lib.rs
+@@ -137,6 +137,32 @@
+     true
+ }
+ 
++/// `batch_instruction` for VFP and Advanced SIMD in ARM state, or in Thumb state
++/// by the ARM form, where they may run: 1 without memory, 2 with, 0 left to the
++/// step path. A transfer that moves its base before its accesses is left.
++extern "C" fn vfp_batch(word: u32) -> u32 {
++    let body = word & 0x0fff_ffff;
++    if word >> 28 == 15 {
++        return match (word >> 24) & 15 {
++            2 | 3 => 1,
++            4 if body & 0x0010_0000 == 0 && (word >> 16) & 15 != 15 => 2,
++            _ => 0,
++        };
++    }
++    if body & 0x0e00 != 0x0a00 {
++        return 0;
++    }
++    match (body >> 24) & 15 {
++        // Not VMRS and VMSR.
++        14 if body & 16 == 0 || body & 0x00e0_0f00 != 0x00e0_0a00 => 1,
++        // VMOV of two core registers; VLDM, VSTM without a moved base; VLDR, VSTR.
++        12 if body & 0x00e0_00d0 == 0x0040_0010 => 1,
++        12 if body & 0x00a0_0000 == 0x0080_0000 => 2,
++        13 if body & 0x0020_0000 == 0 => 2,
++        _ => 0,
++    }
++}
++
+ extern "C" fn batch_instruction(word: u32) -> u32 {
+     let body = word & 0x0fff_ffff;
+     if matches!(word & !15, 0xf57ff040 | 0xf57ff050) {
+@@ -288,6 +314,12 @@
+     }
+ }
+ 
++/// Whether a guarded transfer that did not finish has its base restored: all
++/// but a single transfer, or one of two words, with an offset only.
++fn moves_base(word: u32) -> bool {
++    (word >> 25) & 7 == 4 || word & (1 << 21) != 0 || word & (1 << 24) == 0
++}
++
+ fn unprivileged_transfer_word(word: u32) -> bool {
+     let body = word & 0x0fff_ffff;
+     let single = body & 0x0c00_0000 == 0x0400_0000;
+@@ -315,6 +347,8 @@
+     },
+ }
+ 
++/// The bit of the translation context that says that VFP is on; five in all.
++const VFP_CONTEXT: u32 = 16;
+ const NATIVE_PAGES_PER_ACCESS: usize = 64;
+ const NATIVE_SECTIONS_PER_ACCESS: usize = 32;
+ const NATIVE_SECTION_SHIFT: u32 = 20;
+@@ -585,6 +619,11 @@
+     mmu_context: Cell<Option<TranslationContext>>,
+     batch_memory_control: Cell<Option<ffi::DynarmicMemoryControl>>,
+     contexts: RefCell<Vec<TranslationContext>>,
++    context_position: Cell<u32>,
++    context_id: Cell<Option<u32>>,
++    /// Whether VFP and Advanced SIMD may run now. It can't change inside a
++    /// native batch, and blocks are kept apart by it.
++    native_vfp: Cell<bool>,
+     fault_hooks: RefCell<Vec<FaultHook>>,
+     exception_hooks: RefCell<Vec<(usize, Hook)>>,
+     next_hook_id: Cell<usize>,
+@@ -1333,8 +1372,9 @@
+                     .filter(|_| control.sctlr & 1 != 0)
+                     .map(|profile| profile.mpu.borrow().region_registers()),
+             };
+-            // VFP access is not part of the context: the guest's lazy VFP
+-            // switches keep both the translated code and the inline pages.
++            // VFP access is not part of this context, only of the id below: the
++            // guest's lazy VFP switches keep both the translated code and the
++            // inline pages.
+             if self.mmu_context.replace(Some(context)) != Some(context) {
+                 self.clear_inline_pages();
+                 self.control_flushes.set(self.control_flushes.get() + 1);
+@@ -1345,7 +1385,7 @@
+                             .iter()
+                             .position(|c| *c == context)
+                             .unwrap_or_else(|| {
+-                                if contexts.len() == 32 {
++                                if contexts.len() == VFP_CONTEXT as usize {
+                                     contexts.clear();
+                                     recycle_contexts = true;
+                                 }
+@@ -1355,7 +1395,11 @@
+                             });
+                     position as u32
+                 };
+-                unsafe { ffi::dynarmic_set_translation_context(self.inst.get(), position) };
++                self.context_position.set(position);
++            }
++            let id = self.context_position.get() | u32::from(self.native_vfp.get()) * VFP_CONTEXT;
++            if self.context_id.replace(Some(id)) != Some(id) {
++                unsafe { ffi::dynarmic_set_translation_context(self.inst.get(), id) };
+             }
+         }
+         if self.invalidations.borrow().pending() {
+@@ -2783,7 +2827,9 @@
+                 unsafe { std::ptr::copy_nonoverlapping(pointer, value.as_mut_ptr(), size) };
+                 return u64::from_le_bytes(value);
+             }
+-            if let Some(GuardedTransfer::Start { word, base }) = transfer {
++            if let Some(GuardedTransfer::Start { word, base }) = transfer
++                && moves_base(word)
++            {
+                 self.replay_base.set(Some(((word >> 16) & 15, base)));
+             }
+             self.replay_memory.set(Some(address));
+@@ -3112,6 +3158,9 @@
+             mmu_context: Default::default(),
+             batch_memory_control: Cell::new(None),
+             contexts: Default::default(),
++            context_position: Cell::new(0),
++            context_id: Cell::new(None),
++            native_vfp: Cell::new(false),
+             fault_hooks: RefCell::new(Vec::new()),
+             exception_hooks: RefCell::new(Vec::new()),
+             next_hook_id: Cell::new(0),
+@@ -3172,7 +3221,9 @@
+                 std::ptr::null_mut()
+             },
+             batch_instruction,
++            vfp_batch,
+             thumb_batch_instruction: Self::thumb_batch_instruction,
++            app_thumb_instruction: CoreShared::app_thumb_instruction,
+             is_counted_loop: loops::is_counted_loop,
+             guard_transfer: Self::guard_transfer,
+             guard_thumb_transfer: Self::guard_thumb_transfer,
+@@ -4820,6 +4871,11 @@
+             if remaining() == 0 {
+                 break ffi::DynarmicExitReason::Timeout;
+             }
++            if check_context {
++                self.shared
++                    .native_vfp
++                    .set(self.shared.rprofile.is_none() && self.vfp_accessible());
++            }
+             self.shared
+                 .flush_changed_code(std::mem::take(&mut check_context));
+             if std::mem::take(&mut check_irq) && self.irq.get() && armv7a::enter_irq(self)? {
+@@ -4868,11 +4924,24 @@
+                 self.last_progress.set(self.last_progress.get() + executed);
+                 if let Some(address) = self.shared.replay_memory.take() {
+                     let prepared = self.shared.replay_mmio.take();
++                    if unsafe { ffi::dynarmic_get_cpsr(self.inst) } & 0x20 != 0 {
++                        // Thumb: a step runs the whole instruction again.
++                        if let Some((base, value)) = self.shared.replay_base.take() {
++                            unsafe { ffi::dynarmic_set_reg(self.inst, base, value) };
++                        }
++                        replay = true;
++                        continue;
++                    }
+                     let pc = unsafe { ffi::dynarmic_get_reg(self.inst, 15) };
+                     let instruction = self
+                         .shared
+                         .fetch_with_cached_page(pc)?
+                         .map_err(|_| "Unable to fetch native memory instruction for replay")?;
++                    if vfp_batch(instruction) != 0 {
++                        // Its base is not moved in a batch: only run again.
++                        replay = true;
++                        continue;
++                    }
+                     if let Some((base, value)) = self.shared.replay_base.take() {
+                         unsafe { ffi::dynarmic_set_reg(self.inst, base, value) };
+                     } else if instruction & (1 << 24) == 0 {
+@@ -4933,9 +5002,10 @@
+             }
+             let cpsr = unsafe { ffi::dynarmic_get_cpsr(self.inst) };
+             let thumb = cpsr & 0x20 != 0;
+-            // Native batches run ARM state only: a Thumb block would exit
+-            // before its first instruction. Step the next one too.
+-            replay = thumb;
++            // Native batches run ARM state, and Thumb of the A profile.
++            // Elsewhere a Thumb block would exit before its first
++            // instruction: step the next one too.
++            replay = thumb && !self.shared.native_thumb();
+             let fetch = |address: u32| {
+                 let fetched = if allow_batch {
+                     self.shared.fetch_with_cached_page(address)
+--- a/crates/emulator-cpu-dynarmic/src/snapshot.rs
++++ b/crates/emulator-cpu-dynarmic/src/snapshot.rs
+@@ -148,6 +148,7 @@
+             );
+         }
+         core.shared.mmu_context.set(None);
++        core.shared.context_id.set(None);
+         core.shared.mapping_changed();
+         Ok(())
+     }
+--- a/crates/emulator-cpu-dynarmic/tests/cortex_a7_thumb.rs
++++ b/crates/emulator-cpu-dynarmic/tests/cortex_a7_thumb.rs
+@@ -484,3 +484,176 @@
+         );
+     }
+ }
++
++/// Thumb as a compiler makes it, at random: r5 is the base of the accesses, set
++/// to RAM or to the device before each of them, SP is in RAM.
++fn random_program(next: &mut impl FnMut(u32) -> u32) -> Vec<u16> {
++    let mut p: Vec<u16> = vec![0x0001, 0xe28f, 0xff10, 0xe12f]; // add r0, pc, #1; bx r0
++    while p.len() < 0x500 {
++        // r5 and up are never written by the ordinary ones.
++        let (a, b, c) = (next(5) as u16, next(5) as u16, next(5) as u16);
++        let small = next(256) as u16;
++        let device = next(6) == 0;
++        let base = |p: &mut Vec<u16>, offset: u16| {
++            let place = 0x0500 | offset & 0xff;
++            if device {
++                p.extend([0xf240, place, 0xf2c8, 0x0500]); // movw r5, #offset; movt r5, #0x8000
++            } else {
++                p.extend([0xf242, place, 0xf2c0, 0x0500]); // movw r5, #0x2000 + offset; movt r5, #0
++            }
++        };
++        match next(22) {
++            0 => p.push(0x2000 | a << 8 | small),            // movs
++            1 => p.push(0x3000 | a << 8 | small),            // adds
++            2 => p.push(0x1800 | a << 6 | b << 3 | c),       // adds
++            3 => p.push(0x4000 | (next(16) as u16) << 6 | a << 3 | b), // data processing
++            4 => p.push((next(3) as u16) << 11 | (small & 31) << 6 | a << 3 | b), // shifts
++            5 => p.extend([0xeb00 | a, (small & 0x70) << 8 & 0x7000 | b << 8 | (small & 15) << 4 | c]), // add.w, shifted
++            6 => p.extend([0xfb00 | a, (small & 7).min(4) << 12 | b << 8 | c]), // mla
++            7 => p.extend([0xfa00 | (small & 3) << 5 | a, 0xf000 | b << 8 | c]), // lsl.w ...
++            8 => p.extend([0xf3c0 | a, (small & 3) << 12 | b << 8 | small & 15]), // ubfx
++            9 => p.push(0xb200 | (small & 3) << 6 | a << 3 | b), // extend
++            10 => {
++                // it, itt, ite with moves and adds that set no flags
++                let cond = next(14) as u16;
++                let mask = [8, 4, 12][next(3) as usize];
++                p.push(0xbf00 | cond << 4 | mask);
++                p.push(0x2000 | a << 8 | small);
++                if mask != 8 {
++                    p.push(0x3000 | b << 8 | small);
++                }
++            }
++            11 | 12 => {
++                base(&mut p, 0);
++                p.push(0x6000 | (small & 0x9f) << 4 & 0x1800 | (small & 15) << 6 | 5 << 3 | a); // str, ldr, strb, ldrb
++                p.push(0x8000 | (small & 0x10) << 7 | (next(16) as u16) << 6 | 5 << 3 | b); // strh, ldrh
++            }
++            13 => {
++                base(&mut p, 64);
++                // any width by an 8 bit offset, before or after, moved or not
++                let form = [0xc00, 0x900, 0xb00, 0xd00, 0xf00][next(5) as usize];
++                let op = [0xf800, 0xf810, 0xf820, 0xf830, 0xf840, 0xf850, 0xf910, 0xf930][next(8) as usize];
++                p.extend([op | 5, a << 12 | form | small & 0x3c]);
++            }
++            14 if !device => {
++                base(&mut p, 64);
++                let load = small & 16;
++                let to = if a == b { 4 - a } else { b };
++                if a != to {
++                    p.extend([0xe940 | (small & 1) << 7 | load | 5, a << 12 | to << 8 | small & 15]); // strd, ldrd
++                }
++            }
++            15 => {
++                // push, some; pop as many
++                let list = small & 31;
++                if list != 0 {
++                    p.push(0xb400 | list);
++                    p.push(0xb000); // add sp, #0
++                    p.push(0xbc00 | list);
++                }
++            }
++            16 if !device => {
++                base(&mut p, 0);
++                p.push(0xc000 | (small & 32) << 6 | 5 << 8 | (small & 31).max(1)); // stm, ldm
++                p.extend([0xe900 | small & 16 | 5, (small & 31) | 3]); // stmdb, ldmdb
++            }
++            17 => {
++                // a branch over one
++                p.push(0xd000 | (next(14) as u16) << 8);
++                p.push(0x3001 | a << 8);
++            }
++            18 => {
++                p.push(0xb100 | (small & 8) << 8 | a); // cbz, cbnz over one
++                p.push(0x3001 | b << 8);
++            }
++            19 if !device => {
++                base(&mut p, 0);
++                p.extend([0xf965, 0x0a8d]); // vld1.32 {d16, d17}, [r5]!
++                p.extend([0xf965, 0x2a4f]); // vld1.16 {d18, d19}, [r5]
++                p.extend([0xef60 | (small & 3) << 4 & 0x30, 0x08e2]); // vadd q8, q8, q9
++                p.extend([0xff40, 0x06f2]); // vmin.u8
++                p.extend([0xf945, 0x0a4d]); // vst1.16 {d16, d17}, [r5]!
++            }
++            20 => p.extend([0xee10 | (small & 1) << 5, a << 12 | 0x0b90]), // vmov.32 r, d16[x]
++            21 => p.extend([0xed9d, 0x1b00 | small & 15, 0xed8d, 0x1b10]), // vldr, vstr d1, [sp]
++            _ => p.push(0xbf00),
++        }
++    }
++    p.extend([0xe7fe, 0xbf00]); // stays here
++    p
++}
++
++#[test]
++fn random_thumb_matches_unicorn_between_native_batches() {
++    let mut seed = 0x1234_5678u32;
++    let mut next = move |n: u32| {
++        seed ^= seed << 13;
++        seed ^= seed >> 17;
++        seed ^= seed << 5;
++        seed % n
++    };
++    for round in 0..200 {
++        let program = random_program(&mut next);
++        let mut logs = [Box::default(), Box::default()];
++        let cpus = backends(&program, &mut logs);
++        let watched = CODE + 2 * next(program.len() as u32);
++        for (cpu, log) in cpus.iter().zip(logs.iter_mut()) {
++            cpu.set_loop_window(true).unwrap();
++            let cpacr = arm::Coprocessor {
++                cp: 15,
++                crn: 1,
++                crm: 0,
++                opc1: 0,
++                opc2: 2,
++                secure: 0,
++                wide: false,
++            };
++            cpu.coprocessor(cpacr, Some(0x00f0_0000)).unwrap();
++            put(&**cpu, Register::Arm32(arm::Register::Fpexc), 1 << 30);
++            put(&**cpu, arm::CORE[13], RAM + 0x800);
++            if round % 2 == 0 {
++                unsafe {
++                    cpu.install_hook(Hook::Instruction {
++                        callback: entered,
++                        data: (&raw mut **log).cast(),
++                        range: HookRange::Inclusive {
++                            begin: watched.into(),
++                            end: watched.into(),
++                        },
++                    })
++                }
++                .unwrap();
++            }
++        }
++        // Exact limits anywhere, also inside of blocks and IT blocks.
++        for _ in 0..60 {
++            let count = 1 + next(if round % 3 == 0 { 4 } else { 60 }) as usize;
++            let mut ran = [0; 2];
++            for (k, cpu) in cpus.iter().enumerate() {
++                let thumb = u64::from(get(&**cpu, arm::CPSR) >> 5 & 1);
++                let pc = u64::from(get(&**cpu, Register::Pc)).max(CODE.into());
++                cpu.set_loop_window(true).unwrap();
++                cpu.run(Run {
++                    begin: pc | thumb,
++                    until: None,
++                    watchdog_us: 0,
++                    instructions: Some(count),
++                })
++                .unwrap_or_else(|e| {
++                    let at = (get(&**cpu, Register::Pc) - CODE) as usize / 2;
++                    panic!("round {round}, {k}: {e:?}, {:04x?}", &program[at..at + 2])
++                });
++                ran[k] = get(&**cpu, Register::Pc);
++            }
++            let at = |cpu: &dyn Cpu| {
++                let mut memory = vec![0; 0x900];
++                cpu.read_memory(RAM.into(), &mut memory).unwrap();
++                (registers(cpu), get(cpu, arm::CPSR), memory)
++            };
++            let (unicorn, dynarmic) = (at(&*cpus[0]), at(&*cpus[1]));
++            assert_eq!(dynarmic, unicorn, "round {round}, program {program:04x?}");
++        }
++        assert_eq!(logs[1].device, logs[0].device, "round {round}");
++        assert_eq!(logs[1].entries, logs[0].entries, "round {round}");
++    }
++}
+--- a/crates/emulator-cpu-dynarmic/vendor/dynarmic/src/dynarmic/backend/x64/a32_emit_x64_memory.cpp
++++ b/crates/emulator-cpu-dynarmic/vendor/dynarmic/src/dynarmic/backend/x64/a32_emit_x64_memory.cpp
+@@ -269,7 +269,7 @@
+     if (here.PC() == start.PC()) {
+         return 0;
+     }
+-    if (const auto prefix = ctx.block.ThumbAccessPrefix()) {
++    if (const auto prefix = ctx.block.ThumbAccessPrefixAt(here.PC())) {
+         return static_cast<u32>(*prefix);
+     }
+     return std::nullopt;
+--- a/crates/emulator-cpu-dynarmic/vendor/dynarmic/src/dynarmic/frontend/A32/a32_location_descriptor.h
++++ b/crates/emulator-cpu-dynarmic/vendor/dynarmic/src/dynarmic/frontend/A32/a32_location_descriptor.h
+@@ -57,6 +57,7 @@
+     A32::PSR CPSR() const { return cpsr; }
+     A32::FPSCR FPSCR() const { return fpscr; }
+ 
++    u32 TranslationContext() const { return translation_context; }
+     bool SingleStepping() const { return single_stepping; }
+ 
+     bool operator==(const LocationDescriptor& o) const {
+--- a/crates/emulator-cpu-dynarmic/vendor/dynarmic/src/dynarmic/ir/basic_block.h
++++ b/crates/emulator-cpu-dynarmic/vendor/dynarmic/src/dynarmic/ir/basic_block.h
+@@ -9,6 +9,8 @@
+ #include <memory>
+ #include <optional>
+ #include <string>
++#include <utility>
++#include <vector>
+ 
+ #include <mcl/container/intrusive_list.hpp>
+ #include <mcl/stdint.hpp>
+@@ -118,6 +120,14 @@
+     /// Guest ticks before this Thumb block's one trailing scalar access.
+     std::optional<size_t> ThumbAccessPrefix() const { return thumb_access_prefix; }
+     void SetThumbAccessPrefix(size_t prefix) { thumb_access_prefix = prefix; }
++    /// The same for a block with several: the ticks before the access at `pc`.
++    void AddThumbAccess(u32 pc, size_t prefix) { thumb_accesses.emplace_back(pc, prefix); }
++    std::optional<size_t> ThumbAccessPrefixAt(u32 pc) const {
++        for (const auto& [at, prefix] : thumb_accesses) {
++            if (at == pc) return prefix;
++        }
++        return thumb_access_prefix;
++    }
+     /// Sets the end location for this basic block.
+     void SetEndLocation(const LocationDescriptor& descriptor);
+ 
+@@ -168,6 +178,7 @@
+     /// Description of the end location of this block
+     LocationDescriptor end_location;
+     std::optional<size_t> thumb_access_prefix;
++    std::vector<std::pair<u32, size_t>> thumb_accesses;
+     /// Conditional to pass in order to execute this block
+     Cond cond;
+     /// Block to execute next if `cond` did not pass.

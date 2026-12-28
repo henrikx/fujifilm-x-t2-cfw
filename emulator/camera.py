@@ -20,6 +20,9 @@ WIDE_TRACKING = 5
 CONFIGURATION, NO_KEY = 0x1025344, 1022
 KEYS = {'q': 14332, 'up': 14352, 'down': 14348, 'left': 14344, 'right': 14340, 'menu': 14336, 'back': 14328}
 PLAY = (7, 6)                           # playback button, low when pressed
+# The commands the lens takes, a bit each, from the lens data; the emulator's lens has none, so the firmware's stand-in for an unknown lens is used, which leaves 0x00 to 0x7f out.
+# The firmware sends no iris order then, but waits for its end all the same (ultratrack/docs/study/point-press.md). 0x60 to 0x62: the iris, which emulator/patches/lens-iris.patch answers.
+LENS_COMMANDS, LENS_KNOWN, IRIS = 0x122eab6, 0x122eaf7, 0b111
 
 def native():
     spec = importlib.util.spec_from_file_location('fujimod._native', MODULE)
@@ -43,6 +46,7 @@ class Camera:
     def run(s, ms, stops=None):
         """stops: {address: function}, called with the core before the instruction there runs. Registers: s.reg(core, 'r0')."""
         end = s.b.now + int(ms * HZ / 1000)
+        s.iris()
         if not stops:
             return s.b.run_until(end, s.b.boot_quantum)
         for core in (0, 1):
@@ -56,6 +60,12 @@ class Camera:
                 s.b.instruction_resume(core, pc)
         for core in (0, 1):
             s.b.instruction_points(core, [])
+
+    def iris(s):
+        """The lens has an iris: again each time the firmware has read what the lens can do."""
+        at = LENS_COMMANDS + 0x60 // 8
+        if s.word(LENS_KNOWN, 'B') == 1 and s.word(at, 'B') & IRIS != IRIS:
+            s.write(at, [s.word(at, 'B') | IRIS])
 
     def reg(s, core, name):
         return s.b.reg_read(core, json.dumps({'Arm32': {'R': {'sp': 13, 'lr': 14, 'pc': 15}.get(name) or int(name[1:])}}))
