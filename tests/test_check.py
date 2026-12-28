@@ -111,13 +111,14 @@ def test_its_containers_end_with_it(project, how):
     if not shutil.which('podman') or subprocess.run(['podman', 'image', 'exists', IMAGE]).returncode: pytest.skip('needs podman and the image of the emulator')
     def running(): return subprocess.run(['podman', 'ps', '-q', '--no-trunc'], capture_output=True, text=True).stdout.split()
     def scratch(): return {n for n in os.listdir('/var/tmp') if n.startswith('fuji-check-')}
+    def held(pid): return [os.path.realpath(f'/proc/{pid}/fd/{f}') for f in os.listdir(f'/proc/{pid}/fd')]          # somebody else's check may begin meanwhile
     command = f'podman run --rm --network none {IMAGE} sleep 60'; before = scratch()
     project.write('tests/test_waits.py', f'import subprocess\ndef test_a(): subprocess.run({command.split()})\n')
     other = subprocess.check_output(['podman', 'run', '-d', *command.split()[2:]], text=True).strip()
     try:
         p = project.start('test_waits'); until = time.time() + 30; ids = []
         while not ids and time.time() < until:
-            time.sleep(.3); mine = scratch() - before; ids = [i for n in mine for f in (os.listdir(f'/var/tmp/{n}/containers') if os.path.isdir(f'/var/tmp/{n}/containers') else ()) for i in open(f'/var/tmp/{n}/containers/{f}').read().split() if i in running()]
+            time.sleep(.3); mine = {n for n in scratch() - before if f'/var/tmp/{n}/lock' in held(p.pid)}; ids = [i for n in mine for f in (os.listdir(f'/var/tmp/{n}/containers') if os.path.isdir(f'/var/tmp/{n}/containers') else ()) for i in open(f'/var/tmp/{n}/containers/{f}').read().split() if i in running()]
         assert len(ids) == 1; p.send_signal(how); said = p.communicate(timeout=40)[0] if how != signal.SIGKILL else p.wait()
         if how == signal.SIGKILL: project.check('test_m')
         assert not set(ids) & set(running()) and other in running() and not mine & scratch(), said
