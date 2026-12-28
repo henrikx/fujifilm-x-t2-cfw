@@ -7,11 +7,11 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 > **Warning. Use this at your own risk.**
 > This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
-> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, also not the start by itself, which writes to other places of the flash. But if that goes wrong, the last way back is Fujifilm's update, and that does go through them. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once.
+> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, also not the start by itself, which writes to other places of the flash. But if that goes wrong, the last way back is Fujifilm's update, and that does go through them. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once. PIXEL MAPPING belongs to a start without our card; what it finds is then used with ours, too.
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock and the measuring build run on the camera; the start by itself and longer recording run in the emulator; bad pixels in video, face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build and the repair of bad pixels in video run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
@@ -22,8 +22,8 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 | 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |
 | ⚡ **[Starts by itself](docs/sd-start.md)** | with our card in, the camera starts it without buttons. **The only part that writes to the camera's flash: read its page first** | 🔵 **in the emulator only.** An earlier version is installed on the camera; this one was written anew, and nobody has tried it on a camera |
 | 🎬 **[Longer recording](docs/recording-limit.md)** | 4K up to 29:59 without the battery grip, in place of 10 minutes | 🔵 in the build that works on the camera, but no long clip has been recorded yet; shown in the emulator |
+| ✨ **[Bad pixels in video](pixels/README.md)** | the pixels that the camera's own PIXEL MAPPING has found are repaired in videos too, not only in photos. Run PIXEL MAPPING without our card. Only in the long file, the ordinary build | 🟢 on the camera, in 4K and Full HD with the lens cap on. In 4K a few weak spots were new, cause not known; high speed not tried |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
-| ✨ **[Bad pixels in video](pixels/README.md)** | why mapped pixels stay visible in videos, and a change to try | 🟠 study, in no build |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
 | 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
 
@@ -57,7 +57,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 
 ## State
 
-**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
+**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. The repair of bad pixels in video was looked at there in films made with the lens cap on (28 December 2026): Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)). Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
 
 ## What you need
 
@@ -80,7 +80,7 @@ all/build.sh locked                     # with the write lock, for the first tri
 all/build.sh                            # without it, for normal use: work/all-long/
 ```
 
-Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, and not the newest change to the tracking ([docs/room.md](docs/room.md)).
+Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, no repair of bad pixels in videos, and not the newest change to the tracking ([docs/room.md](docs/room.md)). In the long file `PIXELS=0` before `all/build.sh` leaves that repair out.
 
 ### Which build
 
@@ -110,7 +110,7 @@ More in [docs/port.md](docs/port.md).
 export OPENBLAS_NUM_THREADS=1
 afmode/build.sh; menu/build.sh; arm/build.sh; ultratrack/follow/build.sh; ultratrack/square/build.sh
 export ALL_BUILT=$PWD/work/all-locked-long   # with LONG_FILE=1 from above; the tests of the whole file run on the locked build
-work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py afmode
+work/venv/bin/python -m pytest -q tests/test_card.py tests/test_all.py tests/test_movie_limit.py tests/test_menu.py tests/test_folder.py afmode
 ```
 
 More in [docs/testing.md](docs/testing.md). What was known about the ways to run changed code before the first start: [docs/loading.md](docs/loading.md). The emulator of the whole camera is a project of others: clone [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools) at commit `4295e16b003abc900b50e328d5daedc26a1e93be` into `ref/openfugaku_openfugaku-tools`, then `emulator/build.sh` and `emulator/build-python.sh`.
@@ -122,6 +122,7 @@ Read [docs/card-test.md](docs/card-test.md) first, above all "What can go wrong"
 Before the first start, optional but wise: write down your settings, C1 to C7 too, and set the language to English, auto power-off to OFF. Hold DISP/BACK while switching on to see the version: only 4.41 starts. A full battery, and no USB cable.
 
 1. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked-long/` (later `work/all-long/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
+   **Only if the [start by itself](docs/sd-start.md) is installed:** the card needs a third file, `FFAUTO.BIN`, and it has to belong to this very `ffboot.bin`. `python3 card/folder.py make work/all-long FOLDER` makes the three as one set, for a new folder; `python3 card/folder.py check` with the card's folder says afterwards whether they belong together. With the start file of another version Fujifilm's own firmware starts.
 2. Camera off, card in slot 1. (If it then starts normally in spite of the keys: battery out and in again, and once more.)
 3. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
 4. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
@@ -134,13 +135,14 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | | |
 |---|---|
 | `ultratrack/` | the tracking: `follow/` (both trackings and the focus at the side, in C), `square/` (the square on the screen), `sim/` (the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal), `scene/` (rendered scenes and photographs, fetched, not included), `emulator/`, `tests/`, `docs/` |
-| `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock |
+| `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock; `card/folder.py`: the files for a card as one set |
 | `sdstart/` | the start without buttons: the starter in flash, the cards that back up, rescue, check, install and remove. Under GPL-2.0 |
 | `menu/`, `afmode/` | the entry in the camera's menu; the AF mode for S and C |
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
 | `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
-| `measure/`, `pixels/`, `face-detection/`, `boot-rom/` | the other additions and studies, see the top |
+| `pixels/` | the bad pixels in videos: the code, its tests and the study |
+| `measure/`, `face-detection/`, `boot-rom/` | the measuring build and the other studies, see the top |
 | `tests/`, `tools/`, `docs/` | of everything that is not only the tracking's |
 
 ## Thanks to
@@ -154,4 +156,4 @@ Facts were taken from them, and the patches in `emulator/patches/` change the em
 
 ## Licence
 
-Everything we wrote is under the MIT licence, see `LICENSE`. **Two folders are not:** `sdstart/`, the start by itself, takes its idea and the order of its steps from FujiMod's SD boot, and is under the GNU GPL version 2 like their public tools (`sdstart/LICENSE.md`, full text in `sdstart/GPL-2.txt`). The patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence too (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
+Everything we wrote is under the MIT licence, see `LICENSE`. **Two folders and one file are not:** `sdstart/`, the start by itself, takes its idea and the order of its steps from FujiMod's SD boot, and is under the GNU GPL version 2 like their public tools (`sdstart/LICENSE.md`, full text in `sdstart/GPL-2.txt`). `card/folder.py` writes the same start file and is under that licence too. The patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence too (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".

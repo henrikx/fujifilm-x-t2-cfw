@@ -44,7 +44,7 @@ source_of() { [ -f $1.c ] && echo -c $1.c || echo -I. -c ../../measure/$1.c; }
 for f in $files; do small="-Os -mthumb $less $(fewer $f) $(room $f) $(again $f)"; arm-none-eabi-gcc $common $small -DNEON=$n -DORIGINAL=${3:--1} $general $(source_of $f) -o $own/$f.o; done
 for f in $pixels; do small="-Os -mthumb"; if [ $n = 1 ]; then arm-none-eabi-gcc $common $small $neon -c $f.c -o $own/$f.o; else arm-none-eabi-gcc $common $small -DNEON=0 $general -c $f.c -o $own/$f.o; fi; done
 arm-none-eabi-gcc $common -DNEON=$n -c hooks.S -o $own/hooks.o
-arm-none-eabi-gcc $common $([ "${LONG_FILE:-0}" = 0 ] || echo -Wl,--defsym=LONG_FILE=1) -Wl,-T,follow.ld,$drop--build-id=none $own/hooks.o $(for f in $pixels $files; do echo $own/$f.o; done) -o $2.elf
+arm-none-eabi-gcc $common $([ "${LONG_FILE:-0}" = 0 ] || echo -Wl,--defsym=LONG_FILE=1) $([ "${PIXELS:-0}" = 0 ] || echo -Wl,--defsym=PIXELS=1) -Wl,-T,follow.ld,$drop--build-id=none $own/hooks.o $(for f in $pixels $files; do echo $own/$f.o; done) -o $2.elf
 arm-none-eabi-objcopy -O binary -j .text $2.elf $2.bin
 arm-none-eabi-readelf -sW $2.elf | awk '$4 == "FUNC" && $2 ~ /[13579bdf]$/ { print substr($2, 1, 7) substr("02468ace", index("13579bdf", substr($2, 8)), 1), $2 }' > $own/thumb
 arm-none-eabi-nm -n $2.elf | awk 'NR == FNR { odd[$1] = $2; next } $2 ~ /[tT]/ && $1 in odd { $1 = odd[$1] } NF == 3' $own/thumb - > $2.sym

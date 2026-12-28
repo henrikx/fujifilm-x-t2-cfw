@@ -32,6 +32,12 @@
 
 **Dark afterwards?** Wait 15 s. Battery out, card out, again. Then hold only Fn1 while switching on. Then the rescue card with the buttons. Don't try the update first.
 
+**Another version of our files on the daily card:** always all three together. `FFAUTO.BIN` has the length and the sum of its own `ffboot.bin`; with that of another version the starter refuses our file and Fujifilm's firmware starts, without a word. So:
+```sh
+python3 card/folder.py make work/all-long NEW_FOLDER      # ffboot.bin, ffsys.bin and the FFAUTO.BIN that belongs to them
+python3 card/folder.py check NEW_FOLDER                   # and once more with the folder of the card, after copying
+```
+
 **Never start Fujifilm's update with a card in the camera that has `FFAUTO.BIN` on it.**
 
 ## What changes in flash, in this order

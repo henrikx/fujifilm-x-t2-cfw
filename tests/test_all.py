@@ -9,6 +9,7 @@ if not os.path.exists(os.path.join(files.BUILT, 'ffboot.bin')):
     pytest.skip('run all/build.sh first', allow_module_level=True)
 IMAGE, CHANGES, SYM, SEGMENTS = files.read('ffboot.bin'), files.changes(), files.symbols('early'), files.menu.segments()
 CALLS = {SYM['EMPTY_CACHES'], SYM['EMPTY_INSTRUCTIONS']}
+PIXELS = os.path.exists(os.path.join(files.BUILT, 'pixels.sym'))       # pixels/ is in the long file only
 STOP = files.card.symbols()['stop']
 
 class Machine:
@@ -64,7 +65,7 @@ def test_every_reader_of_the_one_box_switch_asks_ours():
 def test_every_place_is_its_owners_alone():
     """The places that the scripts of the linker give, not only the bytes in them: none touches another, the loader's stacks or the kernel. Every part ends within its own."""
     r = files.regions()
-    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', 'sums']
+    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', *['pixels'] * PIXELS, 'sums']
     assert all(a[0] < a[1] <= b[0] for a, b in zip(r, r[1:])) and r[-1][0] < r[-1][1]
     stacks = struct.unpack_from('<5I', files.card.flash(), files.card.LOADER + 0x378)       # the loader's list of them: they grow down from these
     assert max(stacks) == files.STACKS_END == 0x210a0 and r[0][0] - files.STACKS_END >= 0x1000
@@ -79,7 +80,7 @@ def test_every_place_is_its_owners_alone():
     empty = [(0x10000, r[0][0])] + [(b[1], c[0]) for b, c in zip(r, r[1:])]
     assert not any(any(IMAGE[a:b]) for a, b in empty)
 
-@pytest.mark.parametrize('name, to', [('menu', 0x23900), ('table', 0x22f00), ('square', 0x23f00), ('early', 0x21000), ('af_mode', 0x24100), ('follower', 0x24100), ('square', files.card.SIZE - 0x100)])
+@pytest.mark.parametrize('name, to', [('menu', 0x23900), ('table', 0x22f00), ('square', 0x23f00), ('early', 0x21000), ('af_mode', 0x24100), ('follower', 0x24100), ('square', files.card.SIZE - 0x100), *[('pixels', a) for a in (0x3e000, files.card.SIZE - 0x100) if PIXELS]])
 def test_a_part_in_a_wrong_place_is_not_built(monkeypatch, name, to):
     real = files.symbols
     monkeypatch.setattr(files, 'symbols', lambda n: real(n) | ({'TABLE': to} if (n, name) == ('early', 'table') else {'CODE': to} if n == name else {}))

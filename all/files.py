@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(ROOT, d) for d in ('card', 'menu', 'afmode')]
 BUILT = os.environ.get('ALL_BUILT') or os.path.join(ROOT, 'work', 'all')       # or another build of all/build.sh
 os.environ['LONG_FILE'] = str(int(BUILT.rstrip('/').endswith('-long')))         # for card/make.py: the size of the file
 import af_mode, make as card, patches as menu
-PARTS = 'early', 'menu', 'af_mode', 'follower', 'square'
+PARTS = 'early', 'menu', 'af_mode', 'follower', 'square', *(['pixels'] if os.path.exists(os.path.join(BUILT, 'pixels.sym')) else [])       # pixels: all/build.sh, PIXELS
 STACKS_END = 0x210a0            # of the loader (its list at 0x378)
 SEGMENTS = {0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 'seg_820000.bin'}
 BRIDGE = 0x13d4f00              # two words in the empty end of the header page of the second segment: from the menus and the ui our code is too far for a jump
@@ -28,6 +28,7 @@ FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008
 
 SINGLE = {0x176e144: (0xebffee3e, 'on_single_result', 0xeb), 0x1771c00: (0xebffdf8f, 'on_single_result', 0xeb),
           0x1754364: (0xeb01708c, 'on_end', 0xeb), 0x178dfb0: (0xeb008979, 'on_end', 0xeb), 0x144de5c: (0xebdc0c95, 'on_lever', 0xeb), 0x154f9d8: (0xebdb37b4, 'on_place', 0xeb)}       # UltraTrack in AF-S, only with the long file (ultratrack/follow/single.c)
+PIXELS = {0x15a94c0: (0xebfff000, 'on_list', 0xeb), 0x1677204: (0xeb002ac9, 'on_frame', 0xeb)}       # the bad pixels of PIXEL MAPPING in film (pixels/pixels.c)
 FRAME = 0x24f8f90, (0xe3050928, 0xeb9fa8a8)       # where the ui draws the focus point's frame: as SQUARE
 MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', 0xeb), 0x188422c: (0xe12fff33, 'hook_event', 0xeb),
             0x1770444: (0xebffe0c0, 'on_request', 0xeb)}       # only in the build that measures
@@ -96,6 +97,10 @@ def changes():
         if word(at) != old:
             raise ValueError(f'unexpected instruction at {at:#x}')
         put(at, struct.pack('<I', jump(at, follower[name], kind)))
+    for at, (old, name, kind) in PIXELS.items() if 'pixels' in PARTS else ():
+        if word(at) != old:
+            raise ValueError(f'unexpected instruction at {at:#x}')
+        put(at, struct.pack('<I', jump(at, symbols('pixels')[name], kind)))
     for (at, old), name, part in ((SQUARE, 'hook_square', 'square'), (FRAME, 'hook_frame', 'square'), (SCREEN, 'hook_screen', 'follower')):
         if name in symbols(part):
             if tuple(word(at + k) for k in (0, 4)) != old:
