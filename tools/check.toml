@@ -71,7 +71,7 @@ after = ["card", "follow"]
 [[build]]
 out = "sdstart"
 run = "sdstart/build.sh"
-from = ["sdstart/", "card/"]
+from = ["sdstart/", "card/", "all/early.S", "all/patch.c"]
 after = ["card", "all-long"]
 [[build]]
 out = "all"

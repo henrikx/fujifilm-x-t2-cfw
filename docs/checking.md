@@ -23,8 +23,9 @@
 
 Each run writes down every file it opens or asks for, every folder it lists, every module it loads and every program it starts (`tools/checking/watch.py`). Nothing is guessed from names. Python's own worker processes are started by `fork`, so that theirs are seen as well; one that asks for another way counts as reading every file.
 
+- On main itself, or a branch with nothing committed yet, there is no change to go by: everything runs that has no good result with the files as they are now, builds included.
 - A changed file runs all that used it last time. A changed source runs the tests that read a build made of it.
-- What a started program reads is not seen. Then a compiler counts as reading the whole folder, and any other program as reading every file of the project.
+- What a started program reads is not seen. Then a compiler counts as reading the whole folder, and any other program as reading every file of the project; of `work/`, `firmware/` and `ref/` the files that its arguments name.
 - A file that nobody has used and that is no document: everything runs. The exception is a Python program whose name stands in no other file of code; it is named under "no check covers", as is a mod that no build takes. Such a file counts on main too: a result is good only with the same contents of it.
 - What is left out is counted, `--list` names it with the reason.
 
@@ -45,7 +46,7 @@ Known: a scene that a change makes *reach* new code is found, as it entered the 
 
 What passed is not run again while everything it depends on is the same: the files above by their contents, the builds it read, its variables, Python and its packages, the compiler, the emulator's image, and the tool itself. Another worktree with the same files has the same results. Never remembered: a failure, a run that was stopped or died, a run during which one of its files outside of the copy was written. It lies in `work/tool-check/memory/` and can be deleted at any time.
 
-It can't see a file that a C library opens by itself (those of the emulator are named in `tools/check.toml`), or a test that depends on the clock or on luck. That is what `--fresh` is for.
+It can't see a file that a C library opens by itself (those of the emulator are named in `tools/check.toml`), a file in `work/`, `firmware/` or `ref/` that a started program opens without its name in the arguments (one in a folder that is named, or after a `cd` in a line for the shell), or a test that depends on the clock or on luck. That is what `--fresh` is for.
 
 ## To add something
 

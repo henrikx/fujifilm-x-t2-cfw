@@ -137,7 +137,7 @@ class Check:
     def stamp(s, b):
         sources = {f: [h, s.modes[f]] for f, h in s.content.items() if under(f, b['from'])}
         fw = [s.content_of(os.path.join(d, n)) for d, _, ns in os.walk(os.path.join(s.tree, 'firmware', '4.41')) for n in ns if n.endswith('.DAT')]
-        return sha(dumps([b['run'], sources, sorted(fw), s.images]))
+        return sha(dumps([b['run'], sources, sorted(fw), s.images, [load(os.path.join(s.tree, 'work', '.stamps', a)) for a in b['after']]]))          # the last: made after those very builds, also when it was not reached at the time they were made anew
     def made(s, out):
         folder = os.path.join(s.tree, 'work', out); files = [os.path.join(d, n) for d, _, ns in os.walk(folder) for n in ns]
         return {os.path.relpath(f, folder): [os.stat(f).st_size, os.stat(f).st_mtime_ns] for f in files}
@@ -291,7 +291,7 @@ class Check:
         try: base = git('merge-base', s.a.base, 'HEAD').strip()
         except subprocess.CalledProcessError: sys.exit(f'there is no {s.a.base} to compare with: tools/check --base BRANCH')
         before = set(git('ls-tree', '-r', '--name-only', '-z', base).split('\0')); changed = (set(git('diff', '--name-only', '--no-renames', '-z', base).split('\0')) | set(git('ls-files', '-o', '--exclude-standard', '-z').split('\0'))) - {''}
-        s.come_or_gone = {f for f in changed if (f in before) != (f in s.content)}; return sorted(changed)
+        s.at_base = base == git('rev-parse', 'HEAD').strip(); s.come_or_gone = {f for f in changed if (f in before) != (f in s.content)}; return sorted(changed)
     def taken(s, f):
         """Whether a source is in a build at all: of the mods only those that one names."""
         mod = re.match(r'mods/([^/]+)/', f); script = os.path.join(s.tree, 'all/build.sh'); texts = [b['run'] for b in s.builds.values()] + ([read(script).decode()] if os.path.isfile(script) else [])
@@ -307,7 +307,7 @@ class Check:
         seen = {e.name: s.recall(e)[1] for e in todo}; everything = set().union(*seen.values()); used = {k[2:] for k in everything if k[0] == 'r'}; listed = {k[2:] for k in everything if k[0] == 'l'}
         source = {f: [b['out'] for b in s.builds.values() if under(f, b['from'])] for f in changed}
         def nobodys(files): return [f for f in files if f not in used and not any(under(f, b['from']) for b in s.builds.values()) and not any(e.file == f for e in todo) and not any(fnmatch.fnmatch(f, p) or under(f, [p]) for p in s.table.get('untested', []))]
-        rest = nobodys(changed); s.untaken = [f for f in changed if source[f] and f not in used and not s.taken(f)]
+        stale = [f'work/{o}/' for o, b in s.builds.items() if s.at_base and s.stale(b)]; rest = nobodys(changed); s.untaken = [f for f in changed if source[f] and f not in used and not s.taken(f)]
         alone = [f for f in {*rest, *nobodys(s.now)} if s.alone(f)]; s.nobody = [f for f in rest if f in alone and os.path.dirname(f) not in listed]; s.unknown = [f for f in rest if f not in alone]; s.unknown_content = {f: s.content.get(f, 'gone') for f in {*s.unknown, *(f for f in nobodys(s.now) if f not in alone)}}; r = []          # also what is on main: nobody knows who needs it
         for e in todo:
             known, inputs, count, bad = s.recall(e); before = load(os.path.join(s.memory, e.slug, 'last'), {}).get('unknown', {}); strange = sorted(f for f, h in s.unknown_content.items() if before.get(f) != h); paths = {k[2:] for k in inputs}; modules = [[p.split('|') for p in k[2:].split(':')] for k in inputs if k[0] == 'i']
@@ -319,6 +319,7 @@ class Check:
             elif strange: why = 'nobody knows what uses ' + ', '.join(strange[:3]) + ', not as when this was good'
             elif touched: why = 'uses ' + ', '.join(touched[:3]) + (f' and {len(touched) - 3} more' if len(touched) > 3 else '')
             elif bad: why = 'failed last time'
+            elif s.at_base and (s.a.fresh or count is None or len(known) < count or any(p.startswith(o) for o in stale for p in paths)): why = 'not known to be good with the files as they are'          # on main itself no change is left to go by
             else: why = None
             r.append((e, why, {} if s.a.fresh else known, count))
         return r
@@ -340,21 +341,31 @@ class Check:
         n = max(1, min(4 * jobs, round(left / max(s.table.get('shortest_part', 8), 2 * start, total / jobs / 4)))); return n, times, left / n + start
     def inputs(s, record, began):
         """The files of the project and of work/ that were used, not those that it wrote itself. None: not sure of them."""
-        r, written, modules, inside = set(), set(), [set(), set()], '/proj' if record['emulator'] else s.tree
+        r, written, modules, inside, around = set(), set(), [set(), set()], '/proj' if record['emulator'] else s.tree, os.path.dirname(s.shared) + '/'
+        aside = lambda n: n.startswith(('work/tool-check', 'work/emu-out/check-', 'work/venv', '.git/', around + '.git/')) or n in ('.git', '.', '..', 'work/watch.py')
         def name(p):
-            for a, b in (inside + '/', ''), (s.shared + '/', 'work/'), (os.path.dirname(s.shared) + '/', '../'), (ROOT + '/', ''):
-                if p.startswith(a): return b + p[len(a):]
+            """From the root of the copy, or the whole path where that would be another file: the copy has builds of its own, and not all that lies in work/."""
+            for a, b in (inside + '/', ''), (s.shared + '/', 'work/'), (ROOT + '/', ''):
+                if p.startswith(a):
+                    n = b + p[len(a):]; return n if a == inside + '/' or aside(n) or not under(n, ['work/', 'firmware/', 'ref/']) or os.path.realpath(os.path.join(s.tree, n)) == os.path.realpath(p) else p
             return None if p == inside else p
+        def given(arguments, folder):
+            """The files outside of git that these name: in work/, firmware/ and ref/."""
+            mounts = [m[:2] for a, b in zip(arguments, arguments[1:]) if a in ('-v', '--volume') and len(m := b.split(':')) > 1]
+            for before, a in zip(['', *arguments], arguments):
+                for t in () if before == '-o' else {a, *re.findall(r'''[^\s'"=:,;|&()<>@]+''', a)}:
+                    p = os.path.normpath(os.path.join(folder, re.sub('^-[IL]', '', t))); p = next((os.path.normpath(h + p[len(c.rstrip('/')):]) for h, c in mounts if p.startswith(c.rstrip('/') + '/')), p); n = name(p)
+                    if n and n not in s.content and n not in written and not aside(n) and (under(n, ['work/', 'firmware/', 'ref/']) or n.startswith(around)) and os.path.isfile(os.path.join(s.tree, n)): yield 'r:' + n
         for l in record['lines']:
             if l[0] in ('r', 'w', 'l', 's'):
                 n = name(l[1])
-                if n is None or n.startswith(('work/tool-check', 'work/emu-out/check-', 'work/venv')) or n in ('.git', '.', '..', 'work/watch.py') or n.startswith('.git/'): continue
+                if n is None or aside(n): continue
                 if l[0] == 'w': written.add(n)
                 elif n not in written and not (l[0] != 'r' and any(w.startswith(n + '/') for w in written)): r.add(f'{l[0]}:{n}')
             elif l[0] == 'i' and (n := name(l[1])) and not n.startswith(('/', 'work/venv')): modules[0].add(n)
             elif l[0] == 'm': modules[1] |= set(l[1])
             elif l[0] == 'p':
-                program = os.path.basename(l[1][0]) if l[1] else '?'; text = ' '.join(l[1]).replace(s.tree + '/', ' /').replace(inside + '/', ' /')
+                program = os.path.basename(l[1][0]) if l[1] else '?'; r |= set(given(l[1], l[2] or inside) if program not in ('git', 'true', 'rm') else ()); text = ' '.join(l[1]).replace(s.tree + '/', ' /').replace(inside + '/', ' /')
                 if program not in ('git', 'true', 'rm', 'ffmpeg', 'sha256sum', 'cc', 'gcc', 'podman', 'bash', 'flatpak', 'ldconfig', 'uname') or program == 'bash' and re.search(r'\.(sh|py)\b', text): r.add('*'); continue
                 if program in ('git', 'true', 'rm'): continue
                 for p in {p.strip('/') for p in re.findall(r'/[\w./-]+', text)} | {name(os.path.normpath(os.path.join(l[2] or s.tree, a.removeprefix('-I')))) or '' for a in l[1][1:]} | {name(l[2]) or ''}:                    # what a compiler or a shell reads in a folder of ours: all that is in it
@@ -373,8 +384,8 @@ class Check:
         with s.lock: s.count += 1; n = s.count
         record = os.path.join(s.tree, 'work', 'emu-out', f'check-{n}') if e.emulator else os.path.join(s.scratch, f'record-{n}'); scratch = os.path.join(s.scratch, str(n)); os.makedirs(scratch)
         with contextlib.suppress(FileNotFoundError): os.unlink(record)
-        env = dict(e.env, TMPDIR=scratch); stop = e.emulator and camera.missing(s)
-        if stop: return dict(how={'run': 'not run'}, all=['run'], reasons={'run': stop}, text='', took=0, seconds={}, used=set(), whole=False, written=[])
+        env = dict(e.env, TMPDIR=scratch); stop = camera.missing(s) if e.emulator else 'there is no bwrap (bubblewrap), which gives it a /tmp of its own' if e.file in s.table.get('own_tmp', []) and not e.run and not shutil.which('bwrap') else None; what = 'run' if e.run else e.file
+        if stop: return dict(how={what: 'not run'}, all=[what], reasons={what: stop}, text='', took=0, seconds={}, used=set(), whole=False, written=[])
         if e.emulator and s.emulator != s.shared: env['EMULATOR'] = s.emulator
         if e.run: command = (['emulator/python.sh', 'work/watch.py', f'work/emu-out/check-{n}', '/proj'] if e.emulator else ['work/venv/bin/python', '-I', 'work/watch.py', record, s.tree]) + e.run
         else:
@@ -472,12 +483,12 @@ class Check:
         if s.untaken: print('no check covers: ' + ', '.join(s.untaken) + ' (no build in tools/check.toml takes this mod)')
         if s.unknown and not s.a.names: print('not known what uses ' + ', '.join(s.unknown) + ': everything runs')
         left = [e.name for e, why, *_ in plan if not why]
-        if left and not s.a.names: print(f'not run, uses nothing that changed since {s.a.base}: {len(left)} of {len(plan)} (tools/check --list names them, --all runs them)')
+        if left and not s.a.names: print(f'not run, {"good before with the same files" if s.at_base else "uses nothing that changed since " + s.a.base}: {len(left)} of {len(plan)} (tools/check --list names them, --all runs them)')
         sys.stdout.flush()
     def show(s, plan):
         for e, why, known, count in plan:
             how = 'remembered' if why and count is not None and len(known) >= count else 'run' if why else 'left out'
-            print(f'{how:<11}{e.name}: {why or "uses nothing that changed"}')
+            print(f'{how:<11}{e.name}: {why or ("good before with the same files" if s.at_base else "uses nothing that changed")}')
         stale = [o for o, b in s.builds.items() if s.stale(b)]
         if stale and any(why for _, why, *_ in plan): print('built first: ' + ', '.join(stale) + '. Tests of a build that comes out the same are not run again')
         s.explain(plan); why, left, said = s.scenes

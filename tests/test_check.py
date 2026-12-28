@@ -61,7 +61,7 @@ def test_the_same_as_pytest_by_itself(project):
 
 def test_a_changed_source_runs_its_users_again_and_nothing_else(project):
     project.check('--all'); assert 'All good: 0 tests' in project.check('--all') and not project.last
-    assert 'uses nothing that changed' in project.check() and not project.last
+    assert 'good before with the same files' in project.check() and not project.last
     project.write('src/a.h', 'one more\n'); assert 'tests/test_built.py: uses src/a.h' in project.check('--list'); project.check(); assert project.ran() == {'test_built.py'}
     project.write('mods/m.py', 'def twice(x): return x + x\n'); project.check(); assert project.ran() == {'test_m.py', 'a program'}
     project.check(); assert not project.last
@@ -79,7 +79,7 @@ def test_a_fault_fails_and_is_not_remembered(project):
 
 def test_a_build_that_fails(project):
     project.check('--all'); project.write('src/a.c', 'broken\n'); assert 'no test was run' in project.check(code=1)
-    project.write('src/a.c', FILES['src/a.c']); project.check(); project.write('tools/build.sh', FILES['tools/build.sh'].replace('mkdir', 'exit 0; mkdir')); project.check('--all', code=1)
+    project.write('src/a.c', FILES['src/a.c']); project.check(); project.write('tools/build.sh', FILES['tools/build.sh'].replace('mkdir', 'exit 0; mkdir')); project.write('src/a.h', 'one more\n'); project.check('--all', code=1)
 
 def test_a_file_it_does_not_know_runs_everything(project):
     project.check('--all'); project.write('src/new.bin.txt', 'x'); project.check()
@@ -202,3 +202,56 @@ def test_a_compiler_with_paths_from_the_root(project):
 def test_a_test_file_without_a_test_and_a_script_that_cannot_run(project):
     project.write('tests/test_none.py', 'x = 1\n'); assert 'has no test: tests/test_none.py' in project.check('test_none', code=1)
     project.write('tools/check.toml', TABLE.replace('run = "tools/build.sh"', 'run = "tools/build.sh"\nfrom = ["src/", "tools/build.sh"]')); project.check('test_m'); (project.root / 'tools/build.sh').chmod(0o644); assert 'no test was run' in project.check('test_built', code=1)
+
+def test_a_fault_that_is_already_on_main_is_found(project):
+    """There no change is left to go by: what has no good result with these files runs, and its builds."""
+    project.check('--all'); project.write('mods/m.py', 'def twice(x): return 2 * x + 1\n'); project.git('commit', '-qam', 'x')
+    for _ in range(2): assert 'failed: tests/test_m.py::test_twice[3]' in project.check(code=1) and project.ran() == {'test_m.py', 'a program'}
+    project.write('mods/m.py', FILES['mods/m.py']); project.write('src/a.h', 'wrong\n'); project.git('commit', '-qam', 'y'); assert 'failed: tests/test_built.py::test_it' in project.check(code=1)
+    project.write('src/a.h', FILES['src/a.h']); project.git('commit', '-qam', 'z'); assert 'good before' in project.check() and not project.ran() - {'test_built.py'}; project.check('--fresh'); assert len(project.last) == 4
+def test_main_that_was_never_checked(project): assert f'All good: {ALL} tests' in project.check()
+def test_a_branch_still_goes_by_its_changes(project):
+    project.git('checkout', '-qb', 'b'); project.check('--all'); project.write('mods/other.py', 'X = 2\n'); project.git('commit', '-qam', 'x'); assert 'uses nothing that changed since main: 3 of 4' in project.check() and project.ran() == {'test_other.py'}
+
+@pytest.mark.parametrize('place', ('firmware/x.txt', 'work/all-mine/x.txt'))
+def test_a_file_opened_by_its_real_path(project, place):
+    """Outside of the copy: a firmware file behind its link, a build in the shared work/, which the copy has not."""
+    there = project.root.parent / 'shared' / place; there.parent.mkdir(); there.write_text('a'); project.write('tests/test_real.py', f'def test_a(): assert open({str(there)!r}).read() == "a"\n')
+    project.check('--all'); project.check('--all'); assert not project.last
+    there.write_text('b'); assert 'failed: tests/test_real.py::test_a' in project.check('--all', code=1)
+
+@pytest.mark.parametrize('command', (['sha256sum', '-c', 'work/data/sums'], ['bash', '-c', 'test "$(<work/data/x)" = a'], ['bash', '-c', 'read x <"$PWD/work/data/x"; test $x = a', 'work/data/x'], ['cc', '-fsyntax-only', '-xc', '-include', 'work/data/x.h', '/dev/null'], [sys.executable, '-c', 'import sys; sys.exit(open(sys.argv[1]).read() != "a\\n")', 'work/data/x']))
+def test_a_file_in_work_that_a_program_is_given(project, command):
+    data = project.root.parent / 'shared/work/data'; data.mkdir(); (data / 'x').write_text('a\n'); (data / 'x.h').write_text('int a;\n'); (data / 'sums').write_text('87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7  work/data/x\n')
+    project.write('tests/test_given.py', f'import subprocess\ndef test_a(): assert subprocess.run({command!r}).returncode == 0\n'); project.check('--all'); project.check('--all'); assert not project.last
+    for f in 'x', 'x.h', 'sums': (data / f).write_text('b c\n')
+    assert 'failed: tests/test_given.py::test_a' in project.check('--all', code=1)
+
+def test_a_build_that_was_not_reached_is_made_later(project):
+    """a is made anew, c fails, b would have come after a: next time a is up to date, and b is not."""
+    project.write('tools/check.toml', TABLE + '''
+[[build]]
+out = "a"
+run = "mkdir -p work/a; cp src/a.h work/a/a"
+from = ["src/a.h"]
+[[build]]
+out = "c"
+run = "if grep broken src/c; then exit 1; fi; mkdir -p work/c; cp src/c work/c/c"
+from = ["src/c"]
+after = ["a"]
+[[build]]
+out = "b"
+run = "mkdir -p work/b; cp work/a/a work/b/b"
+from = ["src/b"]
+after = ["a"]
+''')
+    project.write('src/c', 'good\n'); project.write('src/b', ''); project.write('tests/test_b.py', 'def test_a(): assert open("work/b/b").read() == open("src/a.h").read()\n'); project.check('--all')
+    project.write('src/a.h', 'one more\n'); project.write('src/c', 'broken\n'); assert 'no test was run' in project.check('--jobs', '1', code=1)
+    project.write('src/c', 'good\n'); said = project.check('--jobs', '1'); assert 'work/b' in said and 'test_b.py' in project.ran()
+
+def test_without_bwrap_it_says_so_in_one_line(project, tmp_path):
+    for d in os.environ['PATH'].split(':'):
+        for n in os.listdir(d) if os.path.isdir(d) else ():
+            if n != 'bwrap' and not os.path.lexists(tmp_path / n): (tmp_path / n).symlink_to(os.path.join(d, n))
+    project.write('tools/check.toml', 'own_tmp = ["tests/test_m.py"]\n' + TABLE); said = project.check('test_m', code=1, env={**os.environ, 'PATH': str(tmp_path)})
+    assert 'not run: tests/test_m.py: there is no bwrap' in said and 'Traceback' not in said
