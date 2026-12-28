@@ -37,7 +37,7 @@ scan(from, to, step) -> [(point, place, contrasts)]      # a short contrast scan
 | time of the picture | ms, of the exposure, not of the arrival. Gaps are allowed | no |
 | which part shows the picture | black rows and columns, exactly | no: a black edge that does not move is taken for the scene |
 | press | the place, better than about 22 pixels | no |
-| distance readings | per point: valid or not, and a number that grows evenly with defocus. With them the depth of field in the same unit, and the time of the measurement | yes: then only the tracking is left |
+| distance readings | per point: valid or not, and a number that grows evenly with defocus. With them the depth of field in the same unit, and the time of the measurement | yes: then the tracking is left, and focus by short contrast scans, see [contrast only](#a-camera-with-contrast-detection-only) |
 | the lens's place | in the unit of the readings, with each record | yes, but then no hold at the side |
 | the lens's place for infinity, focal length, how far a unit goes in the picture | once per lens and zoom step | yes: then size says nothing about distance |
 | exposure | **not used.** The change of light is measured from the pictures | yes. A camera that tells it could save section 4 |
@@ -931,6 +931,42 @@ goal = the place, if there is one;  the lens goes to the goal in any case, then 
 - **A contrast that only rises** gives the end of the scan as its "peak".
 - **The background is in the window too.** What lies behind the subject can't be in front of it: hence the nearest group.
 - After a scan the size has to be learned anew, but only when the lens is back: before that the picture is not sharp.
+
+### A camera with contrast detection only
+
+**Not built and not tried.** What follows is put together from the hold and the short scan above, which were made for the part of the X-T2's picture without phase detection. Those ran with Fuji's own code in an emulator with a made-up lens; the points marked (idea) did not run at all.
+
+**The tracking stays as it is.** Sections 1 to 11 use only pictures and times. The follower says where the subject is, how large, and whether it is sure. With slower live view, scale by time as in [Parameters](#parameters-and-how-to-scale-them).
+
+**The focus is "at the side" in the whole picture.** There are no readings, so "Which reading is believed" and the camera's prediction fall away. What is left: hold the lens at `goal`, and measure again only when there is a reason. Do not scan all the time: each scan makes the picture unsharp, for the user and for the follower.
+
+```text
+press:   the camera's own contrast AF once, in a small window on the subject;  goal = its place;  remember the size of the subject there
+each picture:
+    aim the window at the follower's point
+    lens at goal;  "in focus" = the lens is there and the follower was sure within HELD
+    if the follower is not sure: no scan, the lens stays
+    reason = the size has changed (the "ask" above)
+          or the contrast at the subject's own point has stayed clearly below what it was at goal, while its look still fits     # (idea)
+    if reason, and the last scan is long enough ago:
+        first = nearer if the subject has grown, farther if it has shrunk, else not known
+        look:    a step farther, at goal, a step nearer: which side is sharper?
+        search:  that way only, a short range, until the contrast has been seen to fall again
+        goal = the place, if there is one;  else the old goal
+        lens to goal;  when it is there, and not before: learn the size and the contrast anew
+```
+
+- **Contrast has no sign.** One picture says "less sharp", never which way. The size gives a first guess for free: `by_size()` says about how far as well. The look of three pictures then confirms it, or contradicts it. Do not leave the look out: who turns round or stretches out an arm changes size too.
+- **Steps in depths of field**, not in units of the lens. Here a step is at most 2.5 depths and the search goes at most 10. A search of 5 depths took 4 to 6 pictures; look and search together 270 to 350 ms in the emulator, at 18 ms a picture. With slower live view it takes longer, at 30 pictures a second perhaps up to twice that.
+- **A peak has to be seen from both sides.** The best picture may not be the first or the last of the scan. Else the end of the range is taken for the subject.
+- **The background is in the window.** Use the smallest window there is, or several small ones: of the places around the subject take the nearest that two or more agree on. With one large window the background wins often, most of all when searching farther.
+- **Compare contrast with care** (idea). It also falls when the light goes down, when the subject turns, or when the picture is shaken. Divide it by the brightness, do not compare in fast swings, and want it for some 300 ms.
+- **Which picture belongs to which place?** The lens moves while the picture is exposed and read. Note the lens's place for the time of the exposure; a delay of one picture is an error of a whole step.
+- **While the lens scans, the follower must not learn.** Let it go on by the movement of the scene and the looks it has, and take no new look and no new size from unsharp pictures.
+- **A subject that comes steadily nearer** (idea). Between scans send the lens to `by_size()`, and let each scan correct it. This needs the lens's place for infinity. Without it, use the last two or three places and their times, and carry on for no longer than `CARRY`. For one that goes away, only go to places that were measured.
+- **Keep the camera's own full scan away** while the follower is sure, and let it come after the subject has been lost for `HELD`. It is what finds the subject again when everything here is wrong.
+
+**Expect less than with phase detection:** a slow or steady subject should work, one that runs straight at the camera will often be behind. A good order to build it: tracking and square alone, then hold with one scan at the press, then the scan when the size changes, and the ideas last. Where these places are in the X-T2's firmware, as an example of what to look for: [porting.md](../../docs/porting.md#4-the-short-contrast-scan).
 
 ## Making it fast enough
 

@@ -40,6 +40,8 @@ What to think of, all [K]:
 | X-T20, X-E3 | a touch screen, which can move the focus point; fewer buttons, so the keys for the start may differ |
 | X-H1 | a stabilised sensor: the picture moves less than the body, in a way the tracker does not know |
 
+**Bodies with contrast detection only** (among others X-Pro1, X-E1, X-M1, X-A1 [K]). The tracking needs no phase detection, only the live pictures. The focus has to be done in another way: hold the lens, and scan a short way when the subject's size says so. Hints and pseudocode: [algorithm.md](../ultratrack/docs/algorithm.md#a-camera-with-contrast-detection-only). For such a camera section 4 below, [the short contrast scan](#4-the-short-contrast-scan), is not an extra but the heart of the port, and the columns with phase detection in section 3 do not exist. These bodies have other processors too, so the next paragraph also counts.
+
 **Other processors.** Expect nothing: another instruction set perhaps, other loaders, signed firmware perhaps, other pictures. The Python, the scenes and the rules stay useful. The code does not.
 
 ## How to find things again
@@ -145,7 +147,7 @@ All pointers that lead to these can be 0 in some case. One such pointer has alre
 
 ### 4. The short contrast scan
 
-Leave it out of a first port. Without it the focus is held at the side, but a subject that comes nearer there is not found again.
+Leave it out of a first port to a camera with phase detection. Without it the focus is held at the side, but a subject that comes nearer there is not found again.
 
 | what | X-T2 4.41 | where in our code | how to recognise it |
 |---|---|---|---|
