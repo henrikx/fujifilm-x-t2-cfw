@@ -762,6 +762,11 @@ class AutoTrouble(AutoCase):
     def test_a_folder_that_knows_nothing_asks(self):
         self.camera.flash = 'SD-ON'; u = self.in_trouble(auto_ever='maybe', auto_dark_which='maybe'); self.assertIn('auto.ever', u.seen); self.assertIn('auto.dark.light', u.seen); self.assertIn('auto.dark.rescue', u.seen); u = self.in_trouble(); self.assertNotIn('auto.ever', u.seen); self.assertIn('auto.dark.rescue', u.seen)
         again(self); u = self.in_trouble(dark_on='yes', dark_good='menu'); self.assertIn('auto.ever', u.seen); self.assertIn('dark.battery', u.seen)
+    def test_a_good_check_lifts_only_the_bar_that_it_answers(self):
+        self.go(menu=['quit']); a = self.last.auto; a.note('agreed', True); a.accepted = True
+        for why in 'removal', 'rom', 'removed', 'twice', 'unread': a.note('barred', why); a.take('STOCK', None); self.assertEqual(a.note('barred'), None if why == 'unread' else why)
+    def test_idle_says_leave_the_menu_open(self):
+        for lang, words in enumerate(('La menyen stå åpen', 'Leave the menu open')): self.assertIn(words, shown('auto.idle', lang))
     def test_nothing_is_claimed_that_the_helper_can_not_know(self):
         for lang, words in enumerate(('ingenting er skrevet|ikke skrevet noe|ingenting er installert|ikke rørt|kan brukes som før|er som før, og', 'nothing was written|written nothing|nothing is installed|not touched|can be used as before|is as it was, and')):
             for key in screens.SCREENS: self.assertIsNone(re.search(words, (shown(key, lang) + ' ' + screens.fill(key, lang)['more']).lower()), key)

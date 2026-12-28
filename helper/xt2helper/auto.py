@@ -41,7 +41,7 @@ class Auto:
     def touched(self):
         """Whether the camera may have been written to, now or at any time: `ever` is never taken away again. False only means that this folder knows of nothing."""
         return bool(self.note('ever'))
-    def ways(self): return {'auto': self.run, 'auto.go': self.go, 'auto.check': self.look, 'auto.remove': self.remove, 'auto.rescue': self.again_rescue, 'auto.daily': self.daily, 'light': self.light_again, 'dark': self.dark, 'dark.any': lambda: self.dark(False)}
+    def ways(self): return {'auto': self.run, 'auto.go': self.go, 'auto.check': self.look, 'auto.remove': self.remove, 'auto.rescue': self.again_rescue, 'auto.daily': self.daily, 'light': self.light_again, 'dark': self.dark}
 
     def way(self, name):
         """One of the ways; gives the next. What stops it is said here."""
@@ -516,17 +516,17 @@ class Auto:
         """A dark camera, in a folder that knows of no write: which help it needs. None is the ordinary one. Two questions, so that one wrong press does not take the battery out of a camera that writes; and a frozen ordinary camera is not told to stay on."""
         ever, such = self.ui.ask('auto.ever', ['never', 'maybe']), self.ui.ask('auto.dark.which', ['no', 'maybe'])
         if ever == 'never' and such == 'no': return None
-        self.note('ever', True); return 'dark' if such == 'no' and self.ui.ask('auto.dark.orange', ['no', 'yes']) == 'no' else 'dark.any'
+        if such == 'no' and self.ui.ask('auto.dark.orange', ['no', 'yes']) == 'no': self.note('ever', True)
+        else: self.write({'card': 'any', 'dark': True})                  # from here on every way asks about the light before the battery, also after leaving or closing
+        return 'dark'
 
-    def dark(self, known=True):
-        """From the easiest to the rescue card, in the order of docs/sd-start.md. Writes nothing to the camera, and never leads to Fujifilm's update. known=False: nobody knows which card is in the camera."""
+    def dark(self):
+        """From the easiest to the rescue card, in the order of docs/sd-start.md. Writes nothing to the camera, and never leads to Fujifilm's update."""
         ask = self.ui.ask
-        if self.writing() or not known:
+        if self.writing():
             self.track(WRITE)
             for once in range(2):
-                if ask('auto.dark.light', ['light', 'no']) == 'light':
-                    if not self.writing(): self.write({'card': 'any', 'dark': True})
-                    return 'light'
+                if ask('auto.dark.light', ['light', 'no']) == 'light': return 'light'
                 if not once: self.ui.wait('auto.quiet'); self.ui.sleep(QUIET)
         if self.writing(): self.unsure()                      # nobody saw whether it ran
         ask('auto.dark.out', ['next']); self.write(None); self.left = None; ask('auto.dark.charge', ['next'])            # an empty battery looks the same

@@ -108,7 +108,7 @@ def truth(key, answers, w):
     """The answers that are true. Where the user only chooses: all of them."""
     lit = w.run is not None and w.run != 'frozen'; such = w.run in WRITERS or w.run is None and w.card in WRITERS and w.flat; yes = lambda it: {'yes'} if it else {'no'}
     if key == 'menu': return {'trouble', 'quit'} | (set() if such else {'auto', 'fuji'})           # who has just started a card that writes, from another folder, does not begin on something else here
-    if key == 'trouble': return {'back'} if lit else {'dark', 'back'}
+    if key == 'trouble': return {'back'} if lit and not w.writing() else {'dark', 'back'}          # the button says dark or frozen, and a card that writes shows nothing that moves
     if key == 'auto.menu': return set(answers) - ({'already'} if w.flash == 'STOCK' else set()) - ({'remove'} if not w.removes else set())
     if key == 'auto.have': return {'new'} if w.flash == 'STOCK' else {'new', 'already'}
     if key == 'auto.ever': return {'maybe'} if w.flash != 'STOCK' or such else {'never', 'maybe'}
