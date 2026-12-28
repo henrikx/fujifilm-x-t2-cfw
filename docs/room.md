@@ -38,8 +38,11 @@ With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at 
 | | code | working memory | rows in the table of changes |
 |---|---|---|---|
 | `mods/iso/` | `0x3ec00`-`0x3f000`, 1,024 bytes, 784 used | `0x1d1f00`-`0x1d1f40`, 64 bytes, 20 used | 3: `0x16058e8`, `0x24f9d5c`, `0x24f9d60` |
+| `mods/highlight/`, only when named ([highlight-warning.md](highlight-warning.md)) | `0x3d800`-`0x3ec00`, 5,120 bytes, 4,928 used | `0x1ce800`-`0x1d1f00`, 14,080 bytes, 8,964 used | 2 (24 bytes): `0x1836ee0`, `0x16506fc` |
+| `mods/zebra/`, only when named ([zebra.md](zebra.md)) | `0x3b800`-`0x3d800`, 8,192 bytes, 8,160 used | `0x1c8000`-`0x1ce800`, 26,624 bytes, 25,668 used | 5 (60 bytes): `0x18be96c`, `0x187b5a0`, `0x1878d4c`, `0xcce634`, `0xcce638` |
+| `mods/log/`, only when named, with the three above ([card-log.md](card-log.md)) | `0x36000`-`0x38800`, 10,240 bytes, 8,980 used | in its part of the file, in place of the working memory, which is full: `0x38800`-`0x3b800`, 12,288 bytes, 11,968 used, 9,216 of them the text for the card | 14 (168 bytes): `0x1541910`, `0xe9d5b4`, `0xea5904`-`0xea5930` |
 
-The next one goes in front of it: code before `0x3ec00`, memory before `0x1d1f00`.
+The next one goes in front of them: code before `0x36000` (`0x3b800` without the log), memory before `0x1c8000`, where next to nothing is left; one that never has to live with `highlight` has code before `0x3ec00` and memory before `0x1d1f00`. With all four the table of changes is 1,716 of 1,792 bytes in the build without the lock.
 
 - The places are in `all/early.ld`, `all/build.sh`, `ultratrack/square/square.ld` and `ultratrack/follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own (only the follower gives way, to the mods); `tests/test_all.py` checks it for each build.
 - **What keeps the distance to the stacks:** they start at `0x210a0` and grow away from us, only a function that gives back more than it took could write above. We begin 7,520 bytes farther up.

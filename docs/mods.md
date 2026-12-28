@@ -1,6 +1,6 @@
 # How a small change is made here: a mod
 
-For small changes that others may want to take into a build of their own: the same source file in both. The first one is `mods/iso/` (`iso-in-use.md`). Older parts (`menu/`, `ultratrack/`, `afmode/`) stay as they are.
+For small changes that others may want to take into a build of their own: the same source file in both. The first one is `mods/iso/` ([iso-in-use.md](iso-in-use.md)); `mods/highlight/` ([highlight-warning.md](highlight-warning.md)), `mods/zebra/` ([zebra.md](zebra.md)) and `mods/log/` ([card-log.md](card-log.md)) are only built when they are named. Older parts (`menu/`, `ultratrack/`, `afmode/`) stay as they are.
 
 ## What stands in which file
 | file | what | may not |
@@ -11,10 +11,10 @@ For small changes that others may want to take into a build of their own: the sa
 | `mods/NAME/ours.c`, `ours.ld` | the layer for our own build: reads the firmware's data, checks it, calls the logic, calls the firmware. And its place in our file | hold logic worth testing by itself |
 | `mods/hooks.py` | from the facts: `facts.h`, the hooks' code, the changed words | |
 
-- **Two kinds of hook**, since the first mod needed two: `call` (a call of the firmware goes to `on_NAME`, which calls the original itself) and `entry` (the start of a function; `on_NAME` gives 0 to let the original go on; its first two words are run elsewhere then, so `mods/hooks.py` refuses any that jump, use pc, or are of a kind it does not know). Add another when a mod needs it.
+- **Two kinds of hook**, since the first mod needed two: `call` (a call of the firmware goes to `on_NAME`, which calls the original itself) and `entry` (the start of a function; `on_NAME` gives 0 to let the original go on; its first two words are run elsewhere then, so `mods/hooks.py` refuses any that jump, use pc, or are of a kind it does not know). Add another when a mod needs it. And `words`: words of the firmware's tables, such as a row in a menu's list.
 - **Stock words:** `all/files.py` compares each with the official firmware and does not build if one differs. The camera compares them again at the start, and leaves everything as it was if one does.
-- **Building:** `LONG_FILE=1 all/build.sh` puts in every mod named there (`MODS`, now `iso`); `MODS= LONG_FILE=1 all/build.sh` leaves them out, into `work/all-plain-long/`. The short file never has them.
-- **A new mod:** its name in `all/build.sh` (`MODS`) and `all/files.py` (`MODS`), its place in front of the last one (now `mods/iso/`: code before `0x3ec00`, memory before `0x1d1f00`; `room.md`). The follower's region ends where the first mod begins; an overlap with anything else stops the build.
+- **Building:** `LONG_FILE=1 all/build.sh` puts in every mod named there (`MODS`, `iso` if not said); `MODS= LONG_FILE=1 all/build.sh` leaves them out, into `work/all-plain-long/`. `MODS="iso highlight zebra log"` has all four, into `work/all-highlight-zebra-log-long/`; without the last, or the last two, it works too, but `log` needs the other three and `zebra` needs `highlight`; `all/build.sh` refuses anything else. The short file never has them.
+- **A new mod:** its name in `all/build.sh` (`MODS`) and `all/files.py` (`MODS`), its place in front of the last one (now `mods/log/`: code before `0x36000`; the working memory is full there, see [room.md](room.md)). The follower's region ends where the first mod begins; an overlap with anything else stops the build.
 
 ## In a layer
 - Know which task and core runs each hook, and say it in the file. State has one writer.
@@ -37,4 +37,4 @@ For `iso`, and in the same way for others:
 5. It works on a camera, on ordinary days of use.
 6. A list of what was not tried goes with it.
 
-1 to 4 before the first camera, all six before it goes elsewhere. `iso` has 1 to 4 and 6, and has just begun with 5.
+1 to 4 before the first camera, all six before it goes elsewhere. `iso` has 1 to 4 and 6, and has just begun with 5. `highlight`, `zebra` and `log` have had one day on one camera, with a fault found there that is not corrected yet ([zebra.md](zebra.md)).

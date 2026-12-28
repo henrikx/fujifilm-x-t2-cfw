@@ -8,11 +8,11 @@ untested = ["docs/", "*.md", ".gitignore", "LICENSE", "*/GPL-2.txt", "ultratrack
 emulator_files = ["firmware/4.41/FWUP0010.DAT"]          # and its module, wherever it was built
 # They write files with fixed names in /tmp and get one of their own, in which podman can't be reached: it would spoil the state of all containers of the user.
 # Only what is named here; never a test that starts podman.
-own_tmp = ["tests/test_iso.py"]
+own_tmp = ["tests/test_iso.py", "tests/test_highlight.py", "tests/test_zebra.py", "tests/test_log.py"]
 # their tests start podman: the images count for the result
 with_podman = ["tests/test_check.py"]
 # the tests of one build: these also run with --build
-of_a_build = ["tests/test_all.py", "tests/test_button.py", "tests/test_movie_limit.py", "tests/test_card.py", "tests/test_iso.py"]
+of_a_build = ["tests/test_all.py", "tests/test_button.py", "tests/test_movie_limit.py", "tests/test_card.py", "tests/test_iso.py", "tests/test_highlight.py", "tests/test_zebra.py", "tests/test_log.py"]
 
 # what all/build.sh reads
 of_all = ["all/", "card/", "ultratrack/follow/", "ultratrack/square/", "menu/", "afmode/", "mods/", "pixels/", "measure/", "arm/Containerfile"]
@@ -89,6 +89,14 @@ after = ["card-long", "follow"]
 out = "all-locked-long"
 run = "LONG_FILE=1 all/build.sh locked"
 after = ["card-long", "follow"]
+[[build]]
+out = "all-highlight-zebra-long"
+run = 'MODS="iso highlight zebra" LONG_FILE=1 all/build.sh'
+after = ["card-long", "follow"]
+[[build]]
+out = "all-highlight-zebra-log-long"
+run = 'MODS="iso highlight zebra log" LONG_FILE=1 all/build.sh'
+after = ["card-long", "follow"]
 
 # A test file runs once without anything, or as often as it is named here.
 [[tests]]
@@ -104,6 +112,9 @@ env = {ALL_BUILT = "work/all-locked-long", LONG_FILE = "1"}
 [[tests]]
 file = "tests/test_all.py"
 env = {ALL_BUILT = "work/all-measure"}
+[[tests]]
+file = "tests/test_all.py"
+env = {ALL_BUILT = "work/all-highlight-zebra-log-long", LONG_FILE = "1"}
 [[tests]]
 file = "tests/test_card.py"
 [[tests]]
