@@ -36,7 +36,7 @@ Back to Fujifilm: switch off, battery out, card out.
 
 With it the camera starts our card by itself when the card is in, and Fujifilm's firmware when it is out. The choice *Start without buttons* comes in the menu when you have said that the everyday card works with the buttons. Read [docs/sd-start.md](https://github.com/henrikx/fujifilm-x-t2-cfw/blob/main/docs/sd-start.md) first.
 
-**What can't be undone:** what is written stays. Switching it off again writes one more bit, has never been tried on a real camera, and after it the start can never be installed again. Only Fujifilm's update takes it away, and that rewrites the camera's only copy of its factory adjustments: if the power goes then, they may be lost. Nobody has shown how to write your copy back. Nobody has installed anything with this helper yet.
+**What can't be undone:** what is written stays. Switching it off again writes one more bit, has never been tried on a real camera, and after it the start can never be installed again. Only Fujifilm's update takes it away, and that rewrites the camera's only copy of its factory adjustments: if the power goes then, they may be lost. Nobody has shown how to write your copy back. Nobody has installed the start with this helper yet.
 
 **What it writes:** a small program to 3.5 KB of flash that are empty, and one single bit of the camera's start code. Nothing is erased.
 
