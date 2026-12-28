@@ -1,0 +1,10 @@
+body{flex-direction:row;height:100vh;overflow:hidden}
+#guide{flex:1;border:0;height:100%;min-width:0}
+#side{width:min(46%,640px);height:100%;overflow:auto;border-left:6px dashed #d2691e;background:var(--card);display:flex;flex-direction:column;gap:12px;padding:0 14px 14px}
+#fake{background:#d2691e;color:#fff;font-weight:800;text-align:center;padding:9px;margin:0 -14px;letter-spacing:.03em}
+#cam [data-part]{cursor:pointer}#cam [data-part]:hover>*{stroke:var(--go);stroke-width:4}
+#note{min-height:52px;font-weight:700;text-align:center;font-size:17px;color:var(--ink)}
+#does{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#does .option,.place{font-size:14px;padding:7px}#does .option svg{height:46px}
+#does .held{border-color:var(--go);background:var(--go);color:var(--goink)}
+.place{border:2px solid var(--edge);border-radius:12px;background:var(--bg);flex:1;font-size:14px;padding:10px}#cards{display:flex;gap:8px;align-items:center}.place.here{border-color:var(--go);background:var(--go);color:var(--goink);font-weight:700}
+@media (max-width:900px){body{flex-direction:column}#side{width:100%;height:48%;border-left:0;border-top:6px dashed #d2691e}#guide{height:52%}#cam svg{max-height:200px}}
