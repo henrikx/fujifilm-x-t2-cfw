@@ -21,10 +21,11 @@ const what = (x, y, s = 1) => at(x, y, circle(0, 0, 30, 'ask') + text(0, 13, '?'
 const triangle = (x, y, s = 1) => at(x, y, path('M0 -62L70 56H-70Z', 'danger') + path('M0 -22V18', 'bang') + circle(0, 37, 5.5, 'bangdot'), s);
 // an SD card, 100 x 126, its label side to us; the label is what the card is now
 const sd = (label = '', c = '') => path('M8 0H74L100 26V118A8 8 0 0 1 92 126H8A8 8 0 0 1 0 118V8A8 8 0 0 1 8 0Z', 'sd ' + c) + rect(0, 34, 5, 20, 2, 'lock') + rect(10, 48, 80, 46, 5, 'sdl') + text(50, 77, label || 'SD', 'sdt', label.length > 8 ? 12.5 : label.length > 6 ? 15 : 20, mid);
+const lamp = (x, y, r, name) => `<g class="lamp" data-lamp="${esc(name)}">${circle(x, y, r * 2.1, 'glow')}${circle(x, y, r, 'bulb')}</g>`;
 const battery = (level = 1) => rect(0, 0, 66, 104, 8, 'bat') + rect(12, -7, 42, 9, 3, 'bat') + rect(9, 12 + 82 * (1 - level), 48, 82 * level, 4, level > .5 ? 'full' : 'low') + path('M37 28L22 56H34L29 78L46 48H34Z', 'bolt');
 const laptop = (screen = '') => rect(24, 0, 212, 138, 10, 'body') + rect(34, 10, 192, 116, 4, 'scr') + screen + path('M0 146H260L246 164H14Z', 'body') + rect(100, 146, 60, 6, 3, 'part');
 // a small camera from behind, 200 x 130
-const small = (o = {}) => rect(0, 24, 200, 106, 12, 'body') + path('M62 26V10Q62 2 70 2H112Q120 2 120 10V26Z', 'body') + rect(72, 8, 38, 20, 6, 'dark') + rect(140, 15, 26, 10, 3, 'part') + rect(14, 36, 124, 82, 5, 'scr') + (o.screen || '') + circle(170, 84, 15, 'part') + circle(170, 84, 6, 'body') + circle(156, 110, 4.5, 'part') + circle(156, 52, 5, 'part') + circle(184, 38, 3.5, 'dark');
+const small = (o = {}) => rect(0, 24, 200, 106, 12, 'body') + path('M62 26V10Q62 2 70 2H112Q120 2 120 10V26Z', 'body') + rect(72, 8, 38, 20, 6, 'dark') + rect(140, 15, 26, 10, 3, 'part') + rect(14, 36, 124, 82, 5, 'scr') + (o.screen || '') + circle(170, 84, 15, 'part') + circle(170, 84, 6, 'body') + circle(156, 110, 4.5, 'part') + circle(156, 52, 5, 'part') + (o.lamp ? lamp(184, 38, 5, o.lamp) : circle(184, 38, 3.5, 'dark'));
 const landscape = (x, y, w, h) => `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 300 180" preserveAspectRatio="none">${rect(0, 0, 300, 180, 0, 'sky') + circle(230, 48, 20, 'sun') + path('M0 180V120L70 60L130 118L180 78L300 160V180Z', 'hill') + path('M0 180V150Q90 120 170 152T300 146V180Z', 'hill2')}</svg>`;
 
 // The screen on the back, by name, 300 x 180
@@ -42,6 +43,7 @@ const SCREENS = {
   'no-ultra': () => list('AF MODE', MODES.concat('ALL'), 0, 1),
   format: () => user(0),
   language: () => user(3),
+  rescue: () => list('AF/MF SETTING', AF.map((t, k) => k === 1 ? 'RESCUE' : t), 1, 1),
 };
 X.screen = name => (SCREENS[name] || SCREENS.dark)();
 const lcd = name => rect(0, 0, 332, 212, 16, 'body') + `<svg x="16" y="16" width="300" height="180" viewBox="0 0 300 180">${X.screen(name)}</svg>`;
@@ -58,9 +60,9 @@ X.camera = (o, w) => {
   const back = path('M190 178V152Q190 138 204 138H270Q284 138 284 152V178Z', 'body2') + rect(40, 166, 460, 226, 16, 'body') + rect(196, 146, 82, 48, 14, 'dark') + rect(212, 156, 50, 28, 8, 'black') + path('M470 168Q500 200 482 260Q478 330 500 380', 'line thin') +
     circle(62, 186, 8, 'part') + circle(92, 186, 8, 'part') + rect(56, 204, 294, 178, 8, 'dark') + `<svg x="60" y="208" width="286" height="170" viewBox="0 0 300 180" preserveAspectRatio="none">${X.screen(o.screen || 'dark')}</svg>` +
     circle(322, 186, 8, 'part') + hit('dial', rect(342, 174, 58, 20, 5, 'knurl') + [0, 1, 2, 3, 4, 5, 6].map(k => path(`M${348 + k * 7.6} 177V191`, 'rib')).join('')) + circle(418, 186, 8, 'part') + circle(384, 216, 8, 'part') + circle(384, 246, 11, 'part') + circle(384, 246, 5, 'body') +
-    hit('menu', circle(412, 300, 33, 'part') + path('M389 277L435 323M435 277L389 323', 'bodyl') + circle(412, 300, 14, 'body') + text(412, 304, 'MENU', 'tiny', 8.5, mid)) + hit('disp', circle(386, 352, 9, 'part')) + circle(452, 188, 5, 'dark');
-  return above + back + ring('switch', 412, 44, 29) + ring('fn1', 405, 94, 15) + ring('dial', 371, 184, 33) + ring('disp', 386, 352, 16) + ring('shutter', 412, 44, 18) +
-    (mark.dial ? `<g class="nudge">${path('M371 222L359 204H383Z', 'go')}</g>` : '') + tag('switch', 'M440 36H512', 36) + tag('shutter', 'M430 40H512', 40) + tag('fn1', 'M405 110V128H512', 122) + tag('dial', 'M371 152V160H512', 160) + tag('disp', 'M402 352H512', 352);
+    hit('menu', circle(412, 300, 33, 'part') + path('M389 277L435 323M435 277L389 323', 'bodyl') + circle(412, 300, 14, 'body') + text(412, 304, 'MENU', 'tiny', 8.5, mid)) + hit('disp', circle(386, 352, 9, 'part')) + (o.lamp ? lamp(452, 188, 6.5, o.lamp) : circle(452, 188, 5, 'dark'));
+  return above + back + ring('switch', 412, 44, 29) + ring('fn1', 405, 94, 15) + ring('dial', 371, 184, 33) + ring('disp', 386, 352, 16) + ring('shutter', 412, 44, 18) + ring('lamp', 452, 188, 17) +
+    (mark.dial ? `<g class="nudge">${path('M371 222L359 204H383Z', 'go')}</g>` : '') + tag('switch', 'M440 36H512', 36) + tag('shutter', 'M430 40H512', 40) + tag('fn1', 'M405 110V128H512', 122) + tag('dial', 'M371 152V160H512', 160) + tag('lamp', 'M470 188H512', 200) + tag('disp', 'M402 352H512', 352);
 };
 const camera = (o, w) => svg(720, 400, X.camera(o, w)).replace('0 0 720', Object.keys(o.mark || {}).length ? '20 0 690' : '20 0 500');
 const three = w => ({ dial: ['1', w.rear], fn1: ['2', 'Fn1'], switch: ['3', 'ON'] });
@@ -73,6 +75,19 @@ const slots = (w, way, label) => rect(20, 40, 250, 330, 16, 'body') + circle(180
 const route = (from, to, label) => at(22, 128, from, 1) + at(436, 118, to, 1, 'goal') + `<g class="travel">${at(270, 40, sd(label), .8)}</g>` + path('M228 208H410', 'dash') + arrow(330, 208, 414);
 const words = (x, w) => text(x, 340, w, 'tag', 20, mid);
 const hand = path('M0 60Q-6 20 14 12V-46Q14 -58 24 -58T34 -46V-64Q34 -76 45 -76T56 -64V-60Q56 -70 66 -70T76 -58V-50Q77 -58 86 -58T96 -46V20Q96 72 58 80H40Q14 80 0 60Z', 'skin');
+const bigLamp = name => name === 'dark' || name === 'none' ? rect(0, 0, 240, 132, 14, 'body') + `<svg x="14" y="14" width="160" height="104" viewBox="0 0 300 180" preserveAspectRatio="none">${X.screen(name === 'dark' ? 'dark' : 'photo')}</svg>` + circle(206, 36, 10, 'bulb0')
+  : name === 'other' ? what(120, 66, 1.3) : rect(0, 0, 240, 132, 14, 'black') + lamp(120, 52, 24, name) + pattern(name);
+// Four seconds of the lamp as a strip
+const pattern = name => { let out = ''; for (let k = 0; k < 48; k++) { const c = X.light(name, k / 12 + .01); out += `<rect x="${24 + k * 4}" y="112" width="4.2" height="7" class="s${c || '0'}"/>`; } return out; };
+X.light = (name, t) => {
+  if (/^blink\d$/.test(name)) { t %= 4; return t % .6 < .25 && t < .6 * +name[5] ? 'g' : ''; }
+  switch (name) {
+    case 'orange': return 'o'; case 'green': return 'g'; case 'red': return 'r';
+    case 'orange_blink': return t % 1 < .5 ? 'o' : ''; case 'green_slow': return t % 2 < 1 ? 'g' : ''; case 'green_gap': return t % 2 > .3 ? 'g' : '';
+    case 'red_fast': return t % .5 < .25 ? 'r' : ''; case 'red_slow': return t % 2 < 1 ? 'r' : ''; case 'green_red': return t % 1 < .5 ? 'g' : 'r';
+  }
+  return '';
+};
 const clock = (x, y, r, t) => circle(x, y, r, 'face') + `<g class="hand" style="transform-origin:${x}px ${y}px">${path(`M${x} ${y}V${y - r * .72}`, 'handl')}</g>` + circle(x, y, 5, 'num') + (t ? text(x, y + r + 34, t, 'tag', 28, mid) : '');
 const folder = path('M0 14Q0 6 8 6H40L50 18H112Q120 18 120 26V86Q120 94 112 94H8Q0 94 0 86Z', 'fold');
 const page = path('M0 0H52L74 22V96H0Z', 'sdl') + path('M52 0V22H74', 'line thin');
@@ -121,8 +136,16 @@ const PICS = {
   'card-full': (a, w) => icon(at(-50, -62, sd(w.full)) + cross(0, 4, 44)),
   lock: () => icon(at(-50, -62, sd('')) + rect(-56, -28, 13, 24, 3, 'danger') + `<g class="nudge">${arrowV(-88, 26, -34)}</g>`),
   'menu-pc': () => svg(480, 200, at(110, 18, laptop([0, 1, 2, 3].map(k => rect(48 + k % 2 * 86, 22 + (k >> 1) * 48, 78, 40, 6, k ? 'part' : 'num')).join('')))),
+  lamp: (a, w) => a ? svg(240, 132, bigLamp(a)) : camera({ screen: 'photo', on: true, lamp: 'orange', mark: { lamp: ['', w.lamp] } }, w),
+  'hands-off': (a, w) => wide(at(80, 90, small({ lamp: 'orange' }), 1.7) + at(520, 180, hand, 1.35) + ban(585, 190, 104)),
+  fn1: (a, w) => camera({ screen: 'dark', on: 'turn', mark: { fn1: ['1', 'Fn1'], switch: ['2', 'ON'] } }, w),
+  memory: (a, w) => wide(at(40, 120, sd('AUTO'), 1.35) + arrow(200, 205, 300) + at(330, 60, small({ lamp: 'orange' }), 1.7) + rect(368, 168, 180, 60, 8, 'num') + text(458, 206, w.memory, 'white', 26, mid)),
+  backup: (a, w) => svg(480, 200, at(20, 30, small({ lamp: 'orange_blink' }), 1.1) + text(98, 122, w.memory, 'white', 18, mid) + arrow(258, 104, 340) + at(362, 36, sd(''))),
+  'two-ready': () => svg(480, 200, at(80, 36, sd('RESCUE')) + arrow(210, 100, 280) + at(310, 36, sd('1'))),
+  keep: () => svg(480, 200, at(90, 50, folder, 1.1) + at(280, 50, folder, 1.1) + check(245, 60, .8)),
   done: a => svg(480, 200, at(30, 30, small({ screen: `<svg x="16" y="38" width="120" height="78" viewBox="0 0 300 180" preserveAspectRatio="none">${X.screen(a || 'ultra')}</svg>` }), 1.2) + check(370, 105, 2)),
 };
 X.has = name => !!PICS[String(name).split(':')[0]];
 X.draw = (name, words) => { const [base, arg] = String(name).split(':'); return PICS[base] ? PICS[base](arg === undefined && base === 'frozen' ? '' : arg, words || {}) : ''; };
+X.lamps = () => { const t = performance.now() / 1000; for (const g of document.querySelectorAll('.lamp')) { const c = X.light(g.dataset.lamp, t); if (g.dataset.c !== c) g.dataset.c = c; } requestAnimationFrame(X.lamps); };
 }

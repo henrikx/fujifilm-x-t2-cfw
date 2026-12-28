@@ -1,9 +1,9 @@
 """Which camera took a picture, and with which firmware: from its EXIF. Reads only."""
-import re, struct
+import hashlib, re, struct
 from .recipe import Bad
 
 def photo(data):
-    """{make, model, firmware} of a JPEG straight from the camera."""
+    """{make, model, firmware, camera} of a JPEG straight from the camera. `camera` is a sum of the serial number, or '' if the picture has none: the number itself is not kept."""
     if data[:2] != b'\xff\xd8': raise Bad('not a JPEG')
     at, exif, picture = 2, None, False
     while at + 4 <= len(data) and data[at] == 0xff:
@@ -25,8 +25,10 @@ def photo(data):
                 elif kind == 4: out[tag] = struct.unpack_from(order + 'I', exif, at + 10 + 12 * k)[0]
             return out
         first = table(struct.unpack_from(order + 'I', exif, 4)[0])
+        more = table(first[0x8769]) if isinstance(first.get(0x8769), int) else {}
     except (KeyError, struct.error): raise Bad('EXIF that can\'t be read')
     text = lambda t, tag: t[tag] if isinstance(t.get(tag), str) else ''
-    model = text(first, 0x110)
+    model, serial = text(first, 0x110), text(more, 0xa431)
     version = re.fullmatch(r'Digital Camera\s+(\S+)\s+Ver\.?\s*(\d+\.\d+)', text(first, 0x131))
-    return {'make': text(first, 0x10f), 'model': model, 'firmware': version.group(2) if version and version.group(1) == model else ''}
+    return {'make': text(first, 0x10f), 'model': model, 'firmware': version.group(2) if version and version.group(1) == model else '',
+            'camera': hashlib.sha256(b'xt2-helper ' + serial.encode()).hexdigest()[:16] if serial else ''}

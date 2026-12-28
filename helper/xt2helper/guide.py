@@ -2,7 +2,7 @@
 It writes to the memory card that the user has confirmed, and to the helper's own folder. It knows of no way to write to a camera.
 `ui` shows the screens of screens.py: ask(key, answers) waits for a button, wait(key) only shows, sleep(seconds) and progress(part) belong to a wait. Any of ask, sleep and progress may raise Go."""
 import http.client, json, os, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
-from . import card, recipe
+from . import auto, card, recipe
 from .photo import photo
 from .recipe import sha
 from .screens import EVERYDAY, WHY
@@ -68,7 +68,8 @@ class Guide:
         self.fetched = os.path.join(folder, 'from-fujifilm')
         self.finder = finder or recipe.Finder([self.fetched, folder])
         self.builds, self.state = recipe.Builds(os.path.join(folder, 'builds')), State(os.path.join(folder, 'mine'))
-        self.download, self.want = download, recipe.UPDATE_SHA
+        self.download, self.want, self.no_camera = download, recipe.UPDATE_SHA, False
+        own = os.path.join(folder, 'autostart'); self.auto = auto.Auto(self, own) if os.path.isdir(own) else None
 
     # --- the ways
     def run(self):
@@ -76,8 +77,10 @@ class Guide:
         to = 'menu' if self.state['started'] else 'first'
         while to != 'quit':
             self.ui.least = 0
-            try: to = {'first': self.first, 'menu': self.menu, 'trouble': self.trouble}[to]() or 'menu'
+            if self.auto and self.auto.writing() and to != 'dark': to = 'light'              # nothing else before the camera has answered
+            try: to = {'first': self.first, 'menu': self.menu, 'trouble': self.trouble}[to]() if to in ('first', 'menu', 'trouble') else self.auto.way(to)
             except Go as go: to = go.to
+            to = to or 'menu'
         self.ui.ask('bye', ['quit'])
 
     def writable(self):
@@ -103,14 +106,14 @@ class Guide:
 
     def menu(self):
         made = self.state['made'] in self.builds.recipes
-        a = self.ui.ask('menu', (['everyday'] if self.works() else ['trial'] + ['works'] * made) + ['start'] * made + ['trouble', 'newer', 'fuji'] + ['trial'] * self.works() + ['quit'])
+        a = self.ui.ask('menu', (['everyday'] if self.works() else ['trial'] + ['works'] * made) + ['start'] * made + ['trouble', 'newer', 'fuji'] + ['trial'] * self.works() + ['auto'] * bool(self.auto and (self.state['ready'] or self.auto.note('agreed'))) + ['quit'])
         if a == 'works': return self.confirmed()
         if a == 'trial': return self.card('trial')
         if a == 'everyday': return self.card('everyday', same=self.ui.ask('which', ['same', 'new']) == 'same')
         if a == 'start': self.ui.least = EVERYDAY if self.state['made'] == 'everyday' else 0; return self.start(self.state['made'])
         if a == 'newer': self.ui.ask('newer', ['menu'], date=self.date())
-        if a == 'fuji': self.ui.ask('fuji', ['menu'])
-        return a if a in ('trouble', 'quit') else 'menu'
+        if a == 'fuji': self.ui.ask('auto.fuji' if self.auto and self.auto.installed() else 'fuji', ['menu'])
+        return a if a in ('trouble', 'quit', 'auto') else 'menu'
 
     def date(self):
         try:
@@ -131,11 +134,11 @@ class Guide:
         self.state['works'] = self.builds.digest('trial')
         return self.card('everyday', same=True)
 
-    def pages(self, *keys):
+    def pages(self, *keys, **kw):
         """Screens that are read one after the other, with a way back. Ends with the answer if it was neither."""
         k = 0
         while k < len(keys):
-            a = self.ui.ask(keys[k], ['next'] + (['dark'] if keys[k] == 'keys' else []) + (['back'] if k else []))
+            a = self.ui.ask(keys[k], ['next'] + (['dark'] if keys[k] == 'keys' else []) + (['back'] if k else []), **kw)
             if a not in ('next', 'back'): return a
             k += 1 if a == 'next' else -1
 
@@ -158,7 +161,7 @@ class Guide:
                 tries = 0
             else: self.ui.ask('normal', ['next'])
             first = ['battery', 'keys']
-        if name == 'everyday': self.ui.ask('finished', ['menu']); return 'menu'
+        if name == 'everyday': self.state['ready'] = True; self.ui.ask('finished', ['menu']); return 'menu'
         return self.confirmed() if self.ui.ask('works', ['menu', 'everyday']) == 'everyday' else 'menu'
 
     def trouble(self):
@@ -170,6 +173,7 @@ class Guide:
         return 'menu'
 
     def dark(self):
+        if self.auto and self.auto.touched(): return 'dark'
         self.pages('dark.battery', 'dark.card')
         if self.ui.ask('dark.on', ['yes', 'no']) == 'no' and self.ui.ask('dark.still', ['yes', 'no']) == 'no': self.ui.ask('dark.stop', ['menu']); return 'menu'
         if self.ui.ask('dark.good', ['again', 'menu']) == 'menu': return 'menu'
@@ -242,14 +246,15 @@ class Guide:
             if not again: self.system.mount(one)
         return None
 
-    def out(self, one, key='card.out'):
+    def out(self, one, key='card.out', **kw):
         """Unmounts, and waits until the card is out of the computer."""
         if not self.there(one): return
-        self.ui.wait(key if self.system.unmount(one) else 'card.eject')
+        self.ui.wait(*[key] if self.system.unmount(one) else ['card.eject'], **kw)
         while self.there(one): self.ui.sleep(1)
 
     def format(self, one, why, **kw):
         """The card has to be formatted in the camera. The user is led there."""
+        if self.no_camera: self.ui.ask('auto.dark.card', ['next']); self.out(one); return
         self.ui.ask('card.format', ['next'], why=tuple(t.format(**kw) for t in WHY[why])); self.out(one); self.pages('format', 'picture')
 
     def good(self, one):

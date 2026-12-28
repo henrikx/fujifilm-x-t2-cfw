@@ -64,7 +64,7 @@ def browser():
 def through(ui, out):
     """The guide, in its own thread."""
     try: guide.Guide(ui, drives.system(), HERE).run(); out.append(0)
-    except Exception as e: traceback.print_exc(); ui.wait('error', what=repr(e)); out.append(1)
+    except Exception as e: traceback.print_exc(); ui.wait('auto.error' if ui.dark else 'error', what=repr(e)); out.append(1)
 
 def in_browser(address_only=False, frame=None, show=None):
     other = lock.take()
@@ -87,7 +87,7 @@ def main():
     for stream in sys.stdout, sys.stdin:
         if hasattr(stream, 'reconfigure'): stream.reconfigure(errors='replace')
     if '--help' in sys.argv[1:] or '-h' in sys.argv[1:]: print(__doc__); return 0
-    try: recipe.Builds(os.path.join(HERE, 'builds'))
+    try: recipe.Cards(os.path.join(HERE, 'autostart'), recipe.Builds(os.path.join(HERE, 'builds')))
     except recipe.Bad as e: print(f'{e}\nHent xt2-helper.zip på nytt, og pakk ut hele. Ikke «Source code (zip)»: den mangler noe. / Fetch xt2-helper.zip again, and unpack all of it. Not "Source code (zip)": something is missing there.\n  {screens.LINKS["releases"]}'); return 1
     if '--address' in sys.argv[1:]: return in_browser(address_only=True)
     if '--terminal' in sys.argv[1:] or not browser(): return in_terminal()

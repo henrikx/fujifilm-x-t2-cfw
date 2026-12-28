@@ -8,6 +8,8 @@
 
 **State, 27 December 2026: this starter and these card programs have never run on a camera.** They were written anew and have run in the model and the emulator only. The earlier starter and its cards did run, on one camera: backup taken, rescue card started, check card good, installed, five starts without a card and starts with an ordinary 128 GB card as before, our card started by itself, Fn1 held gave Fujifilm's firmware. **Not tried on a camera with either:** `remove`, power lost while it writes, a repair, our files on a large exFAT card, a camera with another boot ROM.
 
+**The [helper](../helper/README.md) can lead through all of this,** as an optional part of its own: the same cards, in the order below, each step opened only by the proof of the one before. That part has been through its tests and a pretend camera only, never a real one. One thing it does in its own way: it asks for a second memory card, so that the rescue card can be kept. It has no way to Fujifilm's update.
+
 **The source of all of it is here,** in `sdstart/`. To build it you need Fujifilm's update file, and for the tests the boot ROM (see Tests).
 
 **What is different in ours:**

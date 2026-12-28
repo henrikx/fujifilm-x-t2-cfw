@@ -7,10 +7,10 @@ from .guide import Go
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page')
 TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
 FILES = ('page.html', 'page.js', 'page.css', 'draw.js')
-BUSY = ('card.writing', 'preparing')                                # nothing leads away from these
+BUSY = ('card.writing', 'preparing', 'auto.saving')                                # nothing leads away from these
 
 class Web:
-    least = 0
+    least, track, hold, dark = 0, False, False, False                # the guide sets them. hold: a card that writes to the camera may be in it. dark: there is a way for a dark camera that is more than taking the card out
     EARLY = 0.4                                                     # seconds in which an answer to a new question is taken for a second click on the last one
     def __init__(self, language=None, frame=None):
         """language: 0 Norwegian, 1 English, None: as the browser. frame: the only address that may show this page inside its own (for try/)."""
@@ -48,15 +48,16 @@ class Web:
             self.left()
 
     # --- what the page sends
-    def answer(self, n, a):
-        """False if it is not an answer to the question that stands there now."""
+    def answer(self, n, a, text=None):
+        """False if it is not an answer to the question that stands there now, or if the word that it asks for was not typed."""
         with self.change:
             if not self.answers or self.reply is not None or type(n) is not int or n != self.number or type(a) is not int or not 0 <= a < len(self.answers) or time.monotonic() - self.asked < self.EARLY: return False
+            if not screens.typed(self.key, self.answers[a], text): return False
             self.reply = a; self.change.notify_all(); return True
 
     def go(self, to):
         with self.change:
-            if to not in ('menu', 'trouble') or self.key in BUSY or self.ended: return False
+            if to not in (['dark'] if self.dark else []) + ([] if self.hold else ['menu', 'trouble']) or self.key in BUSY or self.ended: return False
             self.to = to; self.change.notify_all(); return True
 
     def other(self):
@@ -70,8 +71,8 @@ class Web:
 
     def state(self):
         lang = self.language or 0; text = lambda d: {k: v[lang] for k, v in d.items()}
-        return {'v': self.version, 'n': self.number, 'language': lang, 'words': text(screens.WORDS), 'steps': [s[lang] for s in screens.STEPS], 'foot': [f[lang] for f in screens.FOOT], 'progress': self.part, 'busy': self.key in BUSY,
-                'end': self.ended, 'open': bool(self.answers) and self.reply is None, 'screen': screens.fill(self.key, lang, self.kw, self.answers, self.least) if self.key else None}
+        return {'v': self.version, 'n': self.number, 'language': lang, 'words': text(screens.WORDS), 'steps': [s[lang] for s in (screens.autoscreens.STEPS if self.track else screens.STEPS)], 'hold': self.hold, 'dark': self.dark, 'foot': [f[lang] for f in screens.FOOT], 'progress': self.part, 'busy': self.key in BUSY,
+                'end': self.ended, 'open': bool(self.answers) and self.reply is None, 'screen': screens.fill(self.key, lang, self.kw, self.answers, self.least, self.track) if self.key else None}
 
     def wait_state(self, v, accept, seconds=20):
         with self.change:
@@ -141,7 +142,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if rest is None: self.close_connection = True; return self.send(403)
         said = self.body()
         if said is None: return
-        if rest == 'answer': self.send(200 if self.server.ui.answer(said.get('n'), said.get('a')) else 409)
+        if rest == 'answer': self.send(200 if self.server.ui.answer(said.get('n'), said.get('a'), said.get('word')) else 409)
         elif rest == 'go': self.send(200 if self.server.ui.go(said.get('to')) else 409)
         elif rest == 'language': self.server.ui.other(); self.send(200)
         else: self.send(404)

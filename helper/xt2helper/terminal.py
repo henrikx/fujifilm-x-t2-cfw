@@ -4,6 +4,7 @@ from . import screens
 from .guide import Go
 
 class Terminal:
+    least, track, hold, dark = 0, False, False, False
     def __init__(self, language=1): self.language, self.told = language, 0
     def show(self, key, answers, kw):
         s = screens.fill(key, self.language, kw, answers); self.told = 0
@@ -17,11 +18,13 @@ class Terminal:
         s = self.show(key, answers, kw); print()
         for n, o in enumerate(s['options'], 1): print(f'  {n}  {o["t"]}')
         w = lambda k: screens.WORDS[k][self.language]
-        print(f'  m  {w("menu")}   t  {w("trouble")}')
+        ways = dict({} if self.hold else {'m': 'menu', 't': 'trouble'}, **{'d': 'dark'} if self.dark else {}); print('   '.join(f'  {k}  {w(to)}' for k, to in ways.items()))
         while True:
             typed = input('> ').strip().lower()
-            if typed in ('m', 't'): raise Go('menu' if typed == 'm' else 'trouble')
-            if typed.isdecimal() and 1 <= int(typed) <= len(answers): a = answers[int(typed) - 1]; return a[0] if isinstance(a, tuple) else a
+            if typed in ways: raise Go(ways[typed])
+            if typed.isdecimal() and 1 <= int(typed) <= len(answers): 
+                a = answers[int(typed) - 1]; a = a[0] if isinstance(a, tuple) else a; word = s['word'].get(a)
+                if not word or screens.typed(key, a, input(w('type').replace('{word}', word) + ': ')): return a
     def wait(self, key, **kw):
         self.show(key, (), kw)
         print('  ...', flush=True)

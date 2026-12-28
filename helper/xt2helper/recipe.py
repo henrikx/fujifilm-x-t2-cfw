@@ -18,6 +18,8 @@ class Bad(Exception):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+from . import proof                             # needs Bad
+
 def unpack(data, at):
     """A packed part: 20 bytes header, then runs of bytes (token below 128) or copies from what is already out."""
     size, packed = struct.unpack_from('<2I', data, at)
@@ -93,6 +95,14 @@ class Builds:
             out[n] = self.made[one['sha256']]
         return out
 
+    def whole(self, files):
+        """Whether these are the files of a card, no more and no less."""
+        return sorted(files) == sorted(NAMES)
+
+    def largest(self, name):
+        """How large a file of ours with this name can be; -1 if we have none."""
+        return max((one['size'] for recipes in self.recipes.values() for n, one in recipes.items() if n.upper() == name.upper()), default=-1)
+
     def ours(self, name, data):
         """Whether a file with this name and content is one that the helper wrote, or the beginning of one: a copy that was cut off."""
         for recipes in self.recipes.values():
@@ -103,6 +113,37 @@ class Builds:
                         if one['sha256'] not in self.made: self.made[one['sha256']] = build(one, self.sources)
                         if self.made[one['sha256']].startswith(data): return True
         return False
+
+AUTO = {'backup': 'BACKUP.TXT', 'rescue': 'RESCUE.TXT', 'check': 'CHECK.TXT', 'install': 'INSTALL.TXT', 'remove': 'REMOVE.TXT', 'daily': None}       # autostart/<name>.json, and the file that says what the card is
+LEAVE = ('check', 'daily')                      # the cards that have FFAUTO.BIN, the leave to start without the buttons
+
+class Cards(Builds):
+    """The cards of the automatic start (docs/sd-start.md). They know the files of the ordinary builds as ours too, and what the camera writes on them."""
+    def __init__(self, folder, builds):
+        self.sources, self.made, self.recipes, self.saved, self.own = None, {}, dict(builds.recipes), set(), {}
+        for name, text in AUTO.items():
+            want = sorted(NAMES + ((text,) if text else ()) + (('FFAUTO.BIN',) if name in LEAVE else ()))
+            try:
+                with open(os.path.join(folder, name + '.json'), encoding='utf-8') as f: one = json.load(f)
+                if sorted(one) != want or one['ffsys.bin']['sha256'] != FFSYS_SHA: raise ValueError
+                self.recipes[name] = self.own[name] = one
+            except (OSError, ValueError, KeyError, TypeError): raise Bad(f'autostart/{name}.json is missing or damaged')
+        if self.digest('daily') != builds.digest('everyday'): raise Bad('autostart/daily.json is of another version')
+
+    def whole(self, files): return not files or any(sorted(files) == sorted(one) for one in self.own.values())
+
+    def largest(self, name):
+        return {'RESULT.TXT': 4096, 'FLASH1.BIN': proof.SIZE, 'FLASH2.BIN': proof.SIZE}.get(name.upper(), super().largest(name))
+
+    def ours(self, name, data):
+        """Also what our cards make the camera write. A whole copy of the flash that is not saved on the computer may be the only one: that is not ours to delete."""
+        if name.upper() == 'RESULT.TXT':
+            try: return not data or bool(proof.report(data))
+            except Bad: return False
+        if name.upper() in ('FLASH1.BIN', 'FLASH2.BIN'):
+            if len(data) == proof.SIZE: return sha(data) in self.saved
+            return len(data) % 0x8000 == 0 and (not data or bool(self.sources) and data[:0x38] == self.sources['flash'][:0x38])
+        return super().ours(name, data)
 
 def downloads():
     """The folders where a browser may put what is fetched."""

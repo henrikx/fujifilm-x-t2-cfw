@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The finished zip (make_helper.py), and the whole way through it over HTTP with the pretend camera of try/.  python3 helper/test_zip.py
-Needs work/helper/xt2-helper.zip, the two builds and Fujifilm's file, see make_helper.py; skipped without. No net, no real drive."""
+XT2_ZIP=... tests another one than work/helper/xt2-helper.zip. Needs the zip, the two builds and Fujifilm's file, see make_helper.py; skipped without. No net, no real drive."""
 import json, os, re, subprocess, sys, tempfile, threading, time, unittest, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(HERE, 'try')]; sys.dont_write_bytecode = True
 import make_helper, pack
-ZIP, UPDATE = os.path.join(ROOT, 'work', 'helper', 'xt2-helper.zip'), os.path.join(ROOT, 'firmware', '4.41', 'FWUP0010.DAT')
+ZIP, UPDATE = os.environ.get('XT2_ZIP') or os.path.join(ROOT, 'work', 'helper', 'xt2-helper.zip'), os.path.join(ROOT, 'firmware', '4.41', 'FWUP0010.DAT')
 
 class Start(unittest.TestCase):
     """What can be said about the files that start it without the systems they are for."""
@@ -47,22 +47,33 @@ class Zip(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory(); cls.addClassCleanup(cls.dir.cleanup)
         for name in [m for m in sys.modules if m.startswith('xt2helper')]: del sys.modules[name]                 # from here on the zip's own
-        import importlib; cls.try_ = importlib.import_module('try'); cls.helper, cls.side, cls.address = cls.try_.begin(cls.dir.name, update=UPDATE)
+        import importlib; cls.try_ = importlib.import_module('try'); cls.helper, cls.side, cls.address = cls.try_.begin(cls.dir.name, update=UPDATE, zip=ZIP)
         from xt2helper import recipe, web; cls.recipe, cls.web = recipe, web
         cls.guide = None; started = threading.Event()
         def show(address): cls.guide = address; started.set()
         cls.out = []; cls.thread = threading.Thread(target=lambda: cls.out.append(cls.helper.in_browser(show=show)), daemon=True); cls.thread.start(); started.wait(10)
     def test_1_what_is_in_it(self):
         with zipfile.ZipFile(ZIP) as z: names = {n[len('xt2-helper/'):]: z.read(n) for n in z.namelist()}
-        self.assertEqual(set(names), set(make_helper.names()) | {'LICENSE', 'builds/trial.json', 'builds/everyday.json', 'builds/date.txt'}); self.assertFalse([n for n in names if n.upper().endswith(('.BIN', '.DAT', '.JPG'))])
+        self.assertEqual(set(names), set(make_helper.names()) | {'LICENSE', 'builds/trial.json', 'builds/everyday.json', 'builds/date.txt', 'autostart/GPL-2.txt', 'autostart/LICENSE.txt'} | {f'autostart/{n}.json' for n in make_helper.AUTO}); self.assertFalse([n for n in names if n.upper().endswith(('.BIN', '.DAT', '.JPG'))])
         for n in make_helper.names(): self.assertEqual(names[n], make_helper.content(n), f'{n}: make the zip again')
     def test_1_the_sum_beside_it(self):
-        with open(ZIP, 'rb') as f, open(ZIP + '.sha256', encoding='ascii') as g: self.assertEqual(g.read(), f'{self.recipe.sha(f.read())}  xt2-helper.zip\n')
+        with open(ZIP, 'rb') as f, open(ZIP + '.sha256', encoding='ascii') as g: self.assertEqual(g.read(), f'{self.recipe.sha(f.read())}  {os.path.basename(ZIP)}\n')
     def test_2_none_of_fujifilms_bytes(self):
         with open(UPDATE, 'rb') as f: s = self.recipe.Sources(f.read())
-        own = {bytes.fromhex(x[1]) for n in self.recipe.BUILDS for one in self.b().recipes[n].values() for x in one['steps'] if x[0] == 'o'}
+        own = {bytes.fromhex(x[1]) for r in self.cards().recipes.values() for one in r.values() for x in one['steps'] if x[0] == 'o'}
         self.assertGreater(sum(map(len, own)), 10000); self.assertEqual(pack.places(own, s), {})
     def b(self): return self.recipe.Builds(os.path.join(self.dir.name, 'xt2-helper', 'builds'))
+    def cards(self): return self.recipe.Cards(os.path.join(self.dir.name, 'xt2-helper', 'autostart'), self.b())
+    def test_2_the_licence_of_the_automatic_start(self):
+        """The text of the GPL, and the commit that has the source."""
+        with zipfile.ZipFile(ZIP) as z: said, gpl = z.read('xt2-helper/autostart/LICENSE.txt').decode(), z.read('xt2-helper/autostart/GPL-2.txt')
+        with open(os.path.join(ROOT, 'sdstart', 'GPL-2.txt'), 'rb') as f: self.assertEqual(gpl, f.read())
+        commit = re.search(r'/tree/([0-9a-f]{40})/sdstart', said).group(1); self.assertEqual(commit, make_helper.commit())
+        for part in 'sdstart', 'card', 'all': self.assertEqual(make_helper.git('rev-parse', f'{commit}:{part}'), make_helper.git('rev-parse', f'HEAD:{part}'))
+    def test_3_the_cards_of_the_automatic_start(self):
+        c = self.cards()
+        with open(UPDATE, 'rb') as f: c.sources = self.recipe.Sources(f.read())
+        for name, folder in make_helper.AUTO.items(): self.assertEqual(c.files(name), pack.read(os.path.join(ROOT, 'work', 'sdstart', folder), make_helper.auto_files(name)))
     def test_3_the_rebuilt_files_are_the_builds(self):
         b = self.b()
         with open(UPDATE, 'rb') as f: b.sources = self.recipe.Sources(f.read())
@@ -91,6 +102,24 @@ class Zip(unittest.TestCase):
             do('card', 'computer'); press('card.which', '/pretend/card'); until('card.out.' + build); do('card', 'table'); do('card', 'camera'); press('slot'); camera_on('dial', 'fn1'); self.assertEqual(self.side.state()['list'], shown)
             press('keys'); press('look.' + build, 'yes'); do('switch')
             if build == 'trial': press('works', 'everyday')
-        press('finished', 'menu'); press('menu', 'quit'); press('bye', 'quit'); self.thread.join(10); self.assertEqual(self.out, [0])
+        press('finished', 'menu')
+        # --- the start without buttons, all of it, with the cards as they are made from the recipes
+        def light(program, wanted): end = time.time() + 20; key = 'auto.light.' + program; until(key); [time.sleep(0.1) for _ in iter(lambda: self.side.state()['light'] != wanted and time.time() < end, False)]; self.assertEqual(self.side.state()['light'], wanted); press(key, wanted)
+        def to_pc(): do('card', 'computer'); press('card.which', '/pretend/card')
+        def to_camera(program, wanted): until('auto.out', 60); do('card', 'table'); do('card', 'camera'); press('slot'); camera_on('dial', 'fn1'); press('auto.keys'); wanted and light(program, wanted)
+        def word(key):
+            s = until(key)
+            while not s['open']: s = until(key)
+            time.sleep(0.5); self.assertEqual(ask('POST', 'answer', {'n': s['n'], 'a': 0})[0], 409); self.assertEqual(ask('POST', 'answer', {'n': s['n'], 'a': 0, 'word': s['screen']['word']['yes']})[0], 200)
+        press('menu', 'auto'); press('auto.what'); word('auto.risk'); press('auto.have', 'new'); press('auto.backup'); to_pc(); to_camera('backup', 'green_slow'); do('switch'); press('auto.off'); to_pc()
+        until('auto.backup.good', 60); press('auto.backup.good'); press('auto.backup.two'); press('auto.rescue'); until('card.out'); do('card', 'table'); do('change'); do('card', 'camera'); camera_on(); press('format'); do('format'); do('shutter'); press('picture'); do('switch')
+        to_pc(); to_camera('rescue', None); self.assertEqual(self.side.state()['menu'], 'rescue'); press('auto.rescue.look', 'yes'); do('shutter'); do('switch'); press('auto.rescue.photo'); to_pc(); until('card.out'); do('change'); press('auto.rescue.keep')
+        press('auto.check'); to_pc(); to_camera('check', 'blink1'); do('switch'); press('auto.off'); to_pc(); press('auto.stock'); self.assertEqual(self.side.state()['wrote'], [])
+        press('auto.write'); press('auto.full', 'yes'); word('auto.word.install'); to_camera('install', 'green'); self.assertEqual(self.side.state()['wrote'], ['install']); do('switch'); press('auto.install.done')
+        press('auto.check'); to_pc(); to_camera('check', 'blink2'); do('switch'); press('auto.off'); to_pc(); press('auto.installed'); until('auto.out'); do('card', 'table')
+        for n in range(5): camera_on(); self.assertEqual(self.side.state()['list'], 'no-ultra'); press('auto.five', 'yes'); do('switch')
+        do('card', 'camera'); camera_on(); press('auto.ordinary', 'yes'); do('switch'); to_pc(); until('auto.out'); do('card', 'table'); do('card', 'camera'); press('slot'); camera_on(); press('auto.on'); self.assertEqual(self.side.state()['list'], 'ultra')
+        press('auto.daily', 'yes'); press('auto.done', 'menu'); self.assertEqual(self.side.state()['wrote'], ['install'])
+        press('menu', 'quit'); press('bye', 'quit'); self.thread.join(10); self.assertEqual(self.out, [0])
 
 if __name__ == '__main__': unittest.main()

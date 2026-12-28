@@ -54,6 +54,21 @@ class Page(unittest.TestCase):
     def test_no_way_out_while_a_card_is_written(self):
         """It would only come behind it, as a surprise; so there is no button, and a late click is forgotten."""
         self.ui.wait('card.writing'); self.assertTrue(self.c.state()['busy']); self.assertEqual(self.c.post('go', to='menu'), 409); self.ui.wait('card.out'); self.ui.sleep(0.01)
+    def test_a_word_has_to_be_typed(self):
+        """Not by the page alone: an answer without the word is no answer."""
+        for key in 'auto.risk', 'auto.word.install', 'auto.word.remove':
+            t = self.run_(lambda: self.ui.ask(key, ['yes', 'no'])); s = self.c.until(lambda s: s['screen'] and s['screen']['key'] == key and s['open']); word = s['screen']['word']['yes']
+            for wrong in None, '', word[:-1], 5: self.assertEqual(self.c.post('answer', n=s['n'], a=0, word=wrong), 409)
+            self.assertEqual(self.c.post('answer', n=s['n'], a=0, word=f' {word.lower()} '), 200); t.join(5); self.assertEqual(self.out.pop(), 'yes')
+        t = self.run_(lambda: self.ui.ask('auto.risk', ['yes', 'no'])); s = self.c.until(lambda s: s['open']); self.assertEqual(self.c.post('answer', n=s['n'], a=1), 200); t.join(5); self.assertEqual(self.out.pop(), 'no')
+    def test_while_the_camera_may_write(self):
+        """No way to the menu or to the ordinary trouble page, only to the one for a dark camera; the page says so when the helper is gone too."""
+        self.ui.hold = self.ui.dark = True; t = self.run_(lambda: self.ui.ask('auto.light.install', ['green', 'orange'])); s = self.c.until(lambda s: s['open']); self.assertTrue(s['hold'] and s['dark'])
+        for to in 'menu', 'trouble': self.assertEqual(self.c.post('go', to=to), 409)
+        self.assertEqual(self.c.post('go', to='dark'), 200); t.join(5); self.assertEqual(self.out, ['go dark']); self.ui.dark = False; self.assertEqual(self.c.post('go', to='dark'), 409)
+        for lang, no in (0, 'ikke slå av'), (1, "don't switch off"): self.assertIn(no, screens.WORDS['lost.hold'][lang])
+    def test_the_line_of_steps_of_the_automatic_start(self):
+        self.ui.track, self.ui.least = True, 3; self.ui.wait('card.in'); s = self.c.state(); self.assertEqual((s['steps'], s['screen']['step']), ([x[1] for x in screens.autoscreens.STEPS], 3))
     def test_language(self):
         self.ui.language = None; self.ui.wait('card.in'); self.assertEqual(self.c.state(Accept_Language='nb-NO,nb;q=0.9,en;q=0.8')['language'], 0); self.assertEqual(self.c.post('language'), 200); s = self.c.state(); self.assertEqual((s['language'], s['screen']['head']), (1, screens.SCREENS['card.in']['head'][1]))
         self.ui.language = None; self.assertEqual(self.c.state(Accept_Language='de,en;q=0.8')['language'], 1)
@@ -71,6 +86,15 @@ class Page(unittest.TestCase):
         for n in (names | set(screens.PICTURES.values())) - {''}:
             base, _, arg = n.partition(':'); self.assertRegex(drawn, rf"(?m)^  '?{base}'?: ")
             if base in ('screen', 'look'): self.assertRegex(drawn, rf"(?m)^  '?{arg}'?: ")
+
+class Text(unittest.TestCase):
+    def test_a_word_and_the_way_for_a_dark_camera(self):
+        import contextlib, io; from unittest import mock; from xt2helper import terminal
+        t = terminal.Terminal(1); t.hold = t.dark = True
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with mock.patch('builtins.input', side_effect=['1', 'no', '1', 'install']): self.assertEqual(t.ask('auto.word.install', ['yes', 'no']), 'yes')
+            with mock.patch('builtins.input', side_effect=['m', 't', 'd']), self.assertRaises(Go) as go: t.ask('auto.light.install', ['green', 'orange'])
+        self.assertEqual(go.exception.to, 'dark'); self.assertNotIn('  m  ', out.getvalue())
 
 class Once(unittest.TestCase):
     def test_the_second_one_gives_the_address_of_the_first(self):

@@ -13,6 +13,8 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 
 **[helper/](helper/README.md)** makes the memory card for you: unpack [`xt2-helper.zip`](https://github.com/henrikx/fujifilm-x-t2-cfw/releases), open one file, and follow the pictures. It fetches Fujifilm's firmware from Fujifilm, makes first the write-locked card and then the ordinary one, and shows how to start: the card in slot 1, the **rear dial pressed in and Fn1 held** while you switch on, every time. It writes nothing to the camera.
 
+The helper also has a separate, optional part that leads through [the start without buttons](docs/sd-start.md): a copy of the camera's memory, a rescue card, a check, and only then the card that writes. **That part writes to the camera's flash and has never been tried on a camera**; it opens only when the ordinary card works, and says all this before it begins.
+
 It has been tried with a pretend camera on Linux only. **Nobody has tried it on Windows or macOS**, or with a real card yet. By hand: "Build" and "Start it on the camera" below.
 
 ## The additions
@@ -60,7 +62,7 @@ Porting to another camera or firmware version, what is specific to the X-T2 and 
 
 From a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. This start writes no firmware to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
 
-There is also [a start without buttons](docs/sd-start.md). For that a small starter has to be written to the camera's flash once. The one in this repository was written anew and has never run on a camera.
+There is also [a start without buttons](docs/sd-start.md). For that a small starter has to be written to the camera's flash once. The one in this repository was written anew and has never run on a camera. The [helper](helper/README.md) can lead you through it, step by step.
 
 ## State
 
@@ -144,7 +146,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `ultratrack/` | the tracking: `follow/` (both trackings and the focus at the side, in C), `square/` (the square on the screen), `sim/` (the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal), `scene/` (rendered scenes and photographs, fetched, not included), `emulator/`, `tests/`, `docs/` |
 | `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock; `card/folder.py`: the files for a card as one set |
 | `sdstart/` | the start without buttons: the starter in flash, the cards that back up, rescue, check, install and remove. Under GPL-2.0 |
-| `helper/` | the installation helper: makes the card for the start with the buttons, in the browser |
+| `helper/` | the installation helper: makes the card for the start with the buttons, in the browser; and, as a part of its own, leads through the start without them |
 | `menu/`, `afmode/` | the entry in the camera's menu; the AF mode for S and C |
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |

@@ -5,22 +5,24 @@ import ctypes, io, json, os, plistlib, random, shutil, socket, ssl, struct, sys,
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 import pack
-from xt2helper import alone, card, drives, guide, photo, recipe, screens
+from xt2helper import alone, card, drives, guide, photo, proof, recipe, screens
 sha, R = recipe.sha, random.Random(7)
 
-def exif(model='X-T2', firmware='4.41', make='FUJIFILM', n=0, inner=None):
+def exif(model='X-T2', firmware='4.41', make='FUJIFILM', n=0, inner=None, serial=None):
     """A small JPEG with the EXIF of a camera. inner: the model in the text with the version, if that is another one."""
-    entries = [(0x10f, make), (0x110, model), (0x131, f'Digital Camera {inner or model} Ver{firmware}')]; rest, out = b'', struct.pack('<H', len(entries))
+    entries = [(0x10f, make), (0x110, model), (0x131, f'Digital Camera {inner or model} Ver{firmware}')]; rest, out = b'', struct.pack('<H', len(entries) + bool(serial)); more = 12 * bool(serial)
     for tag, value in entries:
         value = value.encode() + b'\0'
         if len(value) <= 4: out += struct.pack('<HHI', tag, 2, len(value)) + value.ljust(4, b'\0'); continue
-        out += struct.pack('<HHII', tag, 2, len(value), 8 + 6 + 12 * len(entries) + len(rest)); rest += value
+        out += struct.pack('<HHII', tag, 2, len(value), 8 + 6 + 12 * len(entries) + more + len(rest)); rest += value
+    if serial: at = 8 + 6 + 12 * len(entries) + more + len(rest); out += struct.pack('<HHII', 0x8769, 4, 1, at); rest += struct.pack('<HHHII', 1, 0xa431, 2, len(serial) + 1, at + 18) + bytes(4) + serial.encode() + b'\0'
     body = b'Exif\0\0II*\0' + struct.pack('<I', 8) + out + bytes(4) + rest
     return b'\xff\xd8\xff\xe1' + struct.pack('>H', len(body) + 2) + body + b'\xff\xda\0\2' + bytes([n]) * 50 + b'\xff\xd9'
 
 UPDATE = bytes(R.randrange(256) for _ in range(3000))                   # in the place of Fujifilm's file
+STOCK = UPDATE.ljust(0x1000, b'\xff')                                    # and what it puts in flash
 class FakeSources(dict):
-    def __init__(self, update): assert update == UPDATE; super().__init__(flash=update, main=b'', second=b'')
+    def __init__(self, update): assert update == UPDATE; super().__init__(flash=STOCK, main=b'', second=b'')
 BOOT, FFSYS = {'trial': b'the locked program ' * 40 + UPDATE[100:400], 'everyday': b'the ordinary program ' * 40 + UPDATE[500:900]}, b'settings of the memory'
 REAL_FFSYS, recipe.FFSYS_SHA = recipe.FFSYS_SHA, sha(FFSYS)
 def one(data): return {'size': len(data), 'sha256': sha(data), 'steps': [['o', data.hex()]]}
@@ -89,11 +91,12 @@ class User:
         elif key == 'card.again': c.move('pc')
 
 class Case(unittest.TestCase):
+    CAMERA = Camera
     def setUp(self):
         self.dir = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self.dir, True); self.folder = os.path.join(self.dir, 'helper'); self.builds = os.path.join(self.folder, 'builds'); os.makedirs(self.builds)
         for name in BOOT:
             with open(os.path.join(self.builds, name + '.json'), 'w') as f: json.dump({n: one(d) for n, d in files(name).items()}, f)
-        self.camera, self.net = Camera(self.dir), [UPDATE]; self.local, self.wrong = None, []
+        self.camera, self.net = self.CAMERA(self.dir), [UPDATE]; self.local, self.wrong = None, []
     def guide(self, user):
         class Finder:
             def look(_): return self.local, self.wrong
@@ -372,7 +375,7 @@ class Files(Case):
         body = bytes([5]) + b'hello' + bytes([0x80 | 0, 5 << 4 | 12]) + bytes([1]) + b'!'
         self.assertEqual(recipe.unpack(struct.pack('<2I12x', 18, 20 + len(body)) + body, 0), b'hellohellohellohe!')
     def test_photo(self):
-        self.assertEqual(photo.photo(exif()), {'make': 'FUJIFILM', 'model': 'X-T2', 'firmware': '4.41'})
+        self.assertEqual(photo.photo(exif()), {'make': 'FUJIFILM', 'model': 'X-T2', 'firmware': '4.41', 'camera': ''})
         for bad in b'', b'\xff\xd8', exif()[:60], exif()[:-2], exif().replace(b'Exif', b'Exig'): self.assertRaises(recipe.Bad, photo.photo, bad)
 
 class Drives(unittest.TestCase):
@@ -421,12 +424,273 @@ class Drives(unittest.TestCase):
         """1 no volume, 2 removable, 3 hard disk, 4 net, 5 CD, 6 RAM disk."""
         self.assertEqual([(d.key, d.fs) for d in self.windows({'A': 1, 'C': 3, 'D': 5, 'E': 2, 'R': 6, 'Z': 4})], [('E:\\', 'FAT32')]); self.assertEqual(self.windows({'E': 2}, 64000000000), [])
 
+# --- the automatic start
+LISTED = {'backup': ['BACKUP.TXT'], 'rescue': ['RESCUE.TXT'], 'check': ['CHECK.TXT', 'FFAUTO.BIN'], 'install': ['INSTALL.TXT'], 'remove': ['REMOVE.TXT'], 'daily': ['FFAUTO.BIN']}
+def auto_files(name):
+    out = {'ffboot.bin': BOOT['everyday'] if name == 'daily' else b'program ' + name.encode() * 30, 'ffsys.bin': FFSYS}
+    out.update({n: n.encode() + name.encode() for n in LISTED[name]}); out['SHA256SUMS'] = ''.join(f'{sha(d)}  {n}\n' for n, d in out.items()).encode(); return out
+AUTO_BOOT = {auto_files(n)['ffboot.bin']: n for n in LISTED}
+
+def noise(n): return R.getrandbits(8 * n).to_bytes(n, 'little')
+def dump(change=None):
+    """The whole flash of a made-up camera."""
+    out = bytearray(proof.SIZE); out[:len(STOCK)] = STOCK; out[proof.DEFAULTS:proof.DEFAULTS + 0x20000] = noise(0x20000); out[proof.MARK:proof.MARK + 2] = b'\xaa\xaa'; a = proof.ADJUSTMENTS
+    out[a:a + 0x200000] = noise(0x200000); out[a + 0x202:a + 0x204] = b'\x55\xaa'; change and change(out); return bytes(out)
+DUMP = []                                                       # made when first asked for
+def flash():
+    if not DUMP: DUMP.append(dump())
+    return DUMP[0]
+
+def result(flash='STOCK', rom=True, accepted=True):
+    s = '9AA8EACF' if rom else '12345678'
+    return f'FLASH: {flash if rom else "ROM?":5}\r\nBOOT ROM: {"KNOWN" if rom else "NOT KNOWN, STOP"}, {s} {s} 00000000\r\nCARD: FILE {"" if accepted else "NOT "}ACCEPTED, 0490 MS\r\nFLASH CHIP, MAKER: 00000020\r\n'.encode()
+
+LIGHT = {'STOCK': 'blink1', 'SD-ON': 'blink2', 'SDOFF': 'blink3', 'HALF': 'blink4', 'OTHER': 'red_fast', 'READ?': 'red_fast'}
+class Auto(Camera):
+    """The same with two cards, and with a flash that the cards of the automatic start change. `wrote`: every program that wrote to it."""
+    def __init__(self, folder):
+        super().__init__(folder); self.second = os.path.join(folder, 'second'); os.makedirs(self.second); self.photo = exif(serial='61A12345')
+        self.flash, self.rom, self.accepted, self.light, self.wrote, self.starts, self.on, self.low, self.fails = 'STOCK', True, True, 'none', [], [], None, False, []
+        self.two = None
+    def other(self): self.root_, self.second = self.second, self.root_; self.move('table')
+    def start(self):
+        """Switched on with the two buttons."""
+        name = AUTO_BOOT.get(open(os.path.join(self.root_, 'ffboot.bin'), 'rb').read()) if self.place == 'camera' and os.path.exists(os.path.join(self.root_, 'ffboot.bin')) else None
+        self.starts.append(name); self.on, self.light = name, 'none'; fail = self.fails.pop(0) if self.fails and name in ('install', 'remove') else None
+        if name == 'backup': one = flash() if self.flash == 'STOCK' else flash()[:0x38] + b'\1' + flash()[0x39:]; self.put('FLASH1.BIN', one); self.put('FLASH2.BIN', self.two or one); self.light = 'green_slow'
+        if name == 'check': self.put('RESULT.TXT', result(self.flash, self.rom, self.accepted)); self.light = LIGHT[self.flash] if self.rom else 'red_slow'
+        if name in ('install', 'remove'):
+            if fail == 'low': self.light = 'green_red'
+            elif fail == 'never': self.on = None
+            elif fail == 'red': self.light = 'red'
+            elif fail in ('red_blink', 'orange'): self.light = fail; self.wrote.append(name); self.flash = 'HALF'
+            elif name == 'install' and self.flash == 'SDOFF' or name == 'install' and not self.rom: self.light = 'red'
+            else: self.wrote.append(name); self.flash = {'install': 'SD-ON', 'remove': 'SDOFF'}[name]; self.light = {'install': 'green', 'remove': 'green_gap'}[name]
+
+class AutoUser(User):
+    GOOD = dict(User.GOOD, **{'auto.risk': 'yes', 'auto.have': 'new', 'auto.menu': 'back', 'auto.rescue.look': 'yes', 'auto.word.install': 'yes', 'auto.word.remove': 'yes', 'auto.full': 'yes', 'auto.five': 'yes', 'auto.ordinary': 'yes', 'auto.daily': 'yes', 'auto.dark.plain': 'yes', 'auto.dark.fn1': 'yes'})
+    hold = False
+    def ask(self, key, answers, **kw):
+        c = self.camera
+        if self.hold: assert key.startswith('auto.') or key in ('slot', 'card.which', 'card.gone', 'card.unread'), key          # nothing of the ordinary way while the camera may write
+        a = super().ask(key, answers, **kw)
+        if key in self.does and callable(self.does[key]): return a
+        if key == 'auto.keys' and a == 'next': c.start()
+        if key.startswith('auto.light') and key not in self.does: a = c.light
+        if key == 'auto.rescue' and a == 'next': c.other()
+        if key == 'auto.rescue.photo': c.shoot()
+        if key == 'auto.rescue.keep': c.other()
+        if key == 'auto.off': c.on = None
+        if key == 'auto.ordinary': c.move('table')
+        if key in ('auto.dark.out', 'auto.again'): c.on = None; (key == 'auto.dark.out' and c.move('table'))
+        names = [x[0] if isinstance(x, tuple) else x for x in answers]; assert a in names, (key, a, names); return a
+    def sleep(self, seconds):
+        key = self.seen[-1]
+        if key.startswith('auto.out') and key not in self.does: self.camera.move('table')
+        return super().sleep(seconds)
+
+class AutoCase(Case):
+    CAMERA = Auto
+    def setUp(self):
+        super().setUp(); self.autostart = os.path.join(self.folder, 'autostart'); os.makedirs(self.autostart)
+        for name in LISTED:
+            with open(os.path.join(self.autostart, name + '.json'), 'w') as f: json.dump({n: one(d) for n, d in auto_files(name).items()}, f)
+    def go(self, menu=('auto', 'quit'), ready=True, **does):
+        if ready and not os.path.exists(os.path.join(self.folder, 'mine')): User_ = User(self.camera); self.guide(User_).run(); self.camera.move('table')
+        u = AutoUser(self.camera, menu=list(menu), **does); self.last = self.guide(u); self.last.run(); return u
+    def note(self, name): return self.last.auto.ledger.note(name)
+
+class AutoWay(AutoCase):
+    def test_the_whole_way(self):
+        u = self.go(); c = self.camera
+        self.assertEqual(c.wrote, ['install']); self.assertEqual(c.starts, ['backup', 'rescue', 'check', 'install', 'check']); self.assertEqual(u.seen.count('auto.five'), 5); self.assertIn('auto.done', u.seen)
+        order = [u.seen.index(k) for k in ('auto.what', 'auto.risk', 'auto.backup', 'auto.backup.good', 'auto.backup.two', 'auto.rescue', 'auto.rescue.look', 'auto.rescue.keep', 'auto.check', 'auto.write', 'auto.full', 'auto.word.install', 'auto.light.install', 'auto.install.done', 'auto.installed', 'auto.five', 'auto.ordinary', 'auto.daily', 'auto.done')]
+        self.assertEqual(order, sorted(order)); self.assertEqual(sorted(n for n in card.listing(c.root_) if not n.startswith('DCIM')), ['FFAUTO.BIN', 'SHA256SUMS', 'ffboot.bin', 'ffsys.bin'])
+        self.assertEqual(open(os.path.join(c.root_, 'ffboot.bin'), 'rb').read(), BOOT['everyday']); self.assertIn('RESCUE.TXT', card.listing(c.second))
+        saved = [os.path.join(d, n) for d, _, names in os.walk(os.path.join(self.folder, 'mine')) for n in names if n.startswith('FLASH')]; self.assertEqual(len(saved), 2)
+        for p in saved: self.assertEqual(open(p, 'rb').read(), flash()); os.name == 'nt' or self.assertEqual(os.stat(p).st_mode & 0o77, 0)
+    def test_offered_only_when_the_everyday_card_works(self):
+        offered = []
+        for does in dict(works='menu'), dict(look_everyday=['no'] * 3, never='menu'), {}:
+            u = User(self.camera, **does); ask = u.ask; seen = []
+            def watch(key, answers, **kw): seen.extend(answers if key == 'menu' else ()); return ask(key, answers, **kw)
+            u.ask = watch; self.guide(u).run(); offered.append('auto' in seen); self.camera.move('table'); shutil.rmtree(os.path.join(self.folder, 'mine'))
+        self.assertEqual(offered, [False, False, True])
+    def test_no_to_the_risk_leads_nowhere(self):
+        u = self.go(auto_risk='no'); self.assertEqual(self.camera.starts, []); self.assertNotIn('auto.backup', u.seen)
+    def test_the_risk_is_said_before_anything(self):
+        for lang, words in enumerate((('skriver til kameraet', 'blir der', 'ikke starter', 'reparere', 'aldri kjørt', 'knappene'), ('writes to the camera', 'stays', 'not start', 'repair', 'never run', 'buttons'))):
+            said = ' '.join(t for k in ('auto.what', 'auto.risk') for t in [screens.fill(k, lang)['head']] + [x['t'] for x in screens.fill(k, lang)['lines']])
+            for w in words: self.assertIn(w, said)
+    def test_goes_on_where_it_was(self):
+        def leave(c): raise guide.Go('menu')
+        self.go(auto_rescue=leave); u = self.go(menu=('auto', 'quit'), auto_menu=['go', 'back']); self.assertEqual(u.camera.starts.count('backup'), 1); self.assertNotIn('auto.risk', u.seen); self.assertEqual(self.camera.wrote, ['install'])
+    def test_already_installed(self):
+        """Known from RESULT.TXT, and led to the everyday card; nothing is written."""
+        self.camera.flash = 'SD-ON'; u = self.go(auto_have='already'); self.assertEqual(self.camera.starts, ['check']); self.assertEqual(self.camera.wrote, []); self.assertIn('auto.done', u.seen); self.assertNotIn('auto.five', u.seen)
+    def test_installed_and_the_first_way_chosen(self):
+        """The copy shows that something is there: the check card comes, not an install card."""
+        self.camera.flash = 'SD-ON'; u = self.go(auto_menu=['already', 'back'], menu=('auto', 'auto', 'quit')); self.assertIn('auto.backup.changed', u.seen); self.assertEqual(self.camera.wrote, []); self.assertIn('auto.done', u.seen)
+    def test_already_removed(self):
+        self.camera.flash = 'SDOFF'; u = self.go(auto_have='already', menu=('auto', 'auto', 'quit'), auto_menu=['go', 'back']); self.assertIn('auto.bar.removed', u.seen); self.assertEqual(self.camera.wrote, []); self.assertNotIn('install', self.camera.starts)
+    def test_remove(self):
+        self.go(); self.camera.move('table'); u = self.go(menu=('auto', 'auto', 'quit'), auto_menu=['remove', 'go', 'back']); self.assertEqual(self.camera.flash, 'SDOFF'); self.assertEqual(self.camera.wrote, ['install', 'remove']); self.assertIn('auto.bar.removed', u.seen)
+    def test_remove_where_nothing_is(self):
+        u = self.go(auto_have='already'); self.assertEqual(self.camera.wrote, ['install'])
+        self.camera.flash = 'STOCK'; self.camera.wrote = []; self.camera.move('table'); u = self.go(auto_menu=['remove', 'back']); self.assertIn('auto.remove.nothing', u.seen); self.assertEqual(self.camera.wrote, [])
+    def test_removal_that_failed_never_opens_the_installation(self):
+        self.go(); c = self.camera; c.move('table'); c.fails = ['red_blink']; u = self.go(menu=('auto', 'auto', 'quit'), auto_menu=['remove', 'go', 'back']); self.assertIn('auto.remove.failed', u.seen); self.assertEqual(c.starts.count('install'), 1)
+    def test_all_later_cards(self):
+        self.go(); c = self.camera
+        for what in 'daily', 'check': c.move('table'); u = self.go(auto_menu=[what, 'back']); self.assertEqual(c.wrote, ['install'])
+    def test_not_there_without_its_folder(self):
+        shutil.rmtree(self.autostart); u = self.go(menu=['quit']); self.assertIsNone(self.last.auto)
+
+class AutoProofs(AutoCase):
+    """A proof that is missing or wrong: the install card is not made."""
+    def none(self, **does): u = self.go(**does); self.assertNotIn('install', self.camera.starts); self.assertEqual(self.camera.wrote, []); return u
+    def test_two_readings_that_differ(self):
+        self.camera.two = flash()[:-1] + b'\1'; u = self.none(); self.assertEqual(self.camera.starts, ['backup'] * 3)
+    def test_reading_without_the_mark(self):
+        saved = DUMP[:] or [flash()]; DUMP[:] = [dump(lambda d: d.__setitem__(proof.MARK, 0))]
+        try: self.none()
+        finally: DUMP[:] = saved
+    def test_empty_adjustments(self):
+        saved = [flash()]; DUMP[:] = [dump(lambda d: d.__setitem__(slice(proof.ADJUSTMENTS + (1200 << 10), proof.ADJUSTMENTS_END), b'\xff' * (848 << 10)))]
+        try: self.assertIn('auto.backup.ask', self.none().seen)
+        finally: DUMP[:] = saved
+    def test_backup_lamp_red(self): self.none(auto_light_backup=lambda c: 'red')
+    def test_rescue_card_did_not_start(self): u = self.none(auto_rescue_look='no'); self.assertIn('auto.rescue.never', u.seen)
+    def test_rescue_without_a_picture(self):
+        def none(c): return 'next'
+        self.none(auto_rescue_photo=none, photo_none=lambda c: (_ for _ in ()).throw(guide.Go('menu')))
+    def test_another_camera(self):
+        def swap(c): c.photo = exif(serial='999'); c.shoot(); return 'next'
+        self.assertIn('auto.camera.other', self.none(auto_rescue_photo=swap).seen)
+    def test_picture_without_a_serial_number(self): self.camera.photo = exif(); self.assertIn('auto.noserial', self.none().seen)
+    def test_another_boot_rom(self):
+        self.camera.rom = False; u = self.none(menu=('auto', 'auto', 'quit'), auto_menu=['go', 'back']); self.assertEqual(u.seen.count('auto.bar.rom'), 2)
+        self.camera.rom = True; self.camera.move('table'); self.none(auto_menu=['go', 'back'])                      # and it stays so
+    def test_card_not_accepted(self): self.camera.accepted = False; self.assertIn('auto.notaccepted', self.none().seen)
+    def test_unknown_flash(self):
+        for f in 'OTHER', 'READ?': self.camera.flash = f; self.camera.starts = []; self.assertIn('auto.bar.unknown', self.none(auto_have='already').seen); shutil.rmtree(os.path.join(self.folder, 'mine')); self.camera.move('table')
+    def test_light_and_file_disagree(self): self.assertIn('auto.disagree', self.none(auto_light_check=lambda c: 'blink2').seen)
+    def test_red_light_seen_wrongly_does_not_shut_it_for_good(self): u = self.none(auto_light_check=lambda c: 'red_slow'); self.assertIn('auto.disagree', u.seen); self.assertIsNone(self.note('barred'))
+    def test_no_result(self): self.none(auto_off=lambda c: (os.path.exists(os.path.join(c.root_, 'RESULT.TXT')) and os.remove(os.path.join(c.root_, 'RESULT.TXT')), 'next')[1], auto_noresult=lambda c: (_ for _ in ()).throw(guide.Go('menu')))
+    def test_result_in_another_form(self):
+        def spoil(c): p = os.path.join(c.root_, 'RESULT.TXT'); os.path.exists(p) and open(p, 'ab').write(b'x'); return 'next'
+        self.none(auto_off=spoil, auto_noresult=lambda c: (_ for _ in ()).throw(guide.Go('menu')))
+    def test_wrong_card_comes_back(self):
+        """RESULT.TXT counts only beside the check card's own files."""
+        def spoil(c):
+            if os.path.exists(os.path.join(c.root_, 'CHECK.TXT')): c.put('CHECK.TXT', b'another')
+            return 'next'
+        self.none(auto_off=spoil, auto_wrongcard=lambda c: (_ for _ in ()).throw(guide.Go('menu')))
+    def test_battery_or_word(self): self.none(auto_full='no'); self.camera.move('table'); self.none(auto_menu=['go', 'back'], auto_word_install='no')
+    def test_an_old_check_does_not_count(self):
+        """After a new start of the helper the check card is run again."""
+        def leave(c): raise guide.Go('menu')
+        self.go(auto_write=leave); self.assertEqual(self.camera.starts.count('check'), 1); self.camera.move('table'); self.go(auto_menu=['go', 'back']); self.assertEqual(self.camera.starts, ['backup', 'rescue', 'check', 'check', 'install', 'check'])
+    def test_files_that_were_changed(self):
+        """A backup that is gone or changed closes what is behind it, also at the last moment."""
+        def spoil(c):
+            for d, _, names in os.walk(os.path.join(self.folder, 'mine')):
+                for n in names:
+                    if n == 'FLASH2.BIN': os.remove(os.path.join(d, n))
+            raise guide.Go('menu')
+        self.go(auto_write=spoil); self.camera.move('table'); self.assertEqual(self.camera.wrote, []); u = self.go(auto_menu=['go', 'back']); self.assertEqual(self.camera.starts.count('backup'), 2)
+    def test_progress_that_was_edited(self):
+        self.go(auto_write=lambda c: (_ for _ in ()).throw(guide.Go('menu'))); p = os.path.join(self.folder, 'mine', 'autostart.json')
+        with open(p) as f: d = json.load(f)
+        d['notes']['fails'] = 0; d['proofs']['check']['facts']['flash'] = 'HALF'
+        with open(p, 'w') as f: json.dump(d, f)
+        self.camera.move('table'); u = self.go(auto_light_install='notyet', auto_risk='no'); self.assertEqual(self.last.auto.ledger.holds(self.last.auto.FIRST), [])
+        self.assertEqual(u.seen[0], 'auto.light.install'); self.assertIn('auto.risk', u.seen)          # nobody knows any more whether a card that writes is in the camera: so that is asked first
+    def test_the_rescue_card_is_not_written_over(self):
+        def same(c): return 'next'                              # the second card stays where it is
+        def right(c): c.other(); return 'next'
+        u = self.go(auto_rescue_keep=same, auto_isrescue=right); self.assertIn('auto.isrescue', u.seen); self.assertIn('RESCUE.TXT', card.listing(self.camera.second)); self.assertEqual(self.camera.wrote, ['install'])
+    def test_no_to_the_drive(self):
+        """An unconfirmed drive gets nothing."""
+        self.go(menu=['quit']); before = card.listing(self.camera.root_); self.go(card_which='none', card_help=lambda c: (_ for _ in ()).throw(guide.Go('menu'))); self.assertEqual(card.listing(self.camera.root_), before)
+    def test_the_same_rules_as_the_makers(self):
+        sys.path.insert(0, os.path.join(HERE, '..', 'sdstart'))
+        try: import backup
+        except ImportError: self.skipTest('sdstart is not here')
+        finally: del sys.path[0]
+        for change in None, lambda d: d.__setitem__(5, 1), lambda d: d.__setitem__(proof.MARK, 0), lambda d: d.__setitem__(proof.ADJUSTMENTS + 0x202, 0), lambda d: d.__setitem__(slice(proof.ADJUSTMENTS, proof.ADJUSTMENTS + 0x20000), d[proof.DEFAULTS:proof.DEFAULTS + 0x20000]), lambda d: d.__setitem__(slice(0x3b00000, 0x3c00000), noise(0x80000) * 2):
+            d = dump(change); self.assertEqual(sorted(g for _, g in backup.checks(d, d, STOCK)), sorted(proof.backup(d, d, STOCK).values())); self.assertEqual(backup.empty(d), proof.empty(d))
+
+class AutoWrites(AutoCase):
+    """While the camera may write, and what comes of an install card that did not end well."""
+    def leaving(self, key, then='menu'):
+        """The helper is ended there, and started again: the pretend user is a new one."""
+        class Closed(BaseException): pass
+        def close(c): raise Closed
+        try: self.go(**{key.replace('.', '_'): close})
+        except Closed: pass
+    def test_closed_while_it_writes(self):
+        self.leaving('auto.light.install'); self.assertEqual(self.camera.wrote, ['install']); u = self.go(menu=['quit'])
+        self.assertEqual(u.seen[0], 'auto.light.install'); self.assertEqual(self.camera.starts, ['backup', 'rescue', 'check', 'install', 'check']); self.assertIn('auto.done', u.seen)
+    def test_no_menu_and_no_ordinary_card_while_it_writes(self):
+        n = []
+        def light(c):
+            n.append(1)
+            if len(n) < 4: raise guide.Go(('menu', 'trouble')[len(n) % 2])
+            return 'green'
+        u = self.go(auto_light_install=light); at = u.seen.index('auto.light.install'); self.assertEqual(u.seen[at:at + 4], ['auto.light.install'] * 4); self.assertEqual(self.camera.starts.count('install'), 1)
+    def test_closed_before_it_was_started(self):
+        """The card is made, the camera not started: the answer leads back to the check, not to the same card."""
+        calls = []
+        class Closed(BaseException): pass
+        def keys(c):
+            calls.append(1)
+            if len(calls) == 4: raise Closed
+            c.start(); return 'next'
+        try: self.go(auto_keys=keys)
+        except Closed: pass
+        self.assertEqual(self.camera.starts, ['backup', 'rescue', 'check']); self.camera.move('table'); u = self.go(auto_light_install=['notyet', None], menu=['quit']); self.assertEqual(self.camera.starts, ['backup', 'rescue', 'check', 'check', 'install', 'check']); self.assertEqual(self.camera.wrote, ['install'])
+    def test_orange_for_long(self):
+        """Never `off`: it waits, and says to leave it on."""
+        def light(c): return 'orange' if c.sleeps.get('auto.wait', 0) < 2 else c.light
+        u = self.go(auto_light_install=light, auto_hang='light'); self.assertEqual(u.seen.count('auto.wait'), 2); self.assertIn('auto.hang', u.seen); self.assertEqual(self.camera.wrote, ['install'])
+        for key in 'auto.hang', 'auto.wait', 'auto.quiet', 'auto.light.install', 'auto.light.remove', 'auto.dark.light':
+            for lang, no in (0, 'ikke'), (1, "don't"):
+                s = screens.fill(key, lang); said = ' '.join([s['head']] + [x['t'] for x in s['lines']]).lower(); self.assertIn(no, said, key)
+    def test_battery_low(self): self.camera.fails = ['low']; u = self.go(); self.assertIn('auto.low', u.seen); self.assertEqual(self.camera.wrote, ['install']); self.assertEqual(self.camera.flash, 'SD-ON')
+    def test_refused_twice(self):
+        self.camera.fails = ['red', 'red']; u = self.go(menu=('auto', 'auto', 'quit'), auto_menu=['go', 'back']); self.assertEqual(self.camera.starts.count('install'), 2); self.assertEqual(self.camera.wrote, []); self.assertIn('auto.bar.twice', u.seen)
+    def test_half_is_finished_once(self):
+        self.camera.fails = ['red_blink']; u = self.go(); self.assertEqual(self.camera.starts, ['backup', 'rescue', 'check', 'install', 'check', 'install', 'check']); self.assertIn('auto.half', u.seen); self.assertEqual(self.camera.flash, 'SD-ON')
+    def test_half_twice(self): self.camera.fails = ['red_blink'] * 2; u = self.go(menu=('auto', 'auto', 'quit'), auto_menu=['go', 'back']); self.assertEqual(self.camera.starts.count('install'), 2); self.assertIn('auto.bar.twice', u.seen)
+    def test_did_not_start(self):
+        """No light, twice looked at: only then switched off and tried again. It is no failure of the card."""
+        self.camera.fails = ['never']; u = self.go(auto_sure='yes'); self.assertEqual(u.seen.count('auto.quiet'), 1); self.assertEqual(self.camera.starts.count('install'), 2); self.assertEqual(self.camera.flash, 'SD-ON')
+    def test_never_starts(self): self.camera.fails = ['never'] * 3; u = self.go(auto_sure='yes'); self.assertIn('auto.never', u.seen); self.assertFalse(self.note('fails')); self.assertFalse(self.note('writing'))
+    def test_dark_while_it_may_write(self):
+        """First the light, twice, then battery before card, then what is in the camera."""
+        def light(c): raise guide.Go('dark')
+        u = self.go(menu=('auto', 'auto', 'quit'), auto_light_install=[light, None], auto_dark_light='no', auto_dark_fine='menu', auto_menu=['go', 'back'])
+        at = [u.seen.index(k) for k in ('auto.dark.light', 'auto.quiet', 'auto.dark.out', 'auto.dark.plain', 'auto.dark.fine')]; self.assertEqual(at, sorted(at)); self.assertEqual(self.camera.starts, ['backup', 'rescue', 'check', 'install', 'check'])
+    def test_dark_but_a_light_is_on(self):
+        def light(c): raise guide.Go('dark')
+        u = self.go(auto_light_install=[light, None], auto_dark_light='light'); self.assertNotIn('auto.dark.out', u.seen); self.assertEqual(self.camera.flash, 'SD-ON')
+    def test_dark_for_good(self):
+        """As the document says: battery and card out, Fn1 alone, the rescue card. Never the update."""
+        self.go(); self.camera.move('table')
+        u = self.go(menu=[lambda c: (_ for _ in ()).throw(guide.Go('dark')), 'quit'], auto_dark_plain='no', auto_dark_fn1='no', auto_dark_rescue='have', auto_dark_back='no', auto_dark_stop='menu')
+        at = [u.seen.index(k) for k in ('auto.dark.out', 'auto.dark.plain', 'auto.dark.fn1', 'auto.dark.rescue', 'auto.dark.back', 'auto.dark.stop')]; self.assertEqual(at, sorted(at)); self.assertEqual(u.seen.count('auto.dark.back'), 3)
+    def test_dark_makes_a_rescue_card_without_the_camera(self):
+        self.go(); c = self.camera; c.move('table'); c.format(); shots = c.shots
+        u = self.go(menu=[lambda c: (_ for _ in ()).throw(guide.Go('dark')), 'quit'], auto_dark_plain='no', auto_dark_fn1='no', auto_dark_rescue='make', auto_dark_back='yes', auto_dark_saved='menu'); self.assertIn('RESCUE.TXT', card.listing(c.root_)); self.assertNotIn('format', u.seen); self.assertEqual(c.shots, shots)
+    def test_after_the_installation_dark_starts(self): u = self.go(auto_five=['yes', 'no'], auto_dark_fine='menu'); self.assertIn('auto.dark.out', u.seen); self.assertNotIn('auto.daily', u.seen)
+
 class Texts(unittest.TestCase):
     def test_few_words(self):
         """One thing to do on each screen: a short heading, at most two lines, and both languages."""
         for key, s in screens.SCREENS.items():
             for lang in 0, 1:
-                self.assertLessEqual(len(s['head'][lang]), 60, key); self.assertLessEqual(len(s['lines']), 2 if key not in ('fuji', 'settings') else 3, key)
+                self.assertLessEqual(len(s['head'][lang]), 60, key); self.assertLessEqual(len(s['lines']), 2 if key not in ('fuji', 'settings') and not key.startswith('auto.') else 3, key)
                 for line in s['lines']: self.assertLessEqual(len(line[lang]), 135, (key, line[lang]))
                 for b in s.get('b', {}).values(): self.assertLessEqual(len(b[lang]), 45, (key, b))
     def test_the_line_of_steps_goes_forward(self):
@@ -459,14 +723,13 @@ class Texts(unittest.TestCase):
             for lang, words in enumerate((('Slå av', 'batteriet', 'kortet'), ('Switch off', 'battery', 'card'))): head = screens.SCREENS[key]['head'][lang]; at = [head.find(w) for w in words]; self.assertEqual(at, sorted(at), head); self.assertNotIn(-1, at, head)
     def test_size_and_permission_are_said(self):
         for lang in 0, 1: self.assertIn('32 GB', self.shown('card.help', lang)); self.assertIn('Mac', self.shown('card.gone', lang))
-    def test_nothing_that_was_left_out(self):
-        """The start without buttons is not here: no text, file or drawing of it. And no path of somebody's computer."""
+    def test_no_path_of_somebodys_computer(self):
         said = ''
         for d, folders, names in os.walk(HERE):
             folders[:] = [f for f in folders if f != '__pycache__']
             for n in names:
                 if n != os.path.basename(__file__):
                     with open(os.path.join(d, n), encoding='utf-8') as f: said += f.read()
-        for w in 'FFAUTO', 'RESCUE', '/home/', '/Users/': self.assertFalse(w in said, w)
+        for w in '/home/', '/Users/': self.assertFalse(w in said, w)
 
 if __name__ == '__main__': unittest.main()

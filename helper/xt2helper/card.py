@@ -1,6 +1,6 @@
 """What is on a card, and putting our files there. Never formats. Deletes only files whose names and contents are the helper's own."""
 import os, shutil
-from .recipe import NAMES, sha
+from .recipe import sha
 
 class Gone(Exception):
     """The card was taken out, or does not take or give what it should."""
@@ -10,7 +10,7 @@ class Full(Exception):
     """args: bytes needed, bytes free."""
 
 SYSTEM = {'SYSTEM VOLUME INFORMATION', '.SPOTLIGHT-V100', '.FSEVENTSD', '.TRASHES', '.TEMPORARYITEMS', '.DS_STORE', '$RECYCLE.BIN', '.METADATA_NEVER_INDEX', 'INDEXERVOLUMEGUID', 'WPSETTINGS.DAT'}
-ORDER = ('ffsys.bin', 'SHA256SUMS', 'ffboot.bin')         # the program itself comes last
+ORDER = ('ffsys.bin', 'SHA256SUMS', 'ffboot.bin', 'FFAUTO.BIN')         # the program itself comes last, and behind it only the leave to start it without the buttons
 ROOM = 4 << 20
 
 def junk(name):
@@ -30,9 +30,9 @@ def listing(root):
                 except OSError as e: raise Gone(str(e))
     return out
 
-def read(root, name):
+def read(root, name, most=-1):
     try:
-        with open(os.path.join(root, *name.split('/')), 'rb') as f: return f.read()
+        with open(os.path.join(root, *name.split('/')), 'rb') as f: return f.read(most)
     except OSError as e: raise Gone(str(e))
 
 def fresh(root, name):
@@ -51,7 +51,7 @@ def sort(root, builds):
     ours, pictures, foreign = [], [], []
     for name, size in listing(root).items():
         if name.upper().startswith('DCIM/'): pictures.append(name)
-        elif name.upper() in [n.upper() for n in NAMES] and size <= 1 << 20 and builds.ours(name, read(root, name)): ours.append(name)
+        elif '/' not in name and size <= builds.largest(name) and builds.ours(name, read(root, name)): ours.append(name)
         else: foreign.append(name)
     return ours, pictures, foreign
 
@@ -61,19 +61,19 @@ def flush(path):
     try: os.fsync(fd)
     finally: os.close(fd)
 
-def write(root, builds, files):
-    """The files on the card, and none of ours besides. Pictures stay; anything else that is not ours stops it before a byte is changed."""
-    if sorted(files) != sorted(NAMES): raise ValueError('only the three files of a build go on a card')
+def write(root, builds, files, room=0):
+    """The files on the card, and none of ours besides. Pictures stay; anything else that is not ours stops it before a byte is changed. room: bytes that the camera will need."""
+    if not builds.whole(files): raise ValueError('only the files of one of our cards go on a card')
     ours, _, foreign = sort(root, builds)
     if foreign: raise Foreign(foreign)
     try: free = shutil.disk_usage(root).free + sum(listing(root)[n] for n in ours)
     except OSError as e: raise Gone(str(e))
-    need = sum(map(len, files.values())) + ROOM
+    need = sum(map(len, files.values())) + room + ROOM
     if free < need: raise Full(need, free)
     try:
         for name in ours: os.remove(os.path.join(root, name))
         flush(root)
-        for name in sorted(files, key=ORDER.index):
+        for name in sorted(files, key=lambda n: (ORDER.index(n) if n in ORDER else -1, n)):
             with open(os.path.join(root, name), 'wb') as f:
                 f.write(files[name]); f.flush(); os.fsync(f.fileno())
         flush(root)
