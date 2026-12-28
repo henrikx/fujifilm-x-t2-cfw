@@ -1,0 +1,371 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "ticked": {
+      "at": "0x1541910",
+      "stock": [
+        "0xebd8422f"
+      ],
+      "kind": "call",
+      "to": "0xb521d4",
+      "what": "MENU/OK on a row of DISPLAY CUSTOM SETTING: the number of the row; from 0x1b on the firmware does nothing but draw the list again. The menus' task, 0x2e"
+    }
+  },
+  "words": [
+    {
+      "at": "0xe9d5b4",
+      "stock": "0xea7624",
+      "new": "VALUES",
+      "what": "the list DISPLAY CUSTOM SETTING (0xe9d5a4): its rows' numbers and boxes; ours are the 28 of the firmware and one more"
+    },
+    {
+      "at": "0xea5904",
+      "stock": "0xffffffff",
+      "new": "0x8cb",
+      "what": "the mark behind its 28 rows, never read (docs/menu.md, \"How the menu works\"), becomes the row of ours: picture, text as in the others"
+    },
+    {
+      "at": "0xea5908",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea590c",
+      "stock": "0xffffffff",
+      "new": "0xc63",
+      "what": ""
+    },
+    {
+      "at": "0xea5910",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea5914",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea5918",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea591c",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea5920",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea5924",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea5928",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea592c",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    },
+    {
+      "at": "0xea5930",
+      "stock": "0xffffffff",
+      "new": "0x0",
+      "what": ""
+    }
+  ],
+  "functions": {
+    "RECEIVE": {
+      "at": "0xcefb60",
+      "what": "(task, message, ms): waits for a message; what mods/zebra/ calls without this mod"
+    },
+    "CLOCK_MS": {
+      "at": "0xd19570",
+      "what": "ms since the start"
+    },
+    "OPEN_FILE": {
+      "at": "0xced3e0",
+      "what": "(then(error, file), name, how): 2 is to add to a file. This and the next three as in measure/card_log.c: the firmware's own task for files does it and calls the answer itself, on core 0"
+    },
+    "WRITE_FILE": {
+      "at": "0xced504",
+      "what": "(then(error, bytes), file, bytes, data)"
+    },
+    "CLOSE_FILE": {
+      "at": "0xced554",
+      "what": "(then(error), file, 0, 0)"
+    },
+    "DROP_FILE": {
+      "at": "0xced664",
+      "what": "(then(error), file): close it after an error"
+    },
+    "FLUSH": {
+      "at": "0x58f84",
+      "what": "(address, bytes): the data caches to memory"
+    },
+    "TICKED": {
+      "at": "0xb521d4",
+      "what": "the number of the row"
+    },
+    "GET": {
+      "at": "0xb510b8",
+      "what": "(property, 0) to the value of a setting"
+    },
+    "SET": {
+      "at": "0xb51098",
+      "what": "(property, value, 0): changes and keeps a setting, as the firmware does for the other boxes of the list (0x1541e58)"
+    }
+  },
+  "values": {
+    "PROPERTY": {
+      "is": "0x2f9",
+      "what": "setting OVF_CUSTOM_MOVIE (name from 0xb62794): what the optical finder of an X-Pro2 shows. No menu of the X-T2 has it. 0 is ticked, 1 not, which is the factory's value (0xf98181)"
+    },
+    "SWITCH": {
+      "is": "0x1192a0d",
+      "what": "its byte, +0x191 of the settings in use"
+    },
+    "SWITCH_KEPT": {
+      "is": "0x1194131",
+      "what": "and of the settings as confirmed"
+    },
+    "LOADED": {
+      "is": "0x1192888",
+      "what": "word in the 16 bytes in front of the settings: 0 until they are loaded"
+    },
+    "ROW_VALUE": {
+      "is": "0x40",
+      "what": "our row's number in the list; the firmware has 0 to 0x1b"
+    },
+    "ROW_TEXT": {
+      "is": "0xc63",
+      "what": "message OSDLARGEEVFOVF_OFF, only in the two lists of all names of messages (as 0xc61, docs/menu.md)"
+    },
+    "LIST": {
+      "is": "0xe9d5a4",
+      "what": "the list"
+    },
+    "LIST_KIND": {
+      "is": "0x35d",
+      "what": "as in the firmware's boxes"
+    },
+    "LEAF_VALUES": {
+      "is": "0xeaef10",
+      "what": "of the box of LIVE VIEW HIGHLIGHT ALERT: 0 and 1"
+    },
+    "LEAF_ROWS": {
+      "is": "0xe9f520",
+      "what": ""
+    },
+    "TIMED_OUT": {
+      "is": -50,
+      "what": "what the waiting gives when no message came"
+    },
+    "STATE_LIVE": {
+      "is": "0x1cfb164",
+      "what": "byte: 3, 4 live view, 5, 6 half pressed or AF-ON in AF-C, 7, 8 in AF-S; 1 none, 0xb to 0xe film. All six use the same buffers"
+    },
+    "LIVE_SCREEN": {
+      "is": "0x3",
+      "what": "live view with nothing pressed"
+    },
+    "LIVE_FINDER": {
+      "is": "0x4",
+      "what": "the same"
+    },
+    "FILM": {
+      "is": "0x1cfb269",
+      "what": "byte, 1: the drive dial is at film"
+    },
+    "MENU_OPEN": {
+      "is": "0x1180b20",
+      "what": "byte: a menu or playback is on the screen"
+    },
+    "MODE": {
+      "is": "0x1d6fa6c",
+      "what": "byte: the sensor's mode"
+    },
+    "ALERT_ON": {
+      "is": "0x119f7d0",
+      "what": "byte, 1: LIVE VIEW HIGHLIGHT ALERT is on, what mods/highlight/ goes by"
+    },
+    "ALERT_WISH": {
+      "is": "0x1cfb24c",
+      "what": "byte, not 0: live view was told to paint the alert, what blink gets"
+    },
+    "INFORMATION": {
+      "is": "0x1cfb273",
+      "what": "byte: 0 the picture fills the screen, 2 only information is shown, others are smaller or two pictures"
+    },
+    "OTHER_VIEW": {
+      "is": "0x1cfb274",
+      "what": "byte, not 0: another source than live view is shown"
+    },
+    "SETTINGS": {
+      "is": "0x10cd5e0",
+      "what": "the settings of the recording side, two copies that are written by turns"
+    },
+    "SETTINGS_COPY": {
+      "is": "0x1fa0",
+      "what": "from one copy to the other"
+    },
+    "SETTINGS_WHICH": {
+      "is": "0x10c2fe0",
+      "what": "word, 0 or 1: the copy that counts"
+    },
+    "RAW_RECORDED": {
+      "is": "0xb2",
+      "what": "byte in there, 1: a RAW file is recorded, with a JPEG or alone; 0: a JPEG only. From IMAGE QUALITY and the RAW function of a button (docs/zebra.md)"
+    },
+    "LIVE_SHUTTER": {
+      "is": "0x1d6fa6e",
+      "what": "signed 16 bit, 1/100 stop, 0 is 1 s: the exposure live view uses"
+    },
+    "LIVE_SENSITIVITY": {
+      "is": "0x1d6fa70",
+      "what": "signed 16 bit, 1/100 stop, 600 is ISO 200"
+    },
+    "LIVE_APERTURE": {
+      "is": "0x1d6fa72",
+      "what": "byte: place in the lens's list. 0x1713c88 puts it there from the same message as the other two"
+    },
+    "RANGE": {
+      "is": "0x1dadf1d",
+      "what": "byte, dynamic range: 2 is 200, 3 is 400, else 100"
+    },
+    "RANGE_OTHER": {
+      "is": "0x1dadf42",
+      "what": "byte that LIMIT gets beside it. Stays 0 when DYNAMIC RANGE is AUTO; what makes it 1 is not known"
+    },
+    "RANGE_CHOSEN": {
+      "is": "0x98",
+      "what": "byte in there, DYNAMIC RANGE as chosen: 0 AUTO, 1 to 3 DR100 to DR400. With AUTO live view is told 1 (emulator/zebra.py RAW)"
+    },
+    "AF_AREA": {
+      "is": "0xa5",
+      "what": "byte in there: focus and AF mode in one, 1 to 4 and 9 AF-S, 5 to 8 AF-C (docs/menu.md)"
+    },
+    "READING": {
+      "is": "0x1c21ac4",
+      "what": "the reading of the automatic exposure that 0x16058e4 hands on, always the same place; +2 shutter, +4 aperture, +12 four parts of the sensitivity, as in mods/highlight/"
+    },
+    "FILES": {
+      "is": "0x11892a4",
+      "what": "pointer to the functions for files on the card in slot 1"
+    },
+    "NEW_FILE": {
+      "is": "0x8c",
+      "what": "of them: (then, name, 1) makes a new file, as OPEN_FILE does without taking a number and a folder for pictures from its name"
+    },
+    "PICTURES": {
+      "is": "0x9ae7c0",
+      "what": "ring of the pictures to be saved to slot 1: behind the last (0x95412c puts one in), and the next one (0x951390)"
+    },
+    "PICTURES_MOST": {
+      "is": "0x600",
+      "what": "places in the ring (0x9541dc)"
+    },
+    "PICTURE_NAME": {
+      "is": "0x98d200",
+      "what": "the name in the first place, \"A:\\DCIM\\100_FUJI\\DSCF0001.JPG\"; the firmware itself takes the numbers from +8 and +21 (0x954190)"
+    },
+    "PICTURE_BYTES": {
+      "is": "0x58",
+      "what": ""
+    },
+    "STEPS": {
+      "is": "0x9ae7c8",
+      "what": "the same for the steps of files that are written piece by piece: 10 places (0x951320), no pictures (0x9511fc)"
+    },
+    "SLOT_2": {
+      "is": "0x100000",
+      "what": "slot 2 has the whole driver once more, code and memory, so much higher"
+    },
+    "DATE": {
+      "is": "0x1004b34",
+      "what": "six bytes from the clock: year, month, day, hour, minute, second"
+    },
+    "SET_MODE": {
+      "is": "0x1193f2d",
+      "what": "byte, property REC_MODE"
+    },
+    "SET_ISO": {
+      "is": "0x11929c8",
+      "what": "ISO_PSAM"
+    },
+    "SET_AUTO_ISO": {
+      "is": "0x11929ca",
+      "what": "ISOAUTO_NO_PSAM"
+    },
+    "SET_COMPENSATION": {
+      "is": "0x1192a63",
+      "what": "EXPOSURE"
+    },
+    "SET_QUALITY": {
+      "is": "0x1192994",
+      "what": "QUALITY"
+    },
+    "SET_FOCUS": {
+      "is": "0x11929b2",
+      "what": "FOCUS_MODE"
+    },
+    "SET_SHUTTER": {
+      "is": "0x1192aad",
+      "what": "SHUTTER_TYPE"
+    },
+    "SET_DRIVE": {
+      "is": "0x1192a9e",
+      "what": "KEY_DRIVE"
+    },
+    "SET_METERING": {
+      "is": "0x11929d7",
+      "what": "PHOTOMETRYMODE"
+    },
+    "SET_BOOST": {
+      "is": "0x1192b95",
+      "what": "PERFORMANCE_LEVER"
+    },
+    "ULTRA_C": {
+      "is": "0x119357c",
+      "what": "our choice for AF-C, 1 is WIDE/TRACKING (docs/menu.md)"
+    },
+    "ULTRA_S": {
+      "is": "0x119357e",
+      "what": "and for AF-S, 1 is ULTRATRACK"
+    },
+    "HALF": {
+      "is": "0x1193f76",
+      "what": "byte, 1: half press held"
+    },
+    "AF_ON": {
+      "is": "0x121ac55",
+      "what": "byte, 2: held"
+    },
+    "AF_LOCK": {
+      "is": "0x121ac56",
+      "what": "byte, 2: locked"
+    },
+    "FOCUS_RESULT": {
+      "is": "0x10c7600",
+      "what": "byte: 0 none, 1 failed, 2 in focus"
+    }
+  }
+}

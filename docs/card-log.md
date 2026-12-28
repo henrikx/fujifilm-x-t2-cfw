@@ -1,0 +1,31 @@
+# SAVE LOG TO CARD: settings and what our functions saw, as text on the memory card
+
+**[R]** read in the code, **[E]** seen in the emulated camera, **[U]** run in Unicorn, **[C]** seen on one X-T2, **[I]** inferred. Built in `mods/log/`, for finding out why the zebra stripes ([zebra.md](zebra.md)) came or didn't. Not in the ordinary build, it has to be named.
+
+**State:** tried on **one** X-T2 on 28 December 2026: ticked in the menu, a record for the menu and one for a photo were written and could be read [C]. **Known fault:** the photo's ISO, time and aperture in the log, and so the difference from live view, are often wrong: they are read from a place in memory (`0x1c21ac4`) where other messages can lie at that moment [R]. The reason (`why`) is not affected, for `mods/highlight/` gets the exposure itself. To be corrected.
+
+> **When it is switched on it writes a text file to your memory card**, `XT2STATE.TXT` in the root of the card in slot 1. **It is off until you tick it.** The file has the date and time, camera settings, exposures and the folder and file numbers of your photos; no serial number, no names, no pictures. Look at it before you give it to anyone, and share it only if you are fine with that. Untick the box and delete the file when you are done.
+
+- **On and off:** SET UP, SCREEN SET-UP, DISPLAY CUSTOM SETTING, last page, last row, MENU/OK. Kept over switching off, and with Fujifilm's firmware in between, in the build without the write lock [E]. While on, the row says how many were saved since the start, or NOT SAVED (no card, card full, three tries), or NO ANSWER: the card has been silent for 5 s; nothing more is saved until it answers or the camera is started anew.
+- **When:** once for each photo, on card 1 or 2 (a series is one record, up to 24 photos named; the file itself is always on card 1), and each time MENU/OK, Q or playback is opened from the shooting view (with playback it is written when that is left).
+- **Read it:** `python3 -I log/read_state.py XT2STATE.TXT [all]` says for each record first whether there were stripes, and if not, why.
+- **What:** time, build (last word of `ffboot.bin`), settings as the firmware's codes, DR as chosen and now, UltraTrack's state, `why` of `mods/highlight/`, both limits, age of the last count and shares, the shares in 64 zones, the last count, live view's means, what the stripes go by; the last 32 looks at rest and 16 others (each 40 ms; one like the last is kept every 250 ms) with both exposures, their difference, the sensor's mode and state; counts of each `why` for the last minute; numbers of the photos. About 3 KB, 9 KB at most. Of a photo's name only its digits.
+- **What belongs to a photo** is the last look at rest before the press, its `LOOK` line. The zone numbers, the counts and the settings stand once in a record, read at the moment `MADE` in its last line: with two quick photos those of the first. `read_state.py` says whose they are.
+- **After filming:** a film gives no record, and nothing is written while the camera films or still has pieces of a file to save.
+
+## How
+- **The setting** is the firmware's own, `0x2f9` (OVF_CUSTOM_MOVIE, for the optical finder of an X-Pro2): byte `0x191` of the settings, 1 from the factory, 0 is ticked. No menu of the X-T2 has it, nothing asks for it in the shooting view, the finder, menus, Q and playback [E]. Changed with the firmware's own function and stored by the firmware when it is switched off, as for its own boxes: nothing of ours writes flash. RESET puts it off [I].
+- **The row:** a 29th in the firmware's list, its place is the list's end mark (12 words), a longer list of values in ours; `ticked` is the only hook. Its text (message `0xc63`, unused) comes through the texts of `menu/`.
+- **The work** is done in the histogram's task (`0x86`, core 1), where `mods/zebra/` waits for messages: its wait goes through `log_receive`. Off: 3 bytes are read, then the firmware's wait: 25 instructions, not a byte written [U]. On: a look every 40 ms, 0.1 million instructions a second, and 25,000 to 112,000 for a text, below all that is urgent there [U].
+- **Which photos:** each slot has a driver of its own, code and memory, the second one `0x100000` higher [R]. The pictures to be saved are a ring of 0x600 places, `0x9ae7c0` behind the last and `0x9ae7c4` the next one, names from `0x98d200` each `0x58`; slot 2 `0xaae7c0`, `0xa8d200`. Behind it, `0x9ae7c8` and `0xaae7c8`, is a queue of 10 for the steps of files written piece by piece (film [I]): only looked at to keep quiet. A name counts only with a folder and a file number that are not 0; a step of 64 or more is a ring that was set back and gives nothing; 8 files at most in one look, the rest in the next.
+- **The card:** the firmware's functions for files, as in [the measuring build](../measure/README.md); its task for files opens, writes and closes, about 25 ms [E]. Asked for only when all pictures are saved, live view or a menu is there and it was so for 300 ms. A photo taken in these 25 ms waits for its turn at the card [I].
+- **Place:** code `0x36000`, state `0x38800`-`0x3b800` in the long file's free part ([room.md](room.md)).
+
+## Build and tests
+`MODS="iso highlight zebra log" LONG_FILE=1 all/build.sh [locked]`: only these four together. In the locked build the tick is gone after switching off, as all settings are.
+- `mods/log/test.c`; `tests/test_log.py` (the built code: off, menu, photos, series, failures, late answers, noise in all that it reads, no way to the flash; both cards and the ends of the rings, film, the camera's memory rights); `tests/test_read_state.py`, with a file from the emulated camera.
+- `all/try_log.py new|fat|full|none|out|many`, `all/try_log_raw.py` (stripes, then live view brighter than the photo, then a photo), `store/try_store.py log`.
+
+**Not tried on a camera:** a photo with a file on card 2, long series, film (the emulated X-T2 has one slot and records no film). Not seen anywhere: a card that is switched off between open and close.
+
+**Left as it is:** `LAST G` can be half of one count and half of the next; a record whose closing failed is written again, the reader leaves out the second one if they are the same.

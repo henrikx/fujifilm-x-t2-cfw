@@ -8,6 +8,7 @@ With ALL_BUILT=work/all (or another folder of all/build.sh) in front, our versio
 patches of before, each put in by itself: build arm/, afmode/ and menu/ first.
   ALL_BUILT=work/all emulator/python.sh store/try_store.py shooting      switched off straight from the shooting view, ours and the original
   ALL_BUILT=work/all-long emulator/python.sh store/try_store.py single        ULTRATRACK (AF-S), only with the long file: its byte stored, with Fuji's firmware in between, with C1 to C7, and out of range. After `make`
+  ALL_BUILT=work/all-highlight-zebra-log-long emulator/python.sh store/try_store.py log        the box SAVE LOG TO CARD, only with mods/log/: ticked, kept, with Fuji's firmware in between, unticked. After `make`
 Ends with the number of checks that failed. docs/stored-data.md
 """
 import hashlib, json, os, pickle, sys
@@ -294,6 +295,28 @@ def single():
         s = Run(f'single-{value:02x}', True, 'S', f); check(f'{s.name}: a normal start, no reset, nothing written', not s.log and byte(s)[0] == value, (s.log, byte(s))); is_(s, 0, value)
         if value == 0xff: pick(s, 'down down down'); is_(s, 1); off(s, f, 1)
 
+LOG = 0x191
+def log():
+    """The byte of SAVE LOG TO CARD (docs/card-log.md): 0 is ticked, 1 the factory's."""
+    first = load('body'); sym = files.symbols('mod-log')
+    def stored(f): return records.newest(f['flash'], 'settings')[1][records.MAIN + LOG]
+    def is_(s, value, ours=True):
+        n = []; s.stops[sym['run']] = lambda core: n.append(1); s.c.run(1000, s.stops); del s.stops[sym['run']]
+        now = [s.c.word(a + LOG, 'B') for a in (KEPT, 0x119287c, 0x1193fa0)]; check(f'{s.name}: {"off" if value else "on"}', now == [value] * 3 and bool(n) == (ours and not value), (now, len(n)))
+    def box(s):
+        s.keys('menu left down down down down down right down down right' + ' down' * 13 + ' right' + ' down' * 28 + ' menu'); s.c.screenshot(f'store-{s.name}-box'); s.keys('back back back'); s.c.half_press(); s.c.run(400, s.stops); s.c.half_press(False); s.c.run(9000, s.stops)
+    def off(s, old, value, was=None):
+        f = s.off()
+        if s.saved: saved(s.name, s, f)
+        else: check(f'{s.name}: nothing chosen, so no new record', bool(was) and records.newest(old['flash'], 'settings') == records.newest(f['flash'], 'settings'))
+        compare(s.name, old, f, MAY); check(f'{s.name}: stored', stored(f) == value, stored(f)); return f, s.saved or was
+    s = Run('log', True, 'S', first); at_start = s.state(); is_(s, 1); box(s); is_(s, 0); a, was = off(s, first, 0)
+    print('settings changed', [(hex(o), x, y) for o, (x, y) in enumerate(zip(at_start['settings'], was['settings'])) if x != y])
+    s = Run('log-again', True, 'S', a); same_start(s.name, s, was); is_(s, 0); b, was = off(s, a, 0, was)
+    s = Run('log-original', STOCK, 'S', b); same_start(s.name, s, was); is_(s, 0, False); s.keys('menu'); s.keys('right down menu down ' * 3); s.keys('back back'); c, was = off(s, b, 0)
+    s = Run('log-after-original', True, 'S', c); same_start(s.name, s, was); is_(s, 0); box(s); is_(s, 1); d, was = off(s, c, 1)
+    s = Run('log-off', True, 'S', d); same_start(s.name, s, was); is_(s, 1)
+
 if __name__ == '__main__':
-    {'single': single, 'make': make, 'starts': starts, 'damaged': damaged, 'shooting': shooting, 'control': control}[sys.argv[1]]()
+    {'log': log, 'single': single, 'make': make, 'starts': starts, 'damaged': damaged, 'shooting': shooting, 'control': control}[sys.argv[1]]()
     print('failed checks:', failed); sys.exit(bool(failed))
