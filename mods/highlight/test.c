@@ -150,19 +150,32 @@ int main(void)
                     CHECK(u.reg == own && !s.wrong && !s.sets && s.takes <= (delay > 1));       /* one under way may still come, its reader drops it */
                 }
     bright = 300;
-    /* a unit without effect: no result of ours, and after some tests an end of it */
-    start(&t, &u, F100, 1); u.delay = 0;
-    { struct seen all = { 0 };
-      for (int k = 0; k < 60; k++) { for (int q = 0; q < 64; q++) u.line[q] = F100; u.delay = 1; u.n += 0;
-          for (int i = 0; i < 20; i++) { for (int q = 0; q < 64; q++) u.line[q] = F100; s = play(&t, &u, 1, F100, 2894, 3, 7, &ms); all.sets += s.sets; all.takes += s.takes; all.wrong += s.wrong; } }
-      CHECK(all.takes == 0 && all.sets == FM_Highlight_TRIES && t.tries == FM_Highlight_TRIES && !all.wrong); }
+    /* a unit without effect: no result of ours, and after some tests a rest; longer from time to time, 64 s at most */
+    start(&t, &u, F100, 1);
+    { struct seen all = { 0 }; uint32_t set[64], sets = 0; const uint32_t begin = ms;
+      while (ms - begin < 400000) { for (int q = 0; q < 64; q++) u.line[q] = F100; s = play(&t, &u, 1, F100, 2894, 3, 7, &ms); all.takes += s.takes; all.wrong += s.wrong; if (s.sets && sets < 64) set[sets++] = ms - begin; }
+      CHECK(all.takes == 0 && !all.wrong && sets >= 9 * FM_Highlight_TRIES && sets <= 10 * FM_Highlight_TRIES);         /* pauses of 2, 4, 8, 16, 32, 64, 64 ... */
+      for (uint32_t k = 1; k < 9; k++) {
+          const uint32_t pause = set[3 * k] - set[3 * k - 1], least = 2000u << (k < 6 ? k - 1 : 5);
+          CHECK(pause >= least && pause < least + 1500);
+      }
+      CHECK(FM_Highlight_failed(&t) == FM_Highlight_NO_EFFECT);
+      /* then it works after all: found again, and after some good turns the next pause is the first one */
+      ms += 64000; start(&t, &u, F100, 1); t.fails = 6; t.why = FM_Highlight_NO_EFFECT; CHECK(FM_Highlight_failed(&t) == FM_Highlight_NO_EFFECT);
+      s = play(&t, &u, 100, F100, 2894, 3, 7, &ms); CHECK(s.takes && !FM_Highlight_failed(&t) && t.fails == 6);
+      s = play(&t, &u, 300, F100, 2894, 3, 7, &ms); CHECK(s.takes && !t.fails && !s.wrong); }
+    /* going from mode to mode does not give it more tests */
+    start(&t, &u, F100, 1);
+    { uint32_t sets = 0; const uint32_t begin = ms;
+      while (ms - begin < 200000) { for (int q = 0; q < 64; q++) u.line[q] = F100; s = play(&t, &u, 1, F100, 2894, 3, 7 + (ms - begin) / 900 % 2, &ms); sets += s.sets; CHECK(!s.wrong && !s.takes); }
+      CHECK(sets >= 12 && sets <= 24); }
     /* one that takes it in the middle of a picture: no word from it either */
     half = 1; start(&t, &u, F100, 1); s = play(&t, &u, 1200, F100, 2894, 3, 7, &ms); half = 0;
-    CHECK(s.takes == 0 && t.tries == FM_Highlight_TRIES && !s.wrong);
-    /* one that is slower than a test waits: nothing of it gets through, and no other test */
+    CHECK(s.takes == 0 && FM_Highlight_failed(&t) == FM_Highlight_NO_EFFECT && !s.wrong);
+    /* one that is slower than a test waits: nothing of it gets through, and no other test before the pause is over */
     for (uint32_t delay = 7; delay < 32; delay++) {
-        start(&t, &u, F100, delay); s = play(&t, &u, 1200, F100, 2894, 3, 7, &ms);
-        CHECK(!s.wrong && s.sets == 1 && !s.takes && t.tries == FM_Highlight_TRIES);
+        start(&t, &u, F100, delay); s = play(&t, &u, 100, F100, 2894, 3, 7, &ms); CHECK(!s.wrong && s.sets == 1 && !s.takes && t.tries == FM_Highlight_TRIES);
+        s = play(&t, &u, 11000, F100, 2894, 3, 7, &ms); CHECK(!s.wrong && s.sets <= 8 && !s.takes && FM_Highlight_failed(&t) == FM_Highlight_NO_EFFECT);
     }
     /* too dark: no test, however long; then light */
     for (uint32_t own = F400; own <= F100; own += F100 - F400) {
@@ -206,12 +219,35 @@ int main(void)
     start(&t, &u, F100, 2); play(&t, &u, 200, F100, 2894, 3, 7, &ms);
     while (!play(&t, &u, 1, F100, 2894, 3, 7, &ms).sets) ;
     u.reg = 2175; s = play(&t, &u, 4, 2175, 2894, 3, 7, &ms); CHECK(!s.backs && !s.takes && u.reg == 2175);
-    /* with everything counted a point can't be missing outside of a turn: handed on as it was kept, and never again */
-    start(&t, &u, F100, 1); play(&t, &u, 200, F100, 2894, 3, 7, &ms);
-    while (play(&t, &u, 1, F100, 2894, 3, 7, &ms), t.open || !t.rest) ;
-    for (int k = 0; k < 64; k++) u.line[k] = 2894;
-    s = play(&t, &u, 1, F100, 2894, 3, 7, &ms); CHECK(s.replaced == 1 && !s.wrong && t.fault);
-    s = play(&t, &u, 300, F100, 2894, 3, 7, &ms); CHECK(!s.sets);
+    /* with everything counted a point can't be missing outside of a turn. One such result: handed on as it was kept, and no fault; two of them: ours stays away for a while, then all is found anew */
+#define AT_REST() do { start(&t, &u, F100, 1); play(&t, &u, 200, F100, 2894, 3, 7, &ms); while (play(&t, &u, 1, F100, 2894, 3, 7, &ms), t.open || !t.rest) ; } while (0)
+#define ODD_ONE() do { for (int k = 0; k < 64; k++) u.line[k] = 2894; s = play(&t, &u, 1, F100, 2894, 3, 7, &ms); for (int k = 0; k < 64; k++) u.line[k] = F100; } while (0)
+    AT_REST(); ODD_ONE(); CHECK(s.replaced == 1 && !s.wrong && !t.fault);
+    s = play(&t, &u, 300, F100, 2894, 3, 7, &ms); CHECK(s.takes > 8 && !s.tests && !t.fault);
+    ODD_ONE(); CHECK(!t.fault);
+    AT_REST(); ODD_ONE(); play(&t, &u, 20, F100, 2894, 3, 7, &ms); while (t.open) play(&t, &u, 1, F100, 2894, 3, 7, &ms);
+    ODD_ONE(); CHECK(s.replaced == 1 && !s.wrong && t.fault && FM_Highlight_failed(&t) == FM_Highlight_FAULT);
+    s = play(&t, &u, 2000 / 18, F100, 2894, 3, 7, &ms); CHECK(!s.sets && !s.wrong);
+    s = play(&t, &u, 60, F100, 2894, 3, 7, &ms); CHECK(s.tests == 1 && !s.wrong && t.delay == 1 && !FM_Highlight_failed(&t) && s.takes);
+    s = play(&t, &u, 300, F100, 2894, 3, 7, &ms); CHECK(s.takes > 8 && !t.fails);
+    /* a fault that comes back each time: the pauses grow, and hardly anything is written. What is missing for good is not ours: after a second nothing is replaced any more */
+    AT_REST();
+    { uint32_t sets = 0, replaced = 0; const uint32_t begin = ms;
+      while (ms - begin < 300000) {
+          if (!t.open && t.delay) { ODD_ONE(); replaced += s.replaced; } else s = play(&t, &u, 1, F100, 2894, 3, 7, &ms);
+          sets += s.sets;
+      }
+      CHECK(t.fails == FM_Highlight_LONGER && sets <= 20 && replaced <= 10 * 60); }
+    /* the first results after a press, a menu or another mode are half made ones: no fault, however many, and as they are without us */
+    for (int what = 0; what < 3; what++)
+        for (int n = 1; n <= FM_Highlight_LATEST; n++) {
+            AT_REST(); const uint32_t form = what == 2 ? 8 : 7;
+            if (what == 0) ms += 3000;
+            if (what == 1) { ms += 200; t.calm = 0; }           /* a short one: whoever calls has left out results without use */
+            for (int k = 0; k < n; k++) { for (int q = 0; q < 64; q++) u.line[q] = 2894; s = play(&t, &u, 1, F100, 2894, 3, form, &ms); CHECK(!s.replaced && !s.sets); }
+            for (int q = 0; q < 64; q++) u.line[q] = F100;
+            s = play(&t, &u, 100, F100, 2894, 3, form, &ms); CHECK(!t.fault && !s.wrong && s.takes);
+        }
 
     /* the test: too dark; only some zones */
     static struct numbers a, b;

@@ -1,7 +1,7 @@
 /* Places in our long file (docs/room.md): code and memory both in the file, in front of mods/zebra/, near the end of the follower's region. The working memory is full; this part of the file is written and
    read as that is (the same rights and caches), and what is not filled is 0 when the camera starts. */
-CODE = 0x36000;     CODE_END = 0x3b800;
-STATE = 0x38800;    STATE_END = 0x3b800;
+CODE = 0x35000;     CODE_END = 0x3b000;
+STATE = 0x38000;    STATE_END = 0x3b000;
 BUILD_SUM = 0x3fffc;                            /* the last word of the long file, which makes its sum right (all/files.py): another one in each build. Only read */
 SECTIONS
 {

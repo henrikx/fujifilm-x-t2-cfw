@@ -27,6 +27,8 @@
     "LIVE_FIRST": {"is": 3, "what": ""},
     "LIVE_HELD": {"is": 5, "what": "from here to the last: half pressed or AF-ON held, screen and viewfinder, with SHUTTER AF off and with UltraTrack too (seen in the emulator)"},
     "LIVE_LAST": {"is": 8, "what": ""},
+    "LIVE_CHANGES": {"is": 2, "what": "on its way from one of the states to the next, such as when a button is pressed or let go: 80 to 100 ms on the camera (its log of 2026-12-29), a moment in the emulator"},
+    "LIVE_AWAY": {"is": "0x8202", "what": "a bit for each state in which it is away for a photo or a series: 1, 9 and 15; 230 to 280 ms on the camera, with 2 behind them"},
     "FILM": {"is": "0x1cfb269", "what": "byte, 1: the drive dial is at film"},
     "INFORMATION": {"is": "0x1cfb273", "what": "byte: 0 the picture fills the screen, 2 only information is shown, others are smaller or two pictures"},
     "OTHER_VIEW": {"is": "0x1cfb274", "what": "byte, not 0: another source than live view is shown"},

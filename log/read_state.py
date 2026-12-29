@@ -9,7 +9,7 @@ import re, sys
 BEGIN = b'XT2 STATE '
 LOOK = 'ms why darker ago photo_iso photo_time photo_aperture live_iso live_time live_aperture mode live flags'.split()
 REASONS = ['', 'live view was brighter than the photo to come, and has full points: they say nothing about the photo then', 'our limit in the statistics unit has no effect, or too late', 'the camera chooses the dynamic range itself (DR AUTO)',
-           'the aperture of the photo can\'t be compared with live view\'s', 'something was not as it has to be; off until the camera is started anew', 'live view was more than 5 stops darker than the photo', 'an ISO at which we don\'t know how the raw file is exposed',
+           'the aperture of the photo can\'t be compared with live view\'s', 'something was not as it has to be: the counts stay away for a while', 'live view was more than 5 stops darker than the photo', 'an ISO at which we don\'t know how the raw file is exposed',
            'no count for 2 s: light that changes all the time, or no exposure for the photo', 'too dark to try our limit']      # mods/highlight/highlight.h
 SHORT = ['could say', 'live view brighter', 'no effect', 'DR AUTO', 'aperture', 'fault', 'live view darker', 'ISO', 'no count', 'dark']
 RANGES = {0: 'AUTO', 1: '100', 2: '200', 3: '400'}
@@ -108,6 +108,20 @@ def whose(r):
     if not late and not early: return []
     return [f'  zone numbers: only of photo {", ".join(map(name, right))}' if right else f'  zone numbers: from before photo {name(late[0])}']
 
+def failed(r):
+    """What was not as it has to be in the statistics unit's results, if anything was. Not in a file from before 2026-12-29: there a fault stayed until the camera was started anew."""
+    f = r.get('failed')
+    if not f: return ['  a build of before 2026-12-29: that fault stays until the camera is started anew'] if r['count']['FAULT'] else []
+    f = {k: f.get(k) or 0 for k in ('FAULTS', 'ODD', 'FAILS', 'AWAY')}
+    def one(name, o):
+        o = {k: '?' if o.get(k) is None else o[k] for k in ('R', 'G', 'B', 'MS', 'LIMIT', 'MODE', 'WIDE', 'HIGH', 'CALM', 'GAP')}
+        where = ', '.join(f'{o[c]} of 64 zones in {n}' for c, n in zip('RGB', ('red', 'green', 'blue')) if o[c])
+        return f'  {name} {"?" if o["MS"] == "?" else format(-o["MS"] / 1000, ".1f")} s before the end of the record: points missing in {where or "no zone"} at limit {o["LIMIT"]}; sensor mode {o["MODE"]}, zones {o["WIDE"]} x {o["HIGH"]}; all was well for {o["CALM"]} results before it; {o["GAP"]} ms after the last one'
+    if not f['FAULTS'] and not f['ODD'] and not f['FAILS']: return ['  no result of the unit was odd since the start']
+    out = [f'  since the start: {f["ODD"]} odd results (points missing at the camera\'s own limit), {f["FAULTS"]} faults; failures in a row {f["FAILS"]}, the counts {"stay away just now" if f["AWAY"] else "are on"}']
+    names = [('first', 'the first fault'), ('fault', 'the last fault'), ('odd', 'the last odd result')]
+    return out + [one(name, r[k]) for k, name in names if k in r and not (k == 'fault' and f['FAULTS'] == 1)]
+
 def show(r, whole=False):
     c, s, n, u = r['clock'], r['set'], r['count'], r['ultra']; e = r['event'][0] if r['event'] else None
     at = f'20{c["Y"]:02}-{c["M"]:02}-{c["D"]:02} {c["H"]:02}:{c["MIN"]:02}:{c["S"]:02}'
@@ -123,6 +137,7 @@ def show(r, whole=False):
     out.append(f'  limit: the camera\'s {n["OWN"]}, ours {n["OURS"]}; last count {ago(n["COUNTED"])}, last shares {ago(n["GIVEN"])}; tests without effect {n["TRIES"]}, fault {n["FAULT"]}; stripes: rule {r["zebra"]["BY"]}, INFO {r["zebra"]["INFO"]}, VIEW {r["zebra"]["VIEW"]}')
     if any(r['last']): out.append(f'  last count, green, zones (column.row) with full points: {zones(r["last"])}, up to {max(r["last"]) / 100:.1f} %')
     out.append(f'  live view\'s brightest zone: mean {max(r["mean"])} of 4095')
+    out += failed(r)
     looks = sum(x['looks'] for x in r['span'])
     if looks:
         of = [sum(x['why'][w] for x in r['span']) for w in range(10)]; d = [y for x in r['span'] for y in x['darker'] if y is not None]

@@ -54,7 +54,7 @@ podman run --rm --network none --security-opt label=disable -e MODS="$mods" -e B
     case "$m $MODS " in
       zebra*" log "*) log=$(sed -n "s/^CODE = \(0x[0-9a-f]*\);.*/\1/p" /src/mods/log/ours.ld); sed -i "s/^#define RECEIVE .*/#define RECEIVE $log/" $made/facts.h; grep -q "^#define RECEIVE $log" $made/facts.h;;      # it waits through the log
       log*) of() { for n in $3; do a=$(sed -n "s/^\([0-9a-f]*\) . $n$/0x\1/p" /out/$2.sym); [ $(echo $a | wc -w) = 1 ]; seen="$seen -Wl,--defsym=$1_$n=$a"; done; }          # what it reads of the others
-            of H mod-highlight "plan fresh kept given turns marks"; of Z mod-zebra "able_then ours want_by held_ms"; of U follower shared; seen="$seen $(sed -n "s/^\(0*\)\([0-9a-f]*\) . hook_text$/-Wl,--defsym=hook_text=0x\2/p" /out/menu.sym)";;
+            of H mod-highlight "plan fresh kept given turns marks odds"; of Z mod-zebra "able_then ours want_by held_ms"; of U follower shared; seen="$seen $(sed -n "s/^\(0*\)\([0-9a-f]*\) . hook_text$/-Wl,--defsym=hook_text=0x\2/p" /out/menu.sym)";;
     esac
     link mod-$m /src/mods/$m/ours.ld -mcpu=cortex-a7 -Os $counts $seen -I$made -I/src/mods/$m $made/hooks.S /src/mods/$m/$m.c /src/mods/$m/ours.c
   done

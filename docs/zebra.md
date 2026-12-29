@@ -13,7 +13,7 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 |---|---|
 | JPEG only | **strong:** this is white in the JPEG |
 | RAW, or RAW + JPEG | **strong:** this will be full in the raw file, by the sensor's own counts |
-| RAW, or RAW + JPEG, while a half press or AF-ON is held, and where live view is brighter than the raw file will be (often at DR200 and DR400) or its aperture can't be compared with the photo's | **faint:** nobody can say what will be full in the raw file just now; this is white in the JPEG |
+| RAW, or RAW + JPEG, while a half press or AF-ON is held, and where live view is brighter than the raw file will be (often at DR200 and DR400) or its aperture can't be compared with the photo's, or our counting has failed and is tried again soon | **faint:** nobody can say what will be full in the raw file just now; this is white in the JPEG |
 | RAW, or RAW + JPEG, and nothing can be said for another reason | no stripes, and **Fujifilm's own blinking**, so that silence is not taken for "safe" |
 
 - With the setting OFF there is neither, as always. If our part stays away for half a second, Fujifilm's blinking is back in full.
@@ -50,12 +50,13 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 | JPEG only, held or not | not asked | strong, by brightness: the shown picture from 253 of 255 on, not any more below 250 | off |
 | RAW, RAW + JPEG | at most 2 s old, and from after the last press | strong, in each of 8 x 8 zones as many blocks as were counted and a tenth more, the brightest first (`FM_Zebra_full`) | off |
 | RAW, RAW + JPEG, while a press is held, and after it until there is a count, at most 2 s | not asked | faint, by brightness | off |
-| RAW, RAW + JPEG | older; in the last 2 s live view was the brighter one, or its aperture could not be compared with the photo's (`brighter`) | faint, by brightness | off |
+| RAW, RAW + JPEG | older; in the last 2 s live view was the brighter one, its aperture could not be compared with the photo's, or our limit failed (`brighter`) | faint, by brightness | off |
 | RAW, RAW + JPEG | older, or nothing can be said | none | on |
 
-- **When nothing can be said:** DR AUTO, ISO outside 200-12800, a fault, a limit without effect: at once. No count (too dark, live view more than 5 stops darker, light or exposure that keeps moving): when the last count is 2 s old. So a turn of a dial changes nothing.
+- **When nothing can be said:** DR AUTO, ISO outside 200-12800: at once. A fault or a limit without effect passes ([highlight-warning.md](highlight-warning.md), "When it fails"), so it is faint stripes until then. No count (too dark, live view more than 5 stops darker, light or exposure that keeps moving): when the last count is 2 s old. So a turn of a dial changes nothing.
 - **A press is held:** `0x1cfb164` is 5 or 6 in AF-C, 7 or 8 in AF-S, 15 to 105 ms after the press. The same for half press, AF-ON and both, screen and viewfinder, with SHUTTER AF off for AF-C and with UltraTrack [E]; only read. The zones of the statistics are 8 x 8 points then and nothing can be counted.
 - **A photo or a series:** no stripes while live view is away, then the JPEG's, faint, until there is a count [U]. After a menu or playback the alert blinks until there is a count.
+- **While live view changes** Fujifilm's paint flashed at each press [C]: it was let through for the 80 to 100 ms of the change, and until the next look came. **Now it stays off for at most 0.5 s after the last look at a picture**; the longest change that was measured, at a photo, is 280 ms. After that it is as without us. Only if there were stripes, or it was known that none are needed, before it: with DR AUTO it goes on blinking. At a press our stripes stay where they are, for a photo they go. After a photo or a series, however long, the 0.5 s begin when live view is back. Shown in the emulator (`emulator/zebra.py HELDFLASH`: before, the paint was in 38 to 97 of some 420 pictures, now in none) and by the tests; **not reported back from a camera yet.**
 - **At the limit where live view becomes the brighter one** a count is kept for its 2 s, and a new count is taken at once, so strong stripes stay for at least 2 s. If the exposure jumps by more than one step (0.14 stop) from each few results to the next, nothing is counted: it blinks after 2 s.
 - **Two cases with neither stripe nor blinking.** From dark to bright at DR200 or DR400, if the last count said "nothing full": up to 2 s. And one colour full alone (a red lamp at DR400, or while a press is held): the faint stripes only look at the brightness, and red alone never comes to 253.
 - From one strength or rule to the other the new stripes take the place of the old, so there always are some. To another size or shape, or to none, all are taken away first.
@@ -102,11 +103,12 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 
 ## How it was shown
 - `mods/zebra/test.c`, `tests/test_zebra.py`: the logic, and the built code with the camera's memory rights: every point of the layer against a second reckoning, bad pointers and sizes, a layer drawn anew in the middle of a look, messages at any pace, HDMI beside the screen, random runs. It writes to its own memory and the layer, nowhere else.
-- `emulator/zebra.py SCREEN|FINDER|WIDE|FILM|MENU|RGB|RAW|RAWFINDER|RAWLENS|HELD|HELDFINDER|SCENE`: the whole camera from the card files; each ends with the flash as it was. The emulated sensor counts nothing, so its counts are made up there.
+- `emulator/zebra.py SCREEN|FINDER|WIDE|FILM|MENU|RGB|RAW|RAWFINDER|RAWLENS|HELD|HELDFINDER|HELDFLASH|SCENE`: the whole camera from the card files; each ends with the flash as it was. The emulated sensor counts nothing, so its counts are made up there.
 - The emulator's exposure hunts between two values for ever, so white and stripes come and go in idle there. Half pressed it stands still, and so do the stripes.
 
 ## Not proven
-1. The times above, next to UltraTrack, in Boost.
-2. That the display mixes our cover exactly as it does Fujifilm's 86 of 255.
-3. That the live picture's brightness picks the right points in a zone.
-4. That the picture is not read while it is half filled: the edge of a stripe may then be one picture old. It harms nothing.
+1. On a camera: that Fujifilm's paint no longer flashes at a press of AF-ON, and stripes over a long time at f/8.
+2. The times above, next to UltraTrack, in Boost.
+3. That the display mixes our cover exactly as it does Fujifilm's 86 of 255.
+4. That the live picture's brightness picks the right points in a zone.
+5. That the picture is not read while it is half filled: the edge of a stripe may then be one picture old. It harms nothing.

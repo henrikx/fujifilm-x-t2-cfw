@@ -18,22 +18,23 @@ enum { INK = 0x01020180,        /* half covering, 0x80 of 0xff, and nearly black
        MOST = 400,              /* stripes, each in a pair of rows, laid or taken away in a slice, */
        MOST_AT_ONCE = 1100,     /* and when the layer was drawn anew. A larger white area gets fewer stripes, so that none of them goes out then. docs/zebra.md has the reckoning */
        AT_LAST = 1800,          /* a viewfinder that is all white has 1,364 of them, each 16th stripe; and one more for each pair of rows in the faint ink */
-       ALIVE = 500, LINE = 64,  /* ms: if the looks stay away so long the camera's own alert is back; bytes of a line of the cache */
+       ALIVE = 500, LINE = 64,  /* ms: if the looks stay away so long, or live view is not back after a press or a photo, the camera's own alert is; bytes of a line of the cache */
        ELSEWHERE = 2000 };      /* ms: so long after a layer for HDMI was shown the one of the screen is left alone; both come one after the other then */
 
 struct bits { uint32_t pair[FM_Zebra_PAIRS][FM_Zebra_WORDS]; };
 
 /* By what the stripes go. JPEG, only that is recorded: where the shown picture is white. RAW, such a file is recorded: where it will be full, by the counts of mods/highlight/. SOFT, a RAW file, but it can't
    be judged, as a press is held or live view is the brighter one: where the shown picture is white, in the faint ink. UNKNOWN: a RAW file, and no count for another reason; then no stripes, and the
-   camera's own alert blinks, so that no stripe never looks like "safe". */
-enum { UNKNOWN, JPEG, RAW, SOFT };
+   camera's own alert blinks, so that no stripe never looks like "safe".
+   Not a rule, but why there is none just now: live view goes from one state to another, as when a button is pressed or let go (CHANGING), or is away for a photo (AWAY). The two lowest bits are 0. */
+enum { UNKNOWN, JPEG, RAW, SOFT, CHANGING, AWAY = 8 };
 static const uint32_t inks[2] = { INK, FAINT };
 #ifdef COUNTS                                   /* all/build.sh: the first thing in the memory of mods/highlight/, if that is in the file */
 static const struct FM_Highlight_Given *const given = (const struct FM_Highlight_Given *)COUNTS;
 #endif
 
 static struct bits want;                        /* this and the next lines, to last[]: the looks' */
-static uint32_t want_wide, thin, looked, able_then, seen[2];            /* want_wide, 0: want[] is not to be used; seen: the count of `anew` they know */
+static uint32_t want_wide, thin, looked, awake, able_then, seen[2];            /* want_wide, 0: want[] is not to be used; looked: when stripes were looked for last, awake: when a look began, whatever it found; able_then: what able() gave then, 0 as long as nothing was found since it had no answer; seen: the count of `anew` they know */
 static struct FM_Zebra_Screen now;              /* what want[] was made for */
 static uint32_t inside;                         /* 1, 2: the buffer they work on; 0: none */
 static uint32_t want_by;                        /* JPEG, RAW or SOFT */
@@ -79,20 +80,24 @@ static uint32_t rule(uint32_t live)
 static void remember(void)
 {
     const uint32_t live = AT(uint8_t, STATE_LIVE);
-    if (!AT(uint8_t, ALERT_WISH) || AT(uint8_t, MENU_OPEN) || AT(uint8_t, FILM))
+    if ((live >= LIVE_FIRST && live <= LIVE_LAST && !AT(uint8_t, ALERT_WISH)) || AT(uint8_t, MENU_OPEN) || AT(uint8_t, FILM))
         SHARED(held_ms) = 0;
     else if (held(live) || ((live < LIVE_FIRST || live > LIVE_LAST) && young(held_ms)))
         SHARED(held_ms) = clock_ms() | 1;
 }
 
-/* Does the camera's own alert have a place now, do we know where the picture is and what to go by? Gives rule(). Otherwise, UNKNOWN, all is as without us. */
+/* Does the camera's own alert have a place now, do we know where the picture is and what to go by? Gives rule(). Otherwise all is as without us: UNKNOWN, at once; CHANGING and AWAY, after ALIVE. */
 static uint32_t able(struct FM_Zebra_Screen *s, const uint8_t **picture, uint32_t *pitch)
 {
     static const uint32_t painted[3] = { PAINTED_00, PAINTED_20, PAINTED_40 };
     const uint32_t live = AT(uint8_t, STATE_LIVE), mode = AT(uint8_t, MODE);
-    if (!AT(uint8_t, ALERT_WISH) || AT(uint8_t, MENU_OPEN) || AT(uint8_t, FILM) || AT(uint8_t, INFORMATION) || AT(uint8_t, OTHER_VIEW))
+    if (AT(uint8_t, MENU_OPEN) || AT(uint8_t, FILM) || AT(uint8_t, INFORMATION) || AT(uint8_t, OTHER_VIEW))
         return 0;
-    if (live < LIVE_FIRST || live > LIVE_LAST || mode >= 96 || !(painted[mode / 32] >> mode % 32 & 1))
+    if (live == LIVE_CHANGES)
+        return CHANGING;
+    if (live < 32 && LIVE_AWAY >> live & 1)                             /* ALERT_WISH may be 0 then, and is 1 again when live view is back */
+        return AWAY;
+    if (!AT(uint8_t, ALERT_WISH) || live < LIVE_FIRST || live > LIVE_LAST || mode >= 96 || !(painted[mode / 32] >> mode % 32 & 1))
         return 0;
     const int32_t left = AT(uint16_t, SHOWN + SHOWN_LEFT), top = AT(uint16_t, SHOWN + SHOWN_LEFT + 2), w = AT(uint16_t, SHOWN + SHOWN_LEFT + 4), h = AT(uint16_t, SHOWN + SHOWN_LEFT + 6);
     const int32_t x = left - AT(uint16_t, SHOWN + SHOWN_AT), y = top - AT(uint16_t, SHOWN + SHOWN_AT + 2), pitch_points = AT(uint16_t, SHOWN + SHOWN_PITCH);
@@ -100,10 +105,10 @@ static uint32_t able(struct FM_Zebra_Screen *s, const uint8_t **picture, uint32_
     s->wide = (int32_t)SHARED(wide), s->high = (int32_t)SHARED(high);
     s->left = left, s->top = top, s->right = left + w, s->bottom = top + h;
     if (w < 64 || h < 64 || s->right > s->wide || s->bottom > s->high || x < 0 || y < 0 || x & 1 || x + w > pitch_points || pitch_points > s->wide || at & 3 || at < PICTURES || at >= PICTURES_END)
-        return 0;
+        return CHANGING;
     const uint32_t from = at + (uint32_t)(y * pitch_points + x) * 2;
     if (from + (uint32_t)(h * pitch_points) * 2 > PICTURES_END)
-        return 0;
+        return CHANGING;
     *picture = (const uint8_t *)from;
     *pitch = (uint32_t)pitch_points * 2;
     return rule(live);
@@ -208,6 +213,7 @@ static uint32_t look(void)
     uint32_t pitch = 0, room = MOST, wait = STEP, spent = 0, lay[FM_Zebra_WORDS];
     const uint32_t buffer = SHARED(front);
     remember();
+    SHARED(awake) = clock_ms();
     if (!buffer)
         return SHARED(ours) ? STEP : ASLEEP;
     SHARED(inside) = buffer;
@@ -229,7 +235,13 @@ static uint32_t look(void)
             FM_Zebra_paint(layer_of(buffer), &s, (int32_t)last[buffer - 1], lay, half, inks);
         }
     }
-    uint32_t by = able(&s, &picture, &pitch), busy = 0;
+    const uint32_t how = able(&s, &picture, &pitch);
+    if (how == CHANGING && able_then && awake - looked < ALIVE) {       /* the stripes stay as they are, else they would flicker with each press */
+        BARRIER();
+        SHARED(inside) = 0;
+        return STEP;
+    }
+    uint32_t by = how <= SOFT ? how : UNKNOWN, busy = 0;
     if (!by || want_wide != (uint32_t)s.wide || !same(&s, &now)) {      /* first all of the old is taken away, wherever it is */
         busy = (uint32_t)anything(buffer);
         if (want_wide) {
@@ -298,10 +310,11 @@ static uint32_t look(void)
     }
     BARRIER();
     SHARED(inside) = 0;
-    if (by)
+    if (by || (how == AWAY && able_then))                               /* an exposure may take any time, and a series too: what comes after it has all of ALIVE */
         SHARED(looked) = clock_ms();
-    SHARED(able_then) = by;
-    return by || busy ? wait : young(held_ms) ? STEP : ASLEEP;          /* a photo is taken: soon there is live view again */
+    if (by || able_then)                                                /* also while old stripes are taken away: then new ones come */
+        SHARED(able_then) = how;
+    return by || busy ? wait : (able_then && awake - looked < ALIVE) || young(held_ms) ? STEP : ASLEEP;          /* a photo is taken: soon there is live view again */
 }
 
 /* The task sleeps as before, but wakes up now and then for us. A message of the camera's own goes on at once, and comes five times a second while the RGB histogram is shown: what is due is due
@@ -344,7 +357,10 @@ int on_layer(uint32_t which, const uint16_t *size, uint32_t buffer)
         uint32_t pitch, done = 0, lay[FM_Zebra_WORDS];
         const uint32_t less = SHARED(thin), ink = SHARED(faint);
         none(&have[number - 1].pair[0][0], sizeof have[0] / 4);
-        if (SHARED(want_wide) == w && SHARED(able_then) && ms - SHARED(looked) < ALIVE && able(&s, &picture, &pitch) && same(&s, &now))
+        uint32_t how = SHARED(want_wide) == w && SHARED(able_then) && ms - SHARED(looked) < ALIVE ? able(&s, &picture, &pitch) : UNKNOWN;
+        if (how == CHANGING)
+            s = now;                                                    /* where they were */
+        if (how && how != AWAY && same(&s, &now))
             for (int32_t pair = s.top / 2; 2 * pair < s.bottom && done < AT_LAST; pair++) {
                 const uint32_t *const known_row = want.pair[pair];
                 if (!(known_row[0] | known_row[1] | known_row[2] | known_row[3] | known_row[4]))
@@ -359,14 +375,18 @@ int on_layer(uint32_t which, const uint16_t *size, uint32_t buffer)
     return 0;
 }
 
-/* Our stripes in place of the camera's paint, never both; without us, or if our looks stay away, it blinks as ever. */
+/* Our stripes in place of the camera's paint, never both; without us, or if our looks stay away, it blinks as ever. While live view changes, or is away for a photo, there is nothing to look at: the paint
+   stays off then, but not longer than ALIVE after the last look at a picture or, as long as the looks go on, after the photo. */
 static uint32_t blink(uint32_t wish)
 {
     const uint32_t paint = CALL(BLINK, uint32_t, uint32_t)(wish);
     struct FM_Zebra_Screen s;
     const uint8_t *picture;
     uint32_t pitch;
-    return paint && SHARED(ours) && SHARED(able_then) && clock_ms() - SHARED(looked) < ALIVE && able(&s, &picture, &pitch) ? 0 : paint;
+    if (!paint || !SHARED(ours) || !SHARED(able_then))
+        return paint;
+    const uint32_t how = able(&s, &picture, &pitch);
+    return how && clock_ms() - (how <= SOFT ? SHARED(awake) : SHARED(looked)) < ALIVE ? 0 : paint;
 }
 
 uint32_t on_blink(uint32_t wish) { return blink(wish); }

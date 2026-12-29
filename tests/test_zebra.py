@@ -191,12 +191,49 @@ def test_stripes_only_where_they_should_be(view):
     c.light(disk); assert c.uc.mem_read(c.at, 0x180000) == before             # the picture was only read
 
 @pytest.mark.parametrize('raw', (0, 1))
-@pytest.mark.parametrize('what', ('ALERT_WISH 0', 'MENU_OPEN 1', 'FILM 1', 'INFORMATION 2', 'INFORMATION 1', 'OTHER_VIEW 1', 'STATE_LIVE 1', 'STATE_LIVE 11', 'STATE_LIVE 14', 'MODE 255', 'MODE 9'))
+@pytest.mark.parametrize('what', ('ALERT_WISH 0', 'MENU_OPEN 1', 'FILM 1', 'INFORMATION 2', 'INFORMATION 1', 'OTHER_VIEW 1', 'STATE_LIVE 0', 'STATE_LIVE 10', 'STATE_LIVE 11', 'STATE_LIVE 14', 'STATE_LIVE 255', 'MODE 255', 'MODE 9'))
 def test_everything_else_is_as_without_us(what, raw):
     c = Camera(); c.raw(raw); c.give(np.full((3, 8, 8), .3)); c.light(disk); c.draw(); c.look(16); assert not c.clean() and c.run('on_blink', 1) == 0 and c.run('on_blink_again', 1) == 0
     name, v = what.split(); c.byte(name, int(v))
     assert c.run('on_blink', 1) == 1                                        # at once, not after the next look
     c.look(16); assert c.clean() and c.waits[-1] == 250; c.draw(); assert c.clean() and c.run('on_blink', 1) == 1
+
+@pytest.mark.parametrize('raw', (0, 1))
+@pytest.mark.parametrize('what', ('STATE_LIVE 2', 'STATE_LIVE 1', 'STATE_LIVE 9', 'STATE_LIVE 15', 'place'))
+def test_the_cameras_paint_does_not_flash_while_live_view_changes(what, raw):
+    """For a moment of a press, of letting go or of a photo nobody knows where the picture is. The paint stays off then, at every look and between them; after half a second at most all is as without us, and at once if something else comes in. Away for a photo it may take as long as the exposure does, while the looks go on."""
+    name, _, v = what.partition(' '); share = np.zeros((3, 8, 8)); share[1, 3, 3] = .1
+    def go(on): c.byte(name, int(v) if on else dict(STATE_LIVE=6, MODE=0)[name]) if v else c.picture(V['PICTURES'] if not on else 0)
+    def blinks(): return c.run('on_blink', 1), c.run('on_blink_again', 1)
+    for ms in 105, 280, 3000:
+        for sleeps in 0, 1:
+            c = Camera(); c.raw(raw); c.give(share); c.light(disk); c.draw(); c.look(16); there = c.layer(); assert c.word(LAYERS[c.shown - 1]) in (0, *c.texts); go(1); at = c.ms
+            away = what in ('STATE_LIVE 1', 'STATE_LIVE 9', 'STATE_LIVE 15')
+            while c.ms < at + ms:
+                if sleeps: c.ms += 15                                       # the looks are held up: whoever asks gets the same answer
+                else: c.look(1)
+                early = c.ms - at < 470 or away and not sleeps; assert blinks() == (0, 0) if early else c.ms - at < 510 or blinks() == (1, 1), c.ms - at
+                if early and not away and not sleeps: assert c.layer() == there; c.draw(); there = c.layer(); assert not c.clean()      # and our stripes don't flicker, with a new layer neither
+                if c.ms - at > 100 and away and not sleeps: assert c.clean(); c.draw(); assert c.clean()
+            go(0); c.byte('STATE_LIVE', 6)
+            if not sleeps: assert ms > 460 and not away or blinks() == (0, 0); c.look(3); assert blinks() == (0, 0); c.look(30); assert c.layer() == c.should(disk, ink=FAINT if raw else INK)
+    for other in 'MENU_OPEN 1', 'FILM 1', 'INFORMATION 2', 'OTHER_VIEW 1', 'STATE_LIVE 11':
+        c = Camera(); c.raw(raw); c.give(share); c.light(disk); c.draw(); c.look(16); go(1); c.look(1); assert blinks() == (0, 0); n, v2 = other.split(); c.byte(n, int(v2)); assert blinks() == (1, 1); c.look(16); assert c.clean() and blinks() == (1, 1)
+
+@pytest.mark.parametrize('looks', (2, 60, 400))
+def test_no_paint_after_a_photo_or_a_long_exposure(looks):
+    """In the emulator live view is told that the alert is off while it is away. That is not the photographer's choice."""
+    c = Held(); c.look(30); c.byte('STATE_LIVE', 8); c.look(20)
+    for _ in range(3):                                                      # alone, or a series: 2 is the last of each, for 100 ms on the camera
+        for live in 15, 1, 9, 2:
+            c.byte('STATE_LIVE', live); c.byte('ALERT_WISH', live == 15)
+            for _ in range(min(looks, 10) if live == 2 else looks): assert c.run('on_blink', 1) == 0, (live, c.ms); c.look(1); assert c.run('on_blink', 1) == 0, (live, c.ms)
+    c.byte('STATE_LIVE', 4); c.byte('ALERT_WISH', 1); assert c.run('on_blink', 1) == 0; seen = c.go_on(1000, draw=0); assert 'blinks' not in seen and seen[-1] == 'faint'
+    c.byte('ALERT_WISH', 0); assert c.run('on_blink', 1) == 1; c.look(30); assert c.clean()
+
+def test_nothing_known_is_not_covered_by_a_change():
+    """With DR AUTO the alert blinks. A change of live view does not stop it, and when the last count grows old in one it is back."""
+    c = Held(); c.give(None); c.look(30); assert c.run('on_blink', 1) == 1; c.byte('STATE_LIVE', 2); c.look(3); assert c.run('on_blink', 1) == 1; c.byte('STATE_LIVE', 4); c.look(3); assert c.run('on_blink', 1) == 1
 
 def test_the_cameras_alert_is_back_when_the_looks_stay_away():
     c = Camera(); c.light(disk); assert c.run('on_blink', 1) == 1; c.draw(); assert c.run('on_blink', 1) == 1; c.look(2); assert c.run('on_blink', 1) == 0
@@ -209,7 +246,7 @@ BAD = [(0, REAR[3:]), (1, REAR[3:]), (0xa7d6002, REAR[3:]), (0x3d9ce000, REAR[3:
 @pytest.mark.parametrize('at, geometry', BAD)
 def test_places_that_make_no_sense(at, geometry):
     c = Camera(); c.light(disk); c.picture(at, geometry); c.draw(); c.look(12); assert c.clean() and c.run('on_blink', 1) == 1
-    c.picture(V['PICTURES']); c.look(12); assert c.layer() == c.should(disk); c.picture(at, geometry); c.look(12); assert c.clean()
+    c.picture(V['PICTURES']); c.look(12); assert c.layer() == c.should(disk); c.picture(at, geometry); c.look(60); assert c.clean() and c.run('on_blink', 1) == 1
 
 def test_a_layer_that_is_not_ours():
     """HDMI, another size, another buffer: nothing is touched, and the camera's alert blinks."""

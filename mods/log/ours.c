@@ -19,6 +19,7 @@ extern const volatile uint32_t H_plan[8], H_fresh[198], H_kept[2][FM_Highlight_C
 extern const volatile struct FM_Highlight_Given H_given;
 extern const volatile struct FM_Highlight_Turns H_turns;
 extern const volatile struct FM_Highlight_Marks H_marks;
+extern const volatile struct FM_Highlight_Log H_odds;
 enum { GOOD, OWN, PLAN_APERTURE, PLAN_MS, PHOTO, SENSITIVITY, SHUTTER, PLACE };                                          /* of H_plan */
 enum { COUNT = 1, ALL = COUNT + FM_Highlight_COLOURS * FM_Highlight_ZONES, COUNTED = ALL + FM_Highlight_COLOURS, BRIGHTER };      /* of H_fresh */
 
@@ -215,6 +216,15 @@ static void lens(void)
     }
 }
 
+/* A result of the unit that was not as it has to be: when, in ms from now, which kind, what stood in the unit, zones with points missing, for how many results all had been well, and ms since the one before */
+static __attribute__((noinline)) void odd(const char *title, const volatile struct FM_Highlight_Odd *o, uint32_t ms)
+{
+    const uint32_t form = o->form;
+    const struct FM_CardLog_Value values[] = { { "MS", (int32_t)(o->ms - ms) }, { "MODE", form >> 24 }, { "WIDE", form >> 12 & 0xfff }, { "HIGH", form & 0xfff }, { "LIMIT", o->limit },
+        { "R", o->missing[0] }, { "G", o->missing[1] }, { "B", o->missing[2] }, { "CALM", o->calm }, { "GAP", o->gap } };
+    FM_CardLog_values(&text, title, values, sizeof values / sizeof *values);
+}
+
 static void make(uint32_t ms)
 {
     const uint32_t which = AT(uint32_t, SETTINGS_WHICH) & 1, rec = SETTINGS + which * SETTINGS_COPY;
@@ -242,6 +252,15 @@ static void make(uint32_t ms)
     VALUES("SET", set);
     VALUES("ULTRA", ultra);
     VALUES("COUNT", high);
+    const uint32_t faults = H_odds.faults, odds = H_odds.odds;
+    const struct FM_CardLog_Value failed[] = { { "FAULTS", faults }, { "ODD", odds }, { "AWAY", turns.away }, { "FAILS", turns.fails } };
+    VALUES("FAILED", failed);
+    if (faults) {
+        odd("FIRST", &H_odds.first, ms);
+        odd("FAULT", &H_odds.fault, ms);
+    }
+    if (odds)
+        odd("ODD", &H_odds.odd, ms);
     VALUES("ZEBRA", stripes);
     lens();
     char *const shares = text.at;

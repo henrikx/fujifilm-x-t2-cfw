@@ -19,13 +19,14 @@ static struct FM_Highlight_Given given __attribute__((section(".bss.0first")));
 
 struct numbers { uint32_t sum[WORDS], count[WORDS]; };          /* as they lie in a result */
 
-static struct FM_Highlight_Turns turns;                         /* this and the next three are written by on_result only */
+static struct FM_Highlight_Turns turns;                         /* this and the next lines, to odds, are written by on_result only */
 static struct numbers kept;
 static uint32_t kept_points;                                    /* of a zone then */
 static uint32_t rest_kept[REST / 4];                            /* of the last test: what the limit is not for */
 static int32_t live_then, live_steady;
 static int brighter_then;
 static uint32_t steady, aperture_steady;
+static struct FM_Highlight_Log odds;                            /* for mods/log/ */
 
 static struct {                                                 /* on_reading writes it, on_result reads it */
     volatile uint32_t good;
@@ -92,6 +93,24 @@ static int only_the_counts(volatile uint32_t *result)
     return 1;
 }
 
+/* What was not as it has to be, for mods/log/: seldom, so it may take its time. fault: a new one */
+static __attribute__((noinline)) void note(uint32_t todo, uint32_t fault, const struct FM_Highlight_Result *r, uint32_t gap, const uint32_t *count, const uint32_t *all)
+{
+    struct FM_Highlight_Odd *const o = todo & FM_Highlight_ODD ? &odds.odd : &odds.fault;
+    o->ms = r->ms, o->form = r->form, o->limit = r->limit, o->calm = turns.calm, o->gap = gap;
+    for (uint32_t c = 0; c < COLOURS; c++) {
+        o->missing[c] = 0;
+        for (uint32_t z = 0; z < ZONES; z++)
+            o->missing[c] += count[c * ZONES + z] < all[c];
+    }
+    odds.odds += (todo & FM_Highlight_ODD) != 0;
+    if (!fault)
+        return;
+    odds.fault = *o;
+    if (!odds.faults++)
+        odds.first = *o;
+}
+
 int on_result(uint32_t status, volatile uint32_t *result, const uint32_t *settings)
 {
     const uint32_t at = (uint32_t)result, own = (uint32_t)settings;
@@ -107,7 +126,7 @@ int on_result(uint32_t status, volatile uint32_t *result, const uint32_t *settin
     if (idle() && high > DUMMY && wide > DUMMY && high < 0x1000 && wide < 0x1000 && high % 3 == 0 && wide % 3 == 0)     /* 3 x 3 points hold 5 green, 2 red, 2 blue: else we would not know how many there are */
         r.form = (uint32_t)AT(uint8_t, MODE) << 24 | wide << 12 | high;
     if ((!r.form || !wished()) && !turns.open && !turns.late) {
-        steady = 0;
+        steady = turns.calm = 0;                                /* what comes after it begins anew */
         return 0;                                               /* nothing of ours is under way */
     }
     r.limit = AT(uint32_t, LIMIT_REGISTER) & 0xfff;
@@ -135,6 +154,7 @@ int on_result(uint32_t status, volatile uint32_t *result, const uint32_t *settin
     if (r.wanted && r.own && FM_Highlight_asks_light(&turns, r.ms))
         r.dark = (uint32_t)FM_Highlight_dark((const uint32_t *)count, (const uint32_t *)limited);
 
+    const uint32_t gap = r.ms - turns.last, fault = turns.fault;
     uint32_t todo = FM_Highlight_turn(&turns, &r);
     if (todo & (FM_Highlight_JUDGE | FM_Highlight_TAKE)) {
         static uint32_t now[WORDS];
@@ -155,6 +175,8 @@ int on_result(uint32_t status, volatile uint32_t *result, const uint32_t *settin
             fresh.full = 1;
         }
     }
+    if ((todo & FM_Highlight_ODD) || turns.fault > fault)
+        note(todo, turns.fault > fault, &r, gap, (const uint32_t *)count, all);
     if (todo & FM_Highlight_REPLACE)
         hand_on(limited, points);
     if (todo & FM_Highlight_KEEP) {
@@ -239,10 +261,9 @@ int on_reading(const uint8_t *reading)
             why = look(ms);
         else
             plan.good = 0;
-        if (turns.fault)
-            why = FM_Highlight_FAULT;
-        else if (!why && turns.tries >= FM_Highlight_TRIES)
-            why = FM_Highlight_NO_EFFECT;
+        const uint32_t failed = FM_Highlight_failed(&turns);
+        if (!why && failed)
+            why = failed;
         else if (!why && turns.dark)
             why = FM_Highlight_DARK;
         if (why == FM_Highlight_NO_COUNT)
@@ -250,10 +271,13 @@ int on_reading(const uint8_t *reading)
         if (why && why != FM_Highlight_NO_COUNT) {
             fresh.full = 0;
             FM_Highlight_nothing(&marks, why, ms);
-            if (why == FM_Highlight_RANGE || why == FM_Highlight_SENSITIVITY || why == FM_Highlight_FAULT || why == FM_Highlight_NO_EFFECT)
-                *(volatile uint32_t *)&given.ms = *(volatile uint32_t *)&given.brighter = 0;
-            if (why == FM_Highlight_APERTURE)                   /* a real exposure, but not how it compares with live view's */
+            if (why == FM_Highlight_APERTURE || why == failed)  /* a real exposure, but not how it compares with live view's, or no word from the unit for a while */
                 *(volatile uint32_t *)&given.brighter = ms | 1;
+            else if (why == FM_Highlight_RANGE || why == FM_Highlight_SENSITIVITY)
+                *(volatile uint32_t *)&given.brighter = 0;
+            BARRIER();                                          /* never both 0 on the way */
+            if (why == FM_Highlight_RANGE || why == FM_Highlight_SENSITIVITY || why == failed)
+                *(volatile uint32_t *)&given.ms = 0;
         } else if (fresh.full) {
             BARRIER();
             FM_Highlight_count(&marks, (const uint32_t (*)[ZONES])fresh.count, fresh.all, fresh.brighter, fresh.ms);

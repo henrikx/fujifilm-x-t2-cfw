@@ -39,7 +39,7 @@ STACK, END, SETTINGS, READING, RETURN = 0x3100000, 0x3200000, 0x3000000, 0x30010
 OWN = {1: 4095, 2: 2175, 3: 1215}
 HIGH, WIDE = 102, 372                                                   # as on the camera
 ALL = [HIGH * WIDE * k // 36 for k in (8, 20, 8)]
-MARKS, TURNS = '<3I', 'open age own ours delay form tries rest waited unread since last test spoiled kept calm before late dark fault'.split()
+MARKS, TURNS = '<3I', 'open age own ours delay form tries rest waited unread since last test spoiled kept calm before late dark fault seen odd away failed why fails good'.split()
 
 class Camera:
     """A unit that takes a new limit `delay` results late, and the firmware's ways with it. scene(limit) gives the counts, spoils(limit) the factor on what the limit is not for."""
@@ -90,7 +90,7 @@ class Camera:
         s.uc.mem_write(READING + 12, struct.pack('<4h', *parts, *[0] * (4 - len(parts)))); s.uc.mem_write(0x1dadf28, struct.pack('<h', 0 if auto else sum(parts)))
     def camera_writes(s): s.put(V['LIMIT_REGISTER'], OWN[s.dr])
     def register(s): return s.word(V['LIMIT_REGISTER'])
-    def turns(s): return dict(zip(TURNS, struct.unpack('<20I', s.uc.mem_read(SYM['turns'], 80))))
+    def turns(s): return dict(zip(TURNS, struct.unpack(f'<{len(TURNS)}I', s.uc.mem_read(SYM['turns'], 4 * len(TURNS)))))
     def run(s, name, *args):
         for r, v in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), args): s.uc.reg_write(r, v)
         s.uc.reg_write(UC_ARM_REG_SP, STACK); s.uc.reg_write(UC_ARM_REG_LR, END); s.count = 0
@@ -121,6 +121,20 @@ class Camera:
             s.age = olds.index(s.got)
             if s.n % 4 == 0: s.run('on_reading', READING)
         s.olds = olds
+    def odds(s):
+        """What the log gets: how many odd results and faults, and the last odd one, the first and the last fault: ms, form, limit, calm, gap, zones of each colour."""
+        w = struct.unpack('<26I', s.uc.mem_read(SYM['odds'], 104)); return w[0], w[1], w[2:10], w[10:18], w[18:]
+    def half_made(s, n=1, part=.4):
+        """The next n results lack points in the upper half, though the camera's limit stands there."""
+        real = s.numbers
+        def numbers(limit):
+            low, rest = real(limit); w = list(struct.unpack('<384I', low))
+            if s.making:
+                for c in range(3): w[192 + 64 * c:224 + 64 * c] = [int(x * part) for x in w[192 + 64 * c:224 + 64 * c]]
+            s.making = False; return struct.pack('<384I', *w), rest
+        s.numbers = numbers
+        for _ in range(n): s.making = True; s.result()
+        s.numbers, s.making = real, False
     def said(s):
         """What was found, in short: 'R 4% G 12% B <1%', only the colours with full points; 'RAW ?1' if nothing can be said, with the reason; None: nothing is full, or it is too old."""
         _, why, any_, *zone, r, g, b, _, _, _, _, _, _, ms = struct.unpack('<19I', s.uc.mem_read(SYM['marks'], 76))
@@ -267,7 +281,7 @@ def test_too_dark_for_the_test():
 
 def test_a_unit_that_is_much_too_slow():
     for delay in 7, 8, 12, 30:
-        c = Camera(delay); c.oldest = 40; c.results(400); assert c.said() == 'RAW ?2' and sum(w == 0 for _, w in c.wrote) == 1
+        c = Camera(delay); c.oldest = 40; c.results(110); assert c.said() == 'RAW ?2' and sum(w == 0 for _, w in c.wrote) == 1
 
 @pytest.mark.parametrize('range_', (1, 3))
 def test_another_mode_with_results_under_way(range_):
@@ -327,13 +341,17 @@ def test_whatever_the_camera_does_it_gets_its_own_numbers():
 
 def test_a_limit_that_does_nothing():
     c = Camera(); own = OWN[1]; c.numbers = lambda limit, real=c.numbers: real(own); c.full = {(1, 3): 5000}
-    c.results(1000); assert c.said() == 'RAW ?2'
+    c.results(300); assert c.said() == 'RAW ?2'
+    for _ in range(300): c.results(20); assert c.said() == 'RAW ?2' and c.ms - c.brighter() < 200 and c.given()[0] == 0          # without a gap, also while it is tried again
+    tests = [n for n, w in c.wrote if w == 0]; assert 15 <= len(tests) <= 18 and tests[-1] - tests[-4] > 32000 // 18             # 6300 results are 113 s
+    del c.numbers; c.ms += 64000; c.results(300); assert c.said() == 'G <1%' and c.ms - c.given()[0] < 500 and not c.turns()['fails']                       # it works again
 
 def test_a_limit_that_changes_more_than_it_should():
     c = Camera(); c.spoils = lambda limit: 1 if limit >= 1215 else .01; c.full = {(1, 3): 5000}
     for _ in range(200):
         c.result(); assert sum(struct.unpack('<1320I', c.got_rest)) > .9 * sum(struct.unpack('<1320I', c.own_rest)); c.n % 4 or c.run('on_reading', READING)
-    assert c.turns()['fault'] and c.said() == 'RAW ?5' and c.register() == 4095 and len(c.wrote) == 2         # its one test, and back
+    assert c.turns()['fault'] and c.said() == 'RAW ?5' and c.register() == 4095 and c.odds()[1] and c.odds()[4][5:] == (64, 64, 64)
+    tests = [n for n, w in c.wrote if w == 0]; assert len(tests) == 2 and tests[1] - tests[0] > 2000 // 18 and all(w in (0, 4095) for _, w in c.wrote)         # one, and back; and after a pause one more
 
 @pytest.mark.parametrize('status, at, settings', [(1, 0x3f480000, SETTINGS), (0, 0x3f480004, SETTINGS), (0, 0, SETTINGS), (0, 0x3f480000, 0), (0, 0x3f480000, SETTINGS + 1)])
 def test_no_result(status, at, settings):
@@ -369,7 +387,10 @@ def test_what_stays_so_is_said_at_once(what):
     if what == 'sensitivity': c.photo(500)
     if what == 'fault': c.put(SYM['turns'] + 4 * TURNS.index('fault'), 1)
     if what == 'no effect': c.put(SYM['turns'] + 4 * TURNS.index('tries'), 3)
-    c.run('on_reading', READING); assert c.given()[0] == 0
+    c.run('on_reading', READING); assert c.given()[0] == 0 and (c.brighter() == c.ms | 1 if what in ('fault', 'no effect') else c.brighter() == 0)          # for a fault that passes: faint stripes
+    if what in ('fault', 'no effect'):
+        c.auto(1); c.run('on_reading', READING); assert c.said() == 'RAW ?3' and c.brighter() == 0; c.auto(0); c.results(100); assert c.said() == ('RAW ?5' if what == 'fault' else 'RAW ?2')
+        c.results(100); assert c.said() == 'G <1%' and c.ms - c.given()[0] < 500 and c.turns()['fault'] == 0
     if what in ('range', 'sensitivity'): c.auto(0); c.photo(600); c.results(60); assert c.ms - c.given()[0] < 500
 
 @pytest.mark.parametrize('range_', (1, 2, 3))
@@ -388,6 +409,32 @@ def test_a_count_is_never_read_half_written():
         number = c.word(SYM['STATE'])
         if at >= SYM['STATE'] + 4: assert number & 1 or at == SYM['STATE'] + 4; seen.append(at)
     c.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, write, begin=SYM['STATE'], end=SYM['STATE'] + 391); c.results(60); assert len(set(seen)) == 193
+
+@pytest.mark.parametrize('what', ('short press', 'press', 'another mode', 'zones'))
+def test_half_made_results_after_a_press_are_no_fault(what):
+    """What locked the stripes until the camera was switched off (2026-12-29): the first results after live view was away lack points at the camera's own limit. They go on as they are."""
+    for n in 1, 2, 3, 5:
+        c = Camera(); c.full = {(1, 27): 900}; c.results(100); c.results(1)
+        while c.turns()['open'] or c.turns()['rest'] < 3: c.results(1)
+        if what == 'zones': c.size(120, 372)
+        else:
+            c.mode(0x42); c.size(8, 8)
+            for _ in range(5 if what == 'short press' else 60): c.result()
+            c.mode(0x26 if what == 'another mode' else V['IDLE_FIRST'] + 1); c.size(HIGH, WIDE)
+        c.half_made(n); t = c.turns(); assert not t['fault'] and not t['odd'] and c.odds()[1] == 0; c.olds = []; k = len(c.wrote); c.results(5 - n); assert len(c.wrote) == k
+        c.results(100); assert c.said() and c.ms - c.given()[0] < 500 and not c.turns()['fault'] and c.odds()[1] == 0
+
+def test_a_fault_passes():
+    """One odd result at rest is handed on as it was kept; two are a fault: faint stripes, nothing written for two seconds, then the delay is found anew. The log gets what it was."""
+    c = Camera(); c.full = {(1, 27): 900}; c.results(100)
+    def rest():
+        while c.turns()['open'] or c.turns()['rest'] < 3: c.results(1)
+    rest(); c.half_made(); assert c.got[768:] == c.own[768:] or c.got in c.olds; assert not c.turns()['fault'] and c.odds()[:2] == (1, 0); c.results(100); assert c.said() == 'G <1%' and not c.turns()['fault']
+    rest(); c.half_made(2); at = c.ms; assert c.turns()['fault'] and c.odds()[:2] == (3, 1)
+    for o in c.odds()[2:]: assert o[0] == at and o[1] == (V['IDLE_FIRST'] + 1) << 24 | WIDE << 12 | HIGH and o[2] == 4095 and o[3] > 6 and o[4] == 18 and o[5:] == (32, 32, 32)
+    k = len(c.wrote); c.results(8); assert c.said() == 'RAW ?5' and c.given()[0] == 0 and c.ms - c.brighter() < 100
+    while c.ms < at + 2000: c.results(1)
+    assert len(c.wrote) == k; c.results(100); assert c.said() == 'G <1%' and c.ms - c.given()[0] < 500 and c.turns()['fails'] == 1; c.results(300); assert not c.turns()['fails'] and c.odds()[1] == 1
 
 def test_cost():
     c = Camera(); c.full = {(k % 3, z): 5000 for k, z in enumerate(range(0, 64, 2))}; most = {}

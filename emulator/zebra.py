@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The zebra stripes (mods/zebra/, docs/zebra.md) in the whole emulated camera, started from the card. After MODS="iso highlight zebra log" LONG_FILE=1 all/build.sh:
 
-  ALL_BUILT=work/all-highlight-zebra-log-long emulator/python.sh emulator/zebra.py SCREEN|FINDER|WIDE|FILM|MENU|RGB|RAW|RAWFINDER|HELD|HELDFINDER|SCENE [picture.bmp]
+  ALL_BUILT=work/all-highlight-zebra-log-long emulator/python.sh emulator/zebra.py SCREEN|FINDER|WIDE|FILM|MENU|RGB|RAW|RAWFINDER|RAWLENS|HELD|HELDFINDER|HELDFLASH|SCENE [picture.bmp]
 
 A made-up picture lies before the lens: white shapes on grey. After every look of our code the stripes on the layer are compared, point by point, with what follows from the picture that was shown
 and the texts that are there. The six buffers of live view, those of the screen and those that the histogram, the tracking and the face detection read, are compared with the picture they were given:
 nothing of ours may be in them. MENU: the alert is switched on by hand in the camera's menu. RGB: with the RGB histogram on the screen, when the camera keeps the task of our looks awake.
 RAWLENS: a lens's data in memory, live view stopped down and the photo not (docs/highlight-warning.md). RAW, RAWFINDER: IMAGE QUALITY is changed by hand in the menu; a made-up statistics unit counts full points in some zones, by the limit that stands in its register, and the stripes have to lie there and nowhere else; DYNAMIC RANGE AUTO by hand, too.
-HELD, HELDFINDER: with the AF-L button made AF-ON, SHUTTER AF off for AF-C and ULTRATRACK, all by hand: half press and AF-ON in AF-C and AF-S, and a series. While one is held faint stripes lie on all that is white; RAW has live view 0.06 stop brighter than the photo, too. Every line has to be good, else the script ends with 1. HELD S: only AF-S. Pictures: work/emu-out/zebra-CASE-*.png"""
+HELD, HELDFINDER: with the AF-L button made AF-ON, SHUTTER AF off for AF-C and ULTRATRACK, all by hand: half press and AF-ON in AF-C and AF-S, and a series. While one is held faint stripes lie on all that is white; RAW has live view 0.06 stop brighter than the photo, too. Every line has to be good, else the script ends with 1. HELD S: only AF-S. HELDFLASH: short and long presses and photos, and whether the camera's own paint is seen on the way. Pictures: work/emu-out/zebra-CASE-*.png"""
 import os, re, struct, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 CASE, FILE = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None; sys.argv = [sys.argv[0], 'nothing']          # try_all.py runs what it is told
@@ -109,14 +109,14 @@ def look_at(what, ms, stripes=None, blinking=False):
     check(f'every point as it should be {wrong[:3]}', not wrong)
     check('the camera\'s own alert ' + ('blinks' if blinking else 'is off'), any(blinks) and not all(blinks) if blinking else not any(blinks)); return n
 t.turn('C'); scene(white); t.run(2500)
+def by_hand(*rows):
+    t.keys('menu left down down down down down right ' + ' '.join('down ' * k + 'right' for k in rows[:2]) + ' down' * rows[2] + ' menu'); t.run(300)
+    for k in range(6):
+        t.keys('back'); t.run(700)
+        if not c.word(OPEN, 'B'): break
+    if c.word(STATE, 'B') != 4: t.keys('play'); t.run(3000)                      # the screen has gone to sleep over all those keys
 if CASE == 'MENU':
     look_at('alert off', 1000, False); own = c.read(LAYERS[front() - 1], 720 * 480 * 4)
-    def by_hand(*rows):
-        t.keys('menu left down down down down down right ' + ' '.join('down ' * k + 'right' for k in rows[:2]) + ' down' * rows[2] + ' menu'); t.run(300)
-        for k in range(6):
-            t.keys('back'); t.run(700)
-            if not c.word(OPEN, 'B'): break
-        if c.word(STATE, 'B') != 4: t.keys('play'); t.run(3000)                      # the screen has gone to sleep over all those keys
     by_hand(2, 13, 6); check(f'on by hand: {c.word(WISH, "B")}', c.word(WISH, 'B') == 1); look_at('on by hand', 1500, True)
     t.keys('menu'); look_at('menu', 1000, False, blinking=True); t.keys('back'); t.run(1000); look_at('after the menu', 1000, True)
     t.keys('q'); look_at('quick menu', 1000, False, blinking=True); t.keys('back'); t.run(1000)
@@ -205,7 +205,37 @@ elif CASE.startswith(('RAW', 'HELD')):
                 if bright(c.read(c.word(SHOWN + 0x2c) + ((top - y0 + 60) * pitch + 200) * 2, 4), 0) >= 508: return
                 press(False); t.run(500 + 37 * k)
             press(True); t.run(250)
+        if CASE == 'HELDFLASH': by_hand(2, 13, 6); check(f'the alert on by hand: {c.word(WISH, "B")}', c.word(WISH, 'B') == 1)          # else live view is told 0 for a moment when it comes back from a photo; the real camera says 1 all the time (its log)
+        def flashes(switch):
+            """Short and long presses at every moment of the paint's half seconds, and a photo: is the camera's own paint given in any picture on the way?
+            The emulated camera is through state 2 in no time; the real one takes 80 to 100 ms (docs/zebra.md). So whoever asks for the paint finds 2 there for 100 ms after each press and letting go."""
+            slow, real = [0, 0], [None]
+            def asked(core):
+                tell(core); real[0] = c.read(STATE, 1) if slow[0] <= c.ms < slow[1] else None
+                if real[0]: c.write(STATE, b'\2')
+            def answered(core):
+                if real[0]: c.write(STATE, real[0]); between.append(c.reg(core, 'r0'))
+                blinks.append(c.reg(core, 'r0'))
+            def go(press, down): slow[:] = c.ms + 30, c.ms + 130; press(down)
+            stops[0x187b3a0], stops[BLINKED] = asked, answered
+            for name, press, long in ('half press', c.half_press, 700), ('AF-ON', on, 700), ('short half press', c.half_press, 150), ('short AF-ON', on, 150), ('photo', None, 0):
+                paint, bare, states, between = [], [], [], []; del blinks[:]; first = None
+                def watch(ms):
+                    until = c.ms + ms
+                    while c.ms < until:
+                        k = len(blinks); t.run(15); state = tuple(c.word(a, 'B') for a in (STATE, 0x1d6fa6c, OPEN, 0x1cfb273, 0x1cfb274, WISH, ALERT, sym['able_then'], sym['front'], sym['ours']))
+                        if not states or states[-1][1:] != state: states.append((round(c.ms - first), *state))
+                        paint.extend(round(c.ms - first) for b in blinks[k:] if b)
+                        if not front() or not ink(): bare.append(round(c.ms - first))
+                for k in range(7):
+                    first = c.ms; watch(120)
+                    if press: go(press, True); watch(long); go(press, False)
+                    else: go(c.half_press, True); watch(300); c.pin(camera.S2, False); watch(200); c.pin(camera.S2, True); go(c.half_press, False); watch(1500)
+                    watch(700 + 71 * k)
+                    if k == 0: print(f'   AF-{switch}, {name}: ms, live view, sensor, menu, INFORMATION, other view, alert, for the counts too, able_then, front, ours: {states}')
+                print(f'   AF-{switch}, {name}: without a stripe at {len(bare)} looks, ms {bare[:12]}'); check(f'AF-{switch}, {name}: the camera\'s own paint in {len(paint)} of {len(blinks)} pictures, {len(between)} of them asked for between two states, ms from the beginning {paint[:12]}', len(between) > 10 and not paint)
         for switch in FILE or 'CS':
+            if CASE == 'HELDFLASH': t.turn(switch); c.write(ALERT, b'\1'); t.run(2500); flashes(switch); continue
             t.turn(switch); c.write(ALERT, b'\1'); t.run(2500)                     # the settings are read anew then, and our byte is gone
             for name, press in ('AF-ON', on), ('half press', c.half_press):
                 what = f'AF-{switch}, {name}'; look_at(what + ' to come', 1000, True); inside(what + ' to come'); lit(press); check(f'held: live view {c.word(STATE, "B")}, follower {c.word(0x1cfb398, "B")}', c.word(STATE, 'B') in ((5, 6) if switch == 'C' else (7, 8)))

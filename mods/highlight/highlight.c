@@ -23,14 +23,37 @@ static uint32_t finish(struct FM_Highlight_Turns *t)
     return 0;
 }
 
+uint32_t FM_Highlight_failed(const struct FM_Highlight_Turns *t)
+{
+    return t->fault ? FM_Highlight_FAULT : t->tries >= FM_Highlight_TRIES ? FM_Highlight_NO_EFFECT : t->away || (t->fails && !t->delay) ? t->why : FM_Highlight_SAID;
+}
+
+/* After a failure ours stays away, longer from one to the next; then the delay is found anew. */
+static void stay_away(struct FM_Highlight_Turns *t, uint32_t ms)
+{
+    if (!t->away && (t->fault || t->tries >= FM_Highlight_TRIES)) {
+        t->why = FM_Highlight_failed(t);
+        t->away = 1;
+        t->failed = ms;
+        t->fails += t->fails < FM_Highlight_LONGER;
+        t->good = 0;
+    } else if (t->away && !t->open && !t->late && ms - t->failed >= (uint32_t)FM_Highlight_PAUSE << (t->fails - 1)) {
+        t->away = t->fault = t->tries = t->delay = t->odd = 0;
+        t->since = ms;                                  /* the test itself comes a little later: whoever calls has not looked for light yet */
+    }
+}
+
 uint32_t FM_Highlight_turn(struct FM_Highlight_Turns *t, const struct FM_Highlight_Result *r)
 {
     const uint32_t gone = r->ms - t->last > FM_Highlight_GAP;
     uint32_t todo = 0;
 
+    stay_away(t, r->ms);
     t->last = r->ms;
-    t->calm = r->own == t->before && (r->limit == r->own || (t->open && r->limit == t->ours)) ? t->calm + 1 : 0;
+    t->calm = !gone && r->form == t->seen && r->own == t->before && (r->limit == r->own || (t->open && r->limit == t->ours)) ? t->calm + 1 : 0;
     t->before = r->own;
+    t->seen = r->form;
+    t->odd -= t->odd != 0;
     /* The camera did something else, and has written its own limit when it began again: after a long gap, or if ours was gone before we took it back. Without that a result of ours may
        still be on its way in another mode, and is replaced as in the same one */
     if (t->kept && (r->form != t->kept || gone) && !(t->open && (r->limit == t->ours || (t->age && !gone)))) {
@@ -52,11 +75,19 @@ uint32_t FM_Highlight_turn(struct FM_Highlight_Turns *t, const struct FM_Highlig
             todo |= FM_Highlight_TAKE;
         if (t->age >= (t->delay ? t->delay + 1 : FM_Highlight_LATEST)) {       /* one more than needed, should the limit have come back in the middle of a picture */
             t->late = t->delay ? 0 : FM_Highlight_LATE;
+            t->good += !t->test && !t->spoiled;
+            if (t->good >= FM_Highlight_GOOD)
+                t->fails = 0;
             finish(t);
         }
-    } else if (t->delay && t->calm > FM_Highlight_LATEST && r->own == FM_Highlight_SCALE && r->limit == r->own && r->missing) {
-        t->fault = 1;                                   /* ours is at work longer than was found */
-        todo = FM_Highlight_REPLACE;
+    } else if (t->delay && r->own == FM_Highlight_SCALE && r->limit == r->own && r->missing) {
+        todo = FM_Highlight_ODD;                        /* a half made one after a change of mode, or ours is at work longer than was found */
+        if (t->kept && t->calm > FM_Highlight_LATEST && r->ms - t->since < FM_Highlight_REACH) {
+            todo |= FM_Highlight_REPLACE;
+            t->fault |= t->odd != 0;                    /* one alone is none */
+            t->odd = FM_Highlight_LATE + 1;
+            t->good = 0;
+        }
     } else if (t->late) {
         if (--t->late)
             todo = FM_Highlight_JUDGE;
@@ -66,15 +97,15 @@ uint32_t FM_Highlight_turn(struct FM_Highlight_Turns *t, const struct FM_Highlig
     if (t->open || todo)
         return todo;
     t->rest += t->rest < FM_Highlight_REST;
-    if (t->fault || !r->form || !r->wanted || !(r->own & 1) || r->limit != r->own || t->rest < FM_Highlight_REST || t->calm < FM_Highlight_LATEST || r->ms - t->since < FM_Highlight_EVERY)
+    if (t->away || t->fault || !r->form || !r->wanted || !(r->own & 1) || r->limit != r->own || t->rest < FM_Highlight_REST || t->calm < FM_Highlight_LATEST || r->ms - t->since < FM_Highlight_EVERY)
         return 0;
     if (t->unread != 1 && t->unread < 4 && ++t->waited < FM_Highlight_WAIT)    /* the first one that nobody reads: the next one is not read, either */
         return 0;
     if (t->form != r->form) {
         t->form = r->form;
-        t->delay = t->tries = 0;
+        t->delay = 0;                                   /* not the tries: else a camera that goes from mode to mode would never have used them up */
     }
-    if (!t->delay && t->tries >= FM_Highlight_TRIES)
+    if (t->tries >= FM_Highlight_TRIES)
         return 0;
     t->dark = !t->delay && r->dark;
     if (t->dark) {                                      /* the test would tell nothing */
@@ -93,7 +124,7 @@ uint32_t FM_Highlight_turn(struct FM_Highlight_Turns *t, const struct FM_Highlig
 
 int FM_Highlight_asks_light(const struct FM_Highlight_Turns *t, uint32_t ms)
 {
-    return !t->open && !t->late && !t->fault && !t->delay && t->tries < FM_Highlight_TRIES && ms - t->since >= FM_Highlight_EVERY;
+    return !t->open && !t->late && !t->away && !t->fault && !t->delay && t->tries < FM_Highlight_TRIES && ms - t->since >= FM_Highlight_EVERY;
 }
 
 static int lit(uint32_t count, uint32_t sum)

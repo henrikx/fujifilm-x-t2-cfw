@@ -19,7 +19,10 @@ enum {
     FM_Highlight_GAP = 500,         /* ms without a result: the camera did something else in between */
     FM_Highlight_LATEST = 6,        /* results: a limit that did nothing by then does nothing at all */
     FM_Highlight_TRIES = 3,         /* so many times in light, before that is said */
-    FM_Highlight_LATE = 32,         /* results after a test without effect in which it may still come; no other test before */
+    FM_Highlight_LATE = 32,         /* results after a test without effect in which it may still come; no other test before. And so long after a point was missing that should not be, a second one is a fault */
+    FM_Highlight_REACH = 1000,      /* ms after ours was set in which a result may still be made with it, whatever else was found */
+    FM_Highlight_PAUSE = 2000, FM_Highlight_LONGER = 6,     /* ms that ours stays away after a failure; twice as long after each one more, so many times: 2 s to 64 s */
+    FM_Highlight_GOOD = 8,          /* turns of ours in a row with nothing odd: the next pause is the first again */
     FM_Highlight_LIT = 32, FM_Highlight_LIT_ZONES = 16,     /* mean of the points of a zone, and how many such zones a test needs */
     FM_Highlight_OLD = 2000, FM_Highlight_AHEAD = 1000,     /* ms: as in iso.h */
     FM_Highlight_LEAST = 10         /* points: a zone with fewer is never marked, whatever its size */
@@ -52,10 +55,14 @@ struct FM_Highlight_Turns {
     uint32_t since, last;           /* ms: when ours was set last, and of the last result */
     uint32_t test, spoiled;         /* this turn is a test; the camera wrote its own limit in between */
     uint32_t kept;                  /* the form of the kept numbers, 0: none */
-    uint32_t calm, before;          /* results in a row for which the camera's limit was the same, and stood there but for ours; that limit */
+    uint32_t calm, before;          /* results in a row, of the same form and without a gap, for which the camera's limit was the same, and stood there but for ours; that limit */
     uint32_t late;                  /* results left in which the limit of a test may still come */
     uint32_t dark;                  /* a test waits for more light */
-    uint32_t fault;                 /* something was not as it has to be: never again until the camera is started anew. The caller may set it */
+    uint32_t fault;                 /* something was not as it has to be: ours stays away for a while. The caller may set it */
+    uint32_t seen;                  /* the form of the last result */
+    uint32_t odd;                   /* results left in which another one with points missing is a fault */
+    uint32_t away, failed;          /* ours stays away, since when (ms) */
+    uint32_t why, fails, good;      /* what it failed of last; how often in a row; and turns of ours since then in which nothing was odd */
 };
 
 struct FM_Highlight_Result {
@@ -76,10 +83,25 @@ enum {
     FM_Highlight_REPLACE = 4,       /* hand the kept numbers on instead of these; if the zones have another size now, scaled to it */
     FM_Highlight_KEEP = 8,          /* keep these numbers, made with the camera's own limit */
     FM_Highlight_SET = 16,          /* write turns.ours into the unit */
-    FM_Highlight_BACK = 32          /* write turns.own into the unit */
+    FM_Highlight_BACK = 32,         /* write turns.own into the unit */
+    FM_Highlight_ODD = 64           /* nothing to do: points are missing though the camera's limit, which leaves nothing out, stands there and no turn is going on */
 };
+/* For a log: a result with points missing outside of a turn, or a fault. */
+struct FM_Highlight_Odd {
+    uint32_t ms, form, limit;       /* when; which kind of result; what stood in the unit */
+    uint32_t calm, gap;             /* turns.calm then; ms since the result before that we looked at */
+    uint32_t missing[FM_Highlight_COLOURS];                     /* zones with points missing. A test whose limit changed more than it should: 64 each */
+};
+struct FM_Highlight_Log {
+    uint32_t odds, faults;          /* since the start; every fault but one from a test is among the odd ones, too */
+    struct FM_Highlight_Odd odd, first, fault;                  /* the last odd one, the first and the last fault */
+};
+
 int FM_Highlight_asks_light(const struct FM_Highlight_Turns *t, uint32_t ms);
 uint32_t FM_Highlight_turn(struct FM_Highlight_Turns *t, const struct FM_Highlight_Result *r);
+
+/* FM_Highlight_FAULT or FM_Highlight_NO_EFFECT from a failure on, until the delay is found again; else FM_Highlight_SAID */
+uint32_t FM_Highlight_failed(const struct FM_Highlight_Turns *t);
 
 /* 1: too few zones have light for a test */
 int FM_Highlight_dark(const uint32_t *count, const uint32_t *sum);
@@ -123,7 +145,7 @@ struct FM_Highlight_Given {
     uint32_t number;                /* odd while it is written; a reader takes what has the same even number before and after */
     uint32_t ms;                    /* when it was counted; 0: nothing can be said */
     uint16_t share[FM_Highlight_COLOURS][FM_Highlight_ZONES];
-    uint32_t brighter;              /* when it was seen last that live view is brighter than the photo, and has full points (FM_Highlight_BRIGHTER), or that its aperture can't be compared (FM_Highlight_APERTURE): the raw file can't be judged; 0: not, or nothing can be said. One word, it needs no number */
+    uint32_t brighter;              /* when it was seen last that live view is brighter than the photo, and has full points (FM_Highlight_BRIGHTER), that its aperture can't be compared (FM_Highlight_APERTURE), or that our limit failed (FM_Highlight_FAULT, FM_Highlight_NO_EFFECT): the raw file can't be judged; 0: not, or nothing can be said. One word, it needs no number */
 };
 void FM_Highlight_shares(uint16_t share[FM_Highlight_COLOURS][FM_Highlight_ZONES], const struct FM_Highlight_Full *f, const uint32_t count[FM_Highlight_COLOURS][FM_Highlight_ZONES], const uint32_t all[FM_Highlight_COLOURS]);
 #endif

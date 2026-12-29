@@ -42,6 +42,18 @@ def test_the_counts_were_not_good_when_the_shares_were_old():
 def test_the_alert_that_the_counts_go_by():
     assert 'did not count' in read_state.why(changed(0, (b'ZEBRA BY=2', b'ZEBRA ON=0 BY=2')))
 
+ODD = b'FAULT MS=-5200 MODE=36 WIDE=372 HIGH=102 LIMIT=4095 R=32 G=30 B=0 CALM=9 GAP=18\r\n'
+def test_faults_and_odd_results():
+    """In plain words; and a file from before they were in it, tests/card_log_sample.txt, is read as ever."""
+    assert 'odd' not in read_state.show(read_state.record(read_state.parts(DATA)[0]))
+    none = changed(0, (b'ZEBRA BY=2', b'FAILED FAULTS=0 ODD=0 AWAY=0 FAILS=0\r\nZEBRA BY=2')); assert 'no result of the unit was odd' in read_state.show(none)
+    x = changed(0, (b'ZEBRA BY=2', b'FAILED FAULTS=2 ODD=5 AWAY=1 FAILS=2\r\n' + ODD.replace(b'FAULT', b'FIRST').replace(b'-5200', b'-9000') + ODD + ODD.replace(b'FAULT', b'ODD').replace(b'-5200', b'-40') + b'ZEBRA BY=2'))
+    t = read_state.show(x); assert '5 odd results' in t and '2 faults' in t and 'stay away' in t and 'the first fault 9.0 s' in t and 'the last fault 5.2 s' in t and 'the last odd result 0.0 s' in t
+    assert '32 of 64 zones in red, 30 of 64 zones in green at limit 4095; sensor mode 36, zones 372 x 102; all was well for 9 results before it; 18 ms' in t and 'in blue' not in t
+
+def test_an_old_fault_stays():
+    x = changed(0, (b' FAULT=0', b' FAULT=1'), (b'LOOK -120 0 ', b'LOOK -120 5 ')); t = read_state.show(x); assert 'NO STRIPES: something was not as it has to be' in t and 'until the camera is started anew' in t
+
 def test_the_same_record_twice():
     """Closing failed, and it was written again."""
     p = read_state.parts(DATA); good, bad = read_state.read(p[0] + p[1] + p[1] + p[2]); assert not bad and [x['number'] for x in good] == [1, 2, 3]
@@ -55,3 +67,11 @@ def test_what_is_wrong_is_said():
 def test_from_the_shell(tmp_path):
     r = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'log', 'read_state.py'), os.path.join(ROOT, 'tests', 'card_log_sample.txt')], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.count('Record') == 3 and not r.stderr
+
+def test_a_number_that_is_missing_among_the_failures_does_not_stop_the_reader():
+    """The smallest number is written as '-', and a damaged file may lack one."""
+    o = dict(MS=None, LIMIT=None, MODE=None, WIDE=None, HIGH=None, CALM=None, GAP=None, R=None, G=1, B=0)
+    f = dict(ODD=1, FAULTS=1, FAILS=1, AWAY=0); base = dict(count=dict(FAULT=1), first=o, odd=o)
+    assert any('green' in line for line in read_state.failed(dict(base, failed=f)))
+    for k in f: assert read_state.failed(dict(base, failed={a: b for a, b in f.items() if a != k}))
+    for k in o: assert read_state.failed(dict(base, failed=f, first={a: b for a, b in o.items() if a != k}))

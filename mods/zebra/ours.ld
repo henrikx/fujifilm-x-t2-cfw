@@ -1,5 +1,5 @@
 /* Places in our long file (docs/room.md): in front of mods/highlight/, near the end of the follower's region and of UltraTrack's memory, both free. all/files.py checks that no two of them touch. */
-CODE = 0x3b800;     CODE_END = 0x3d800;
+CODE = 0x3b000;     CODE_END = 0x3d400;
 STATE = 0x1c8000;   STATE_END = 0x1ce800;       /* the start clears it (all/patch.c) */
 SECTIONS
 {

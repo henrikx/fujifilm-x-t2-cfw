@@ -191,6 +191,15 @@ def test_the_photo_s_exposure_and_the_lens():
     assert 'photo f/2.0, live view f/5.0: the photo gets +2.67 stops' in read_state.show(r), read_state.show(r); c.only_own()
     c = Camera(); c.lens |= dict(PLACES=lambda *_: 31, TABLE=lambda *_: 0, APERTURE=lambda *_: 73); c.uc.mem_write(HIGH['plan'] + 28, struct.pack('<I', 40)); c.go(1000); c.menu(); assert 'WHICH CAN NOT BE' in read_state.show(c.records()[0])
 
+def test_what_was_odd_and_the_faults():
+    """struct FM_Highlight_Log of mods/highlight/: nothing odd is said, too; then the last odd result, the first and the last fault."""
+    c = Camera(); c.go(500); c.menu(); r, = c.records(); assert r['failed'] == dict(FAULTS=0, ODD=0, AWAY=0, FAILS=0) and not {'first', 'fault', 'odd'} & set(r)
+    def odd(ms, form, *w): return struct.pack('<8I', ms, form, *w)
+    old, new = odd(c.ms - 4000, 0x24 << 24 | 372 << 12 | 102, 4095, 9, 18, 32, 30, 0), odd(c.ms, 0x26 << 24 | 186 << 12 | 123, 0, 8, 500, 64, 64, 64)
+    c.uc.mem_write(HIGH['odds'], struct.pack('<2I', 7, 2) + new + old + new); c.put(HIGH['turns'] + 4 * 25, 2); c.put(HIGH['turns'] + 4 * 22, 1); c.go(500); c.menu(); r = c.records()[1]
+    assert r['failed'] == dict(FAULTS=2, ODD=7, AWAY=1, FAILS=2) and r['odd'] == r['fault'] and {k: v for k, v in r['first'].items() if k != 'MS'} == dict(MODE=36, WIDE=372, HIGH=102, LIMIT=4095, R=32, G=30, B=0, CALM=9, GAP=18)
+    assert r['fault']['MS'] - r['first']['MS'] == 4000 and -2000 < r['fault']['MS'] < 0 and (r['fault']['MODE'], r['fault']['WIDE'], r['fault']['HIGH'], r['fault']['GAP']) == (38, 186, 123, 500); assert 'the first fault' in read_state.show(r); c.only_own()
+
 def test_the_build_is_named():
     c = Camera(); c.go(100); c.put(SYM['BUILD_SUM'], 0xdeadbeef); c.menu(); assert c.records()[0]['build'] == 0xdeadbeef
 

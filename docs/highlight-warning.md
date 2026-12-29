@@ -13,10 +13,10 @@ Only while LIVE VIEW HIGHLIGHT ALERT is ON: for each colour and each of 8 x 8 zo
 | number, `why` | nothing can be said, because | the reader is told |
 |---|---|---|
 | 1 | live view is brighter than the photo will be, and something is full in it; often right at DR200 and DR400, whose raw files are 1 and 2 stops darker | when that was (`brighter`), and the last count grows old |
-| 2 | our limit has no effect, or only after more than 6 results | at once |
+| 2 | our limit has no effect, or only after more than 6 results; tried again after a pause | when that was (`brighter`), and at once that there is no count |
 | 3 | DYNAMIC RANGE AUTO | at once |
 | 4 | the apertures of the photo and of live view differ, and what the lens says of the two can't be: no difference, the wrong way round, or more than 0.6 or less than 0.1 stop a place | when that was (`brighter`), and the last count grows old |
-| 5 | something was not as it has to be: off until the camera is started anew | at once |
+| 5 | something was not as it has to be; tried again after a pause | as 2 |
 | 6 | live view is more than 5 stops darker than the photo: the limit would lie in the noise | grows old |
 | 7 | the ISO is below 200 or above 12800: how those raw files are exposed is not known | at once |
 | 8 | no count for 2 s: no exposure for the photo yet, light or camera that moves all the time, or zones of a size we don't know | is old |
@@ -33,7 +33,7 @@ The statistics unit (`0xfff54000`) gives, for 8 x 8 zones and each colour, the s
    - Every result of a turn, and one more, gets the last numbers made with the camera's own limit put back before anyone sees it.
    - At DR100 the white balance got every number exactly as without us. At DR200 and DR400 about one of nine that it reads is up to two frames old (0.04 s), but made with its own limit [E].
    - Another mode while a result of ours is under way: the kept numbers are scaled to the new zones and handed on until ours can no longer come.
-   - The sums for exposure and focus are not limited [C for the 16 x 16 means]. The rest is not measured on a camera, so the first test compares them; if they drop, the old ones are put back in that same result, `?5`, and never again.
+   - The sums for exposure and focus are not limited [C for the 16 x 16 means]. The rest is not measured on a camera, so the first test compares them; if they drop, the old ones are put back in that same result, `?5`, and not tried again before the pause is over ("When it fails").
 3. **When a limit is in force.** The test: limit 0 for one result, after which every lit point has to be missing in one of the next six. That number of results is the delay for this mode. Only a result of exactly that age counts, if the register stood untouched and live view's exposure was the same within one step (0.14 stop). Three tests without effect, 32 results apart: `?2`. In too little light nothing is tried at all.
 4. **Modes.** Only `0x23`-`0x27`, idle live view (`0x24` [C], `0x24` and `0x26` [E]), and zones of a size for which the number of points is known: half pressed they are a dummy of 8 x 8 points.
 
@@ -42,6 +42,15 @@ The statistics unit (`0xfff54000`) gives, for 8 x 8 zones and each colour, the s
 **Steady:** a zone is marked from 0.1 % (at least 10 points) and unmarked after two results in a row below 0.05 %.
 
 **The scale begins at 0**, so 4095/2^n is right, though 4095, 2175 and 1215 look like a black level of 255: under a lens cap the zones are at 1 to 3, and at half the exposure the means are half of what they were from 5 up to 3300 [C].
+
+## When it fails
+**On the camera, 29 December 2026 [C, the log on the card]:** 11 to 16 s after the start, after a photo and some presses, points were missing at the camera's own limit though no limit of ours was under way. One such result was `?5` until the camera was switched off, and Fujifilm's blinking took over. Why the points were missing is not known; a result that is made half while the mode changes would do it.
+- **Now one odd result is no fault, a second one within 32 results is.** Only results of the same form and without a gap count as "all was well"; live view away for one result begins it anew. Before seven of them nothing of ours is under way, and an odd one goes on as it came.
+- **A fault, and no effect after three tests, pass.** Ours stays away for 2 s, then the delay is found anew by the ordinary test. If it fails again: 4, 8, 16, 32, 64 s, and 64 s from then on. So while it goes on failing the register is written at most six times in 64 s. Eight turns of ours in a row with nothing odd (about 3 s) make the next pause 2 s again.
+- Until the delay is found again the reader is told as for number 4: **faint stripes**. In the dark there may be nothing to find it with, so they last until there is light. A fault that comes back after each pause of 2 s gives strong and faint stripes by turns, every few seconds.
+- The log has how many faults and odd results there were, and the first and the last one ([card-log.md](card-log.md)).
+
+All of this has run with made-up faults only [U].
 
 ## Against the raw file [C]
 A few photos of one room with a bright window and a red lamp, 35 mm f/2 lens at f/2, ISO 800, DR100, on one X-T2:
@@ -65,7 +74,7 @@ OFF was not tried, in the emulator or on a camera. Live view may take the rule o
 
 ## Not known, and not corrected
 - Whether the shares fit the raw file with live view stopped down. The log on the card has the lens's own table to look at ([card-log.md](card-log.md)).
-- `?5` may be false: if the scene gets darker by two stops or more in the few results of the one test after the start, that is taken for a limit that reaches the exposure sums [R]. Off until the next start, nothing else.
+- `?5` may be false: if the scene gets darker by two stops or more in the few results of the one test after the start, that is taken for a limit that reaches the exposure sums [R]. It is tried again after 2 s.
 - PREVIEW EXP./WB IN MANUAL MODE off: live view may be brighter than the photo, then `?1`. Flash is not known to us at all: its light is not in the count.
 - ISO 100-160 and above 12800.
 - The zones cover 5952 x 3840 points; some 80 rows at the top and bottom don't count.
