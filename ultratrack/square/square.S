@@ -2,7 +2,8 @@
 @ Hook at 0x24f8df0 in the drawing of the green boxes (0x24f88b4), where the box is a rectangle on the screen and not drawn yet. Two
 @ instructions are replaced: a branch does not reach from the ui to here. The second is a call, so r0-r3, ip, lr and the flags are free;
 @ r5 to r9 are too, the drawing loads them anew before it uses them. Rear screen and every view of the viewfinder: asks the firmware where its own boxes are
-@ and puts the square between them. Mirroring and turning come after the hook. While UltraTrack is not sure of the subject the square is white instead of green.
+@ and puts the square between them. Mirroring and turning come after the hook. While UltraTrack is not sure of the subject the square is white instead of green;
+@ with the long file it is orange while it is seen but not in focus (ultratrack/docs/ultratrack-af-s.md, "The colours").
         .syntax unified
         .arm
         .text
@@ -21,7 +22,7 @@
         .equ TRACKED, 20                @ kind of box
 
 square_side:                            @ at a fixed place, one word that UltraTrack writes (ultratrack/follow/ultra_square.c), pixels of the working picture. Bits 0 to 7: half of the side, 0: the
-        .word   0                       @ firmware's own; 8: not sure; 10 to 20 and 21 to 31: twice the middle, both 0: that of the follower's area
+        .word   0                       @ firmware's own; 8: not sure, 9: not in focus; 10 to 20 and 21 to 31: twice the middle, both 0: that of the follower's area
 
 hook_square:                            @ right behind that word
         ldrb    r0, [fp, #-0xc0]
@@ -65,10 +66,22 @@ hook_square:                            @ right behind that word
         cmp     r0, #2 * 640            @ something else there: seen once, before the first area of a press
         cmple   r1, #2 * 480
         bgt     out
+#if SINGLE
+placed: tst     ip, #3 << 8             @ neither: green, the firmware's own
+        beq     coloured
+        tst     ip, #1 << 8             @ not seen is white, whatever else
+        mvnne   r2, #0                  @ the colour of the line, three bytes: red, green, blue
+        ldreq   r2, =0x0096ff           @ seen but not in focus: orange
+        strh    r2, [fp, #-0xb4]
+        lsr     r2, #16
+        strb    r2, [fp, #-0xb2]
+coloured:
+#else
 placed: tst     ip, #1 << 8
         mvnne   r2, #0                  @ the colour of the line, three bytes
         strhne  r2, [fp, #-0xb4]
         strbne  r2, [fp, #-0xb2]
+#endif
         mov     r5, r0
         mov     r6, r1
         and     r7, ip, #0xff
@@ -129,8 +142,9 @@ hook_frame:
         bhi     framed
         ldr     ip, =single_tick        @ Thumb code
         blx     ip
-        cmp     r0, #0
-        beq     framed
+        cmp     r0, #1
+        bhi     tinted                  @ the firmware's frame where it is, in this colour
+        bne     framed
         ldr     ip, square_side
         ubfx    r0, ip, #10, #11
         lsrs    r1, ip, #21
@@ -139,6 +153,10 @@ hook_frame:
 framed: movw    r0, #0x5928
         bl      ASKED
         ldr     pc, =FRAME_ON
+tinted: strh    r0, [fp, #-0xb4]
+        lsr     r0, #16
+        strb    r0, [fp, #-0xb2]
+        b       framed
 #endif
 
 @ One axis of the square. r0: twice its middle from the middle of the working picture, r1: twice from there to the edge of the picture, r7: side, r9: pixels of

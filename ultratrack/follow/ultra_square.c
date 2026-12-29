@@ -79,4 +79,8 @@ void move_square(uint32_t time, const int32_t at[2], const int32_t shift[2], int
     square.wide = clamp(square.wide, want - some, want + some);         /* noise doesn't move it, and it does not pump */
     move(time, at, shift, seen);
     square_side = square.wide >> 5 | !seen << 8 | halves(square.x + ahead(square.ux), 1279) << 10 | halves(square.y + ahead(square.uy), 959) << 21;
+#if SINGLE
+    if (!single() && square_orange())       /* AF-C. In AF-S it is green as long as it follows */
+        square_side |= 1 << 9;
+#endif
 }

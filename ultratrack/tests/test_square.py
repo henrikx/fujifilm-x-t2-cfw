@@ -5,8 +5,8 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, arm_const as A
 
 BIN = os.environ.get('SQUARE_BIN') or os.path.join(os.path.dirname(__file__), '..', '..', 'work', 'square', 'square.bin')
 pytestmark = pytest.mark.skipif(not os.path.exists(BIN), reason='ultratrack/square/build.sh was not run')
-CODE, GO_ON, SETTINGS, BOXES, AREA, FP, UI = 0x23d80, 0x24f8df8, 0x10cd5e0, 0x10c62b4, 0x1c75c74, 0x30000800, 0x3000000
-ASKED, PLACE, ONE_BOX, SHAPE, HOOK = 0xce323c, 0x24f6770, 0x17fef8, 0x1c75c0c, CODE + 4          # the size for the square is at CODE
+GO_ON, SETTINGS, BOXES, AREA, FP, UI = 0x24f8df8, 0x10cd5e0, 0x10c62b4, 0x1c75c74, 0x30000800, 0x3000000
+ASKED, PLACE, ONE_BOX, SHAPE = 0xce323c, 0x24f6770, 0x17fef8, 0x1c75c0c
 
 NEWEST = 0x10c2fe0
 SCREEN, FULL, FULL_SQUARE, NORMAL = (360, 240, 50.4, 50), (512, 384, 71.68, 72), (512, 384, 80.64, 81), (512, 384, 60.48, 60)       # views: middle, pixels between
@@ -14,6 +14,8 @@ SCREEN, FULL, FULL_SQUARE, NORMAL = (360, 240, 50.4, 50), (512, 384, 71.68, 72),
 SYMBOLS = {n: int(a, 16) for a, _, n in (x.split() for x in open(BIN[:-4] + '.sym'))} if os.path.exists(BIN[:-4] + '.sym') else {}
 FRAME = SYMBOLS.get('hook_frame')                                                                    # only in the build with the long file: the frame of AF-S
 in_af_s = pytest.mark.skipif(not FRAME, reason='SQUARE_BIN=work/all-locked-long/square.bin')
+CODE = 0x23b40 if FRAME else 0x23d80        # ultratrack/square/square.ld; the size for the square is at CODE
+HOOK = CODE + 4
 
 def point(uc, view, frame=False):
     """What the firmware's own function answers, for the views above: the box of a focus point. In AF-S its rows are half as far apart."""
@@ -30,7 +32,7 @@ def point(uc, view, frame=False):
     uc.reg_write(A.UC_ARM_REG_R12, 0xdead)
 
 def box(area, kind=20, mode=5, count=1, one=1, side=0, shape=2, place=(0, 0), unsure=0, colour=(0, 195, 0), view=SCREEN, newest=0, other=5, frame=None):
-    """The rectangle (x, y, w, h) after the hook; before it is 344, 224, 33, 33. frame: the hook of AF-S instead, and what single_tick() answers."""
+    """The rectangle (x, y, w, h) after the hook; before it is 344, 224, 33, 33. frame: the hook of AF-S instead, and what single_tick() answers: 0 the firmware's frame, 1 our square, else the colour of the frame."""
     go_on = GO_ON if frame is None else 0x24f8f98
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     for a, n in ((0x23000, 0x1000), (ASKED & ~0xfff, 0x1000), (0x17f000, 0x1000), (0x10c0000, 0x10000), (0x1c75000, 0x1000), (0x24f6000, 0x3000),
@@ -45,7 +47,7 @@ def box(area, kind=20, mode=5, count=1, one=1, side=0, shape=2, place=(0, 0), un
     uc.mem_write(PLACE, struct.pack('<I', 0xe12fff1e)); uc.hook_add(UC_HOOK_CODE, lambda uc, *_: point(uc, view, frame is not None), begin=PLACE, end=PLACE)
     if frame is not None:                                           # Thumb code: movs r0, #frame; bx lr, and all it may change is changed
         tick = struct.unpack('<I', next(code[i:i + 4] for i in range(0, len(code), 4) if int.from_bytes(code[i:i + 4], 'little') == SYMBOLS['single_tick'] | 1))[0] & ~1
-        uc.mem_map(tick & ~0xfff, 0x1000); uc.mem_write(tick, struct.pack('<6H', 0x21de, 0x22de, 0x23de, 0x468c, 0x2000 | frame, 0x4770))
+        uc.mem_map(tick & ~0xfff, 0x1000); uc.mem_write(tick, struct.pack('<6HI', 0x21de, 0x22de, 0x23de, 0x468c, 0x4800, 0x4770, frame))
     uc.mem_write(FP - 0xc8, struct.pack('<2I', 0x51, 0x52))
     uc.mem_write(ONE_BOX, bytes([one])); uc.mem_write(SHAPE, bytes([shape]))
     uc.mem_write(NEWEST, struct.pack('<I', newest))
@@ -214,3 +216,17 @@ def test_the_frame_of_af_s_stays_fujis():
         assert box(None, kind, 2, 0, 0, 32, place=(120, 280), frame=1) == (344, 224, 33, 33)
     for kind in 2, 3:                                                                           # the hook of AF-C goes on at its own place
         assert box((104, 264, 136, 296), kind) == (344, 224, 33, 33)
+
+GREEN, WHITE, ORANGE = (0, 195, 0), (255, 255, 255), (255, 150, 0)      # red, green, blue
+@pytest.mark.parametrize('bits, colour', [(0, GREEN), (1, WHITE), (2, ORANGE), (3, WHITE)])     # bit 8: not seen, which wins; bit 9: not in focus
+def test_the_colour_of_the_box(bits, colour):
+    if not FRAME:
+        pytest.skip('only the build with the long file has orange')
+    box((304, 224, 336, 256), unsure=bits, colour=colour)
+    box((304, 224, 336, 256), kind=3, frame=1, side=40, place=(640, 480), unsure=bits, colour=colour)
+
+@in_af_s
+@pytest.mark.parametrize('value, colour', [(0x0096ff, ORANGE), (0x0000e6, (230, 0, 0))])
+def test_the_firmware_s_frame_in_our_colours(value, colour):
+    """AF-S searching or gave up, with no square of ours: the frame stays where and as large as the firmware has it."""
+    assert box((304, 224, 336, 256), kind=3, frame=value, side=40, place=(640, 480), colour=colour) == (344, 224, 33, 33)
