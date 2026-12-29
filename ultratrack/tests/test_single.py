@@ -422,6 +422,12 @@ def test_a_quick_press_back_to_the_old_point_ended_by_af_l():
     """What ends it records nothing, and the move is none: the place of the quick press stayed."""
     c = quick(); c.press(); c.follow(pixels((6, 4))); c.square(320, 240); c.put(AF_L, 2); c.let_go(); c.answers['runs'] = 1; c.put(HALF, 0); c.tick(); c.put(AF_L, 1); c.tick(); c.answers['runs'] = 0
     c.tick(); c.tick(); c.tick(); c.moved(); c.tick(); assert c.even() and c.recorded() == (0, 0) and c.press() == ((0, 0), [START])
+def test_a_press_long_after_af_l_with_nothing_drawn_focuses_at_the_point():
+    """AF-L took over after a quick press and is let go; nothing is drawn for longer than LATE. The new press is held already when the request is looked at: it must not make AF-L's lock seem to go on."""
+    for after, there in (100, False), (6000, True):
+        c = quick(); c.press(); c.follow(pixels((6, 4))); c.square(400, 200); c.put(AF_L, 2); c.let_go(); c.put(HALF, 0); c.tick(); c.put(AF_L, 1); c.answers['runs'] = 0; c.now += after
+        assert (c.press()[0] == (0, 0)) == there, after
+
 def test_new_settings_begun_while_ours_is_taken_away():
     """They are a copy from before it: seen at the next drawing."""
     c = quick(); c.put(FOCUS_MODE, 5); c.now += 70; c.call('single_tick'); assert c.even()

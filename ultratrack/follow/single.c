@@ -421,6 +421,8 @@ static void before_asking(int another)
     const uint32_t now = clock_ms();
     s.asked = now;
     s.put = 0;
+    if (s.changed && !owed(now))                /* nothing was drawn since AF-L was let go: once this press is noted as held, its lock would seem to go on */
+        even();
     if (FOCUS_MODE != AF_S_SINGLE || CHOSEN != 1)
         return;
     grid();
