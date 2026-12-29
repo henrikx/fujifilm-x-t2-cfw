@@ -4,6 +4,28 @@
 
 **It runs on the camera tried since 27 December 2026**, one X-T2 with 4.41: a short try of UltraTrack in AF-S works there, since 28 December also a half press while AF-ON holds (section 5), and since 29 December a press again right after recomposing, in a build that also has other changes. All else on this page comes from the emulator. Not shown on a camera yet: holding it upright with STORE AF MODE BY ORIENTATION, the different displays, and the rest of "Only the camera can show" below.
 
+## In short
+
+**AF-S ON RELEASE** says what happens when you let go after following a subject. It is in the menu under AF/MF SETTING, on the last page, **ULTRATRACK** (long file only).
+
+| choice | when you let go |
+|---|---|
+| **MOVE POINT** (default) | the focus point moves to where the subject is; nothing is focused |
+| **MOVE + FOCUS** | the point moves, and the camera focuses there (when you let go of AF-ON) |
+| **FOCUS + RETURN** | TODO before release 0.5: when the point goes back is being changed |
+
+**The colours of the square:** green, followed and in focus; orange, waiting or searching for focus; red, AF-S gave up; white, the subject is not seen.
+
+**AF-L:** letting go of AF-ON or the half press ends the tracking also while AF-L is on. The focus stays locked, and the point moves to the subject.
+
+**Known limits**
+- A full press within about 0.2 s of letting AF-ON go can give no picture, with this function off too.
+- Three very fast full presses in a row with MOVE + FOCUS can give one picture fewer.
+- If the square is white when you let go, nothing is focused again.
+- Bracketing and sleep have not been tried with FOCUS + RETURN.
+- With the focus point at the edge of the picture and the lever pushed outwards, the point can go to the opposite edge.
+- Tried on one camera only.
+
 ## Answer
 - **It works in the emulator** [E]: focus with half press or AF-ON in AF-S single point, recompose, our square stays on the subject, the lens gets no order; on letting go the focus point is moved to the subject and the next focus is made there.
 - **Only in builds with the long file** (`LONG_FILE=1`), and off until **ULTRATRACK (AF-S)** is chosen in the AF MODE list. Without the long file `ffboot.bin` is byte for byte what it was before.
@@ -16,7 +38,7 @@
 | task | hook | what |
 |---|---|---|
 | AF | `on_result()`, and two more callers of the result, `0x176e144` and `0x1771c00` (`on_single_result()`) | "in focus", request of kind 0 or 10, AF-S single point (`0x119f2bc` = 2), chosen, no movie, no face the focus was given (`0x1daea7c`), not magnified (`0x119f785` = 0), something held: `0x18879d0` starts the follower at the point. In the emulator the results of AF-S come through `0x176e144` |
-| AF | `0x178dfb0`, `0x1754364`: `bl 0x17b059c`, the end of the lock (`on_end()`) | goes on while AF-L is on (`0x121ac56` = 2), else as ever; notes when |
+| AF | `0x178dfb0`, `0x1754364`: `bl 0x17b059c`, the end of the lock (`on_end()`) | as ever, also while AF-L is on (since 2026-12-29); notes when |
 | recording side | `0x163fe00` (`on_ask()`), `0x1640004` (`on_no_focus()`), `0x1730030` (`on_send()`) | a half press while AF-ON holds the focus only meters, its pictures too (section 5) |
 | follower | `begin()`, after a frame | the kind of message is set to 2; first and last place of the square are kept |
 | ui | `0x24f8f90`, the frame of the focus point (`hook_frame` in `ultratrack/square/`) | our square instead of it, kinds 2 and 3; and `single_tick()` |
@@ -46,7 +68,7 @@
 | `af_s_af_on` | AF-ON; half presses while it holds, short and long, letting go in both orders and at once: no focusing, the square stays and stays green |
 | `af_s_af_on_photo` | the same with pictures: full press straight through, from the half press, after AF-ON was let go, bursts; priority on FOCUS and RELEASE |
 | `af_s_af_on_fails` | AF-ON finds no focus: a half press focuses as ever, also when the AF-ON before had found it |
-| `af_s_af_l` | AF-L takes the lock over |
+| `af_s_af_l` | the button let go with AF-L on: ours ends, the point moves at once, the focus stays locked, nothing to the lens then or when AF-L is let go; with MOVE + FOCUS too |
 | `af_s_short`, `af_s_full` | let go while it searches, very short presses; full press at once, picture in the lock, burst |
 | `af_s_menus`, `af_s_displays` | playback and menu in the lock and right after it; all four displays |
 | `af_s_lever`, `af_s_switch` | the lever in the lock (Fujifilm does nothing either); the focus switch turned in the lock; S, C, S |
@@ -56,13 +78,70 @@
 | `af_s_grid`, `af_s_large` | 325 and 91 points, beyond the outermost ones; the largest frame |
 | `af_s_and_c` | AF-C starts at the moved point, and never moves it |
 | `af_s_menu`, `af_s_names` | off until chosen, off again with SINGLE POINT; the names |
-| `af_s_kept` | AF-L has taken the lock over, then playback or the menu, AF-L let go there: the follower stops there, no move long after |
+| `af_s_kept` | the button let go with AF-L on, then playback or the menu at once, AF-L let go there: nothing runs there, no move long after |
+| `af_s_page` | the page ULTRATRACK: each value, BACK, and out of it from the page and the list with half press, PLAY, MENU, AF-L, the focus switch, Q and BACK; the camera takes a press after each |
+| `af_s_focus_return` | FOCUS + RETURN: seen at the subject, half presses there, back after a picture, AF-ON, playback, no focus; the menus' point is never moved; the lever |
+| `af_s_focus`, `_half`, `_on`, `_full` | MOVE + FOCUS; then a half press, AF-ON or a full press 40 to 600 ms after letting go: his counts, a picture each time. These and the next do nothing in a build without it |
+| `af_s_focus_play`, `_switch`, `_keys` | playback, menu, focus switch, dials and keys 5 to 160 ms after our press |
 | `af_s_magnified` | magnified during the lock with half press and with AF-L; a press in the magnified view |
 | `af_s_lost`, `af_s_movie`, `af_s_faces` | subject gone; nothing of ours in a movie; face detection |
 
 Unit tests: `ultratrack/tests/test_single.py`, `tests/test_menu_single.py`; `SQUARE_BIN=work/all-locked-long/square.bin pytest ultratrack/tests/test_square.py` for the frame.
 
+### AF-S ON RELEASE (2026-12-29)
+The page ULTRATRACK (`menu.md`), settings +0xd03, `ON_RELEASE` in `ultratrack/follow/single.c`. 0 and anything unknown is MOVE POINT, as before; in it the only change is AF-L, below.
+- **MOVE + FOCUS (2)** (0 in `FOCUS_AT_RELEASE` in `ultratrack/follow/single.c` and in `HIGHEST` in `menu/page.S` leave it and FOCUS + RETURN out; `HIGHEST` 2 only the latter): when a lock that AF-ON began has ended, the point has moved, the subject was surely seen in the last 500 ms and nothing is held, we press the half button ourselves (`press_ours()`), and let go 100 ms after the result, 4 s at the latest. The menus know nothing of it. The point not moved, as the subject is already there: it focuses too.
+  - **Not an AF-ON of our own:** the recording side can't let one go while it searches, and what he presses then is lost. A half press can be let go at any time [E].
+  - **His event ends ours first.** The recording side takes some 0.1 s to let go and loses what it is asked for until then: a press without a picture, and PLAY hung the emulated camera for good. `on_event()` at `0x1410008`, where the menus take the next event, therefore lets ours go and keeps what he does until the recording side is through (`0x1cf9b48` = 0) and the menus have had its word that the letting go was taken (0x803e with 0x20b0000), 2 s at most.
+  - **From then on all he does reaches the menus as many ms late as ours kept the first of it** (0.11 to 0.14 s), with his own spacing, until he has done nothing for 0.5 s. For the menus and the camera it is as if he had begun later and ours had never been. Nothing has to be known of what the firmware does with each press. Once ours is through by itself nothing is late.
+  - **Why the spacing** (2026-12-29, third round of lost pictures) [R, E]: the menus have two lists of their own. From asking for something until 0x803e comes, *whosever word it is*, all else goes into `0x120d8f0` (`0x140fd9c`, waiting while `0x1212af4` is 1). A press while AF-ON searches, a dial's setting is on its way or a picture is taken goes into `0x1212af8` and is begun with again afterwards (0x7 and 0x8 with 0x110), **but is forgotten when the button is let go before that is over**. So a full press held back alone was lost (AF-ON and a full press 14 of 21, a dial and a full press 2 of 11), a second press that wasn't as late as the first one too, and also one whose letting go wasn't.
+  - **Tried and thrown away:** a queue that waits for each answer (the faults above); his event into the menus' own list until our word comes, and then all at once (nothing lost after AF-ON and dials, but the second of two presses 200 ms apart); the second press alone later, by sleeping (what the camera says waits behind it) or without its letting go.
+  - **The queue is our own** (`later[]`, 40 events), not one of the menus' lists. It keeps the menus' whole event, 0x50 bytes: how far a ring was turned lies behind value and how, and with only those three an aperture ring turned right after letting go did nothing (0x4023, 0x4024, 0x200b came with 0) [E].
+  - **It can't get stuck:** what waits comes out at a tick (0x8033), and the firmware sends none while another one waits (`0xcf8a18`): any tick will do, every event of any kind asks for one more, and so does the ui. Room for 40; full: the oldest goes on, so nothing overtakes. The power switch comes in its order, some 0.1 s late: before, it overtook the full press and its picture was lost.
+  - **Keys that the menus make themselves** (0x2012 for the button that has AF-ON) don't wait again. They are told apart by the last message from the mailbox, which still lies where it was received (`0x1d18fb4`, only `0x15c8428` writes there, only for the menus' task) [R]: `made()`.
+  - **Tried in the emulator** (`single_order.py`, 2026-12-29), full presses to the ms, MOVE POINT at the same moments beside it. AF-ON again and a full press with it, a dial's click and a full press, half and full, two presses in a row, AF-ON on Fn2, a burst, playback right after, the self-timer: **0 pictures lost that MOVE POINT takes**, 46 rows; before, the two rows that were tried again lost theirs. What MOVE POINT loses too: the second of two presses 90 ms apart, and a full press 60 to 120 ms after a short half press. Random keys (two seeds, 20 rounds): nothing out of order, doubled or held.
+  - **Known: three full presses of 90 ms, 110 ms apart**, that begin 20 to 120 ms after our press. MOVE POINT takes 2 of 3 pictures; with ours it was sometimes 1 (4 of 13 runs). Our shortest sleep in the menus' task takes up to 20 ms, so an event comes out that much later than meant and a press can get as much shorter: just enough for the menus to forget one that they kept while the picture before was taken [I]. Letting events out at the nearest moment instead changed nothing for certain, and was left out.
+  - `let_go_ours()` can run in the ui and the menus' task at once, a few instructions apart: letting go twice, which the recording side takes without harm [R]. Not guarded.
+  - **What it costs him:** what he does within some 0.2 s of our press comes 0.11 to 0.18 s late (0.23 s once; with FOCUS + RETURN up to 0.28 s, as ours is pressed 0.15 s after letting go there and can be only just on its way), only then.
+- **TODO before release 0.5:** the point is to go back as soon as the camera has focused at the subject; the next points still describe the return after the picture.
+- **FOCUS + RETURN (4)** (2026-12-29; it has STAY's place): letting go AF-ON focuses at the subject as MOVE + FOCUS does, the point is seen there until the picture is taken, the whole burst, or until AF-ON is pressed again; then it is where he had put it.
+  - **The menus' point never moves.** The place at the subject is only the recording side's, by the means of "Pressed again before the point has moved" below: `from[]` and `was[]` differ and stay so (`s.holds`), every focus that is asked for meanwhile gets it (`before_asking()`, `press_ours()`), and the square is drawn there (`show_place()`). So there is nothing to put back and nothing that could be stored or lost: power off, battery out or a crash leave his own point. To go back is to forget (`go_home()`).
+  - **It goes back:** after a picture, when nothing is held and the recording side is through (the word 0x8042 or 0x8046 in `on_event()`, of every kind of shooting [E: single, burst, under AF-ON; R: the rest]); at AF-ON, before it asks for its focus; at playback, a menu, the focus switch, film, the magnified view; when ours found no focus. No time limit. What he does while ours is let go waits as ever, and nothing is sent to go back, so nothing can come in between: his AF-ON finds the point at its old place when its turn comes.
+  - **Playback** has no settings of shooting to go by (`0x1cd92c2` is -1 there) [E], and the first press out of it still focused at the subject: `even()` takes the menus' point itself then, in AF-S.
+  - **It doesn't start** when the subject wasn't surely seen at the end, after a half press alone, with a face, or after a picture under AF-ON: then ours doesn't focus either. With AF-L on it stands there, and nothing focuses.
+  - **Half presses** before the picture focus at the subject; recomposed during one, the point stands where the subject is then.
+  - **The lever** steps from where he sees the point, and that is his place from then on. Pushed on at the edge of the picture from an own point at that edge, the first step only takes over the place that is seen.
+  - **Colours:** the square is orange while the camera searches there, green in focus while something is held, white at rest. No focus: the firmware's frame at his own point is red for a second.
+- **STAY is gone.** Its value 1 is MOVE POINT now, as every unknown one, and gets no new meaning: whoever chose it wanted nothing to focus by itself. 3 was meant for MOVE + FOCUS + SHUTTER. So FOCUS + RETURN is 4, which no build has had. Back in version 36 a 4 is MOVE POINT too.
+- **MOVE + FOCUS + SHUTTER (3)** is not in the list since 2026-12-29: **focusing at a picture isn't built** . A stored 3 is an unknown value, MOVE POINT.
+- **AF-L (2026-12-29):** tracking ends when the last of AF-ON and half press is let go, also with AF-L on. The point moves then, the focus stays locked by AF-L, and MOVE + FOCUS only moves. The firmware refuses the lever while AF-L holds (`0x14dc4c0`), so `on_lever` asks its other questions itself and goes back to `0x144de78`, behind that one. With AE-L held by the same button the move waits until it is let go: with INTERLOCK SPOT AE the exposure would go with the point. A half press while AF-L is on focuses, as with Fuji's alone, and is followed.
+- **The table of changes and the follower's place are nearly full:** `room.md`.
+
+## The colours (2026-12-29, long file only)
+**White:** the subject is not seen (wins over the rest). **Green:** followed, and in focus. **Orange:** waiting or searching for focus. **Red:** AF-S gave up. No menu choice. Only memory is read, nothing goes to the lens.
+
+| | searching | in focus | gave up |
+|---|---|---|---|
+| AF-S, before our square is up | the firmware's frame at the point, orange | (the lock: our square, green) | the firmware's frame, red |
+| AF-C, our square | orange | green | - |
+
+- **AF-S** (`frame_colour()` in `ultratrack/follow/single.c`): the follower starts only at a found focus, so while the camera searches there is nothing to follow: the firmware's own frame stays where it is and gets our colour, never a second frame. Searching: the ui's word `0x22e7b78` = 0x2000 at a half press, `0x121a1d5` = 1 with AF-ON. Gave up: the word 1, or `0x121a1d5` = 2, with `0x10c7601` = 1. Only while the button is held. With AF-ON the firmware's frame stays white when it gives up: ours is red.
+- **In the lock** the square stays green, also if the subject gets unsharp (parked).
+- **MOVE + FOCUS:** our square is orange while the move waits; the frame at the new point while our half press searches. A half press of ours that finds nothing: the frame is red until 1 s after it was let go, or until he does something (2026-12-29).
+- **SHUTTER AF off, a half press after an AF-ON that found nothing:** the status is still that of the AF-ON, and the firmware's own frame goes by it too and would be red. It gets the colour of a frame without an answer. Seen with a request whose focusing parts were taken out by hand: the emulated camera focuses in AF-S with OFF as well.
+- **A new press while the point has not moved** shows the firmware's frame at the point while it searches or has given up, in place of our square.
+- **AF-C, by phase detection** (`colour_measured()`, called at the end of `on_track()`): orange when the record has no focus and the camera gives up phase detection (`uses_phase` 0), and when the place measured is over 2 depths of field from the lens in two records in a row; green again at 1.25 or less. The place is the record's own (+0x1572) when it has a focus (+0x1571), else the subject's distance last read. **A new press is orange until its first result in focus.** The limit was "under 1" in version 36; but the camera moves the lens only for more than 1 depth (`0x17703a4`, adjustment `0x10056` = 8 eighths [R]), so a lens at rest at exactly 1 could have stayed orange.
+- **AF-C, the subject at the side with its distance known:** the same word as the shutter gets (`w.says`): in focus, green; not in focus in two records in a row, orange. So orange while the lens is on its way to a new distance.
+- **AF-C, by contrast** (at the side without a known distance, or too dark for phase detection, in any column): each scan's result as the shutter gets it (`on_result()`): in focus green, else orange. **The camera's own scans begin again and again, and that is not shown** as long as its word stays "in focus" (`0x10c7600` = 2): the shutter would take the picture (2026-12-29). A new request that finds another word there makes it orange (`on_plan()`; the camera can give a result without a record, `0x176dda4`, past our hooks). **A search of ours**, begun because the size has changed, is orange until the lens is where the shutter is told "in focus" again.
+- **The camera's word stays from the press before.** It never makes the square green, only orange. Green needs a result of a request whose plan was made in this press (`w.planned`): one of the press before can still come some 30 ms after letting go [E].
+- **Why it stayed orange in version 36** [E]: requests by contrast went past `colour_measured()`, so the colour of the last record by phase detection stood until the press ended. At the side with the distance known the last answer stayed too, by design.
+- **Seen with the camera's own scans** [E, made-up lens, a still subject]: press at the side: orange, green at 270 ms, orange 1410 to 1810 and 2730 to 3120. There the camera itself said "not in focus" after a scan (at 1404 and 2725), its dot too, and the shutter would have waited: no delay hides that. Version 36: orange for all 4 s.
+- **In the drawn scenes** (made-up measurements; `emulator/guide.py` prints `COLOURS`): `sides`, 6 presses: 5 changes, the longest orange 80 ms (version 36: two presses orange all through). `grows_side`: 3 changes, orange 0.7 s while the lens goes to the new distance. The colour is only seen from the square's first drawing on, so little is left of a press's first orange. `there_and_back`, version 36: 7 changes in 7 s, shortest green 99 ms, orange 358 ms.
+- **Pictures:** `emulator/guide.py af_s_colours` (`colour-*.png`; an answer comes after some ms there, so for the search the camera's word is held as it is while searching). AF-C: `colour-afc-*.png` from any drawn scene.
+- **Only the camera can show:** how long the search's orange is seen, whether AF-C's measurements swing around the limits, and what `0x22e7b78` is with other settings.
+
 ### Only the camera can show
+- **AF-S ON RELEASE:** whether our half press focuses with SHUTTER AF off (we set the request's focusing bits, `on_send()`), how long it takes, and where the lens stays when AF-S finds nothing: not known. We send nothing to put it back, and it isn't searched twice; ours is let go 100 ms after the result, whatever that is.
 - How many pictures a second come in AF-S, and whether those at the lock's start are sharp enough.
 - Which caller gives AF-S's results there, by phase detection and by contrast.
 - The viewfinder.
