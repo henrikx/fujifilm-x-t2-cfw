@@ -26,10 +26,10 @@
 | `0x23b00`-`0x23d80` | `afmode/` | 640 | 542 |
 | `0x23d80`-`0x24000` | `ultratrack/square/`; its first word is written while the camera runs | 640 | 504 |
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed | 512 | 512 |
-| `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,608: **120 free** (without the look to both sides 51,824) |
+| `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,712: **16 free** (without the look to both sides 51,824) |
 | `0x30ff8`, `0x30ffc` | empty, sum of the file | 8 | 8 |
 
-With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at `0x3ec00`: 109,056 bytes. It also has UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)): follower 55,244, **53,812 free**; `menu/` 744 bytes and up to `0x23b60` (864), so `afmode/` begins there and has 544 for its 542; `ultratrack/square/` 616 of 640; table 1,488 of 1,792, locked. Nothing else moves.
+With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at `0x3ec00`: 109,056 bytes. It also has UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)): follower 59,532, **49,524 free** (without the mods); `menu/` 744 bytes and up to `0x23b60` (864), so `afmode/` begins there and has 544 for its 542; `ultratrack/square/` 616 of 640; table 1,488 of 1,792, locked. Nothing else moves.
 
 **`pixels/`** (bad pixels in videos, [pixels/README.md](../pixels/README.md); long file only) has the last 4 KB before the sums, `0x3f000`-`0x3fff8`: 2,616 of 4,088 bytes. In the working memory it has `0x1d2000`-`0x1dfc00`, 56 KB, of which it uses 51,840 bytes; UltraTrack's part ends at `0x1d2000` then. Two rows in the table of changes. Its code runs in the tasks `imgdc`, `movdc` and `recmvbk1`, with less than 200 bytes of their stacks. With `PIXELS=0` all of it is free again.
 
@@ -41,8 +41,9 @@ With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at 
 | `mods/highlight/`, only when named ([highlight-warning.md](highlight-warning.md)) | `0x3d400`-`0x3ec00`, 6,144 bytes, 5,800 used | `0x1ce800`-`0x1d1f00`, 14,080 bytes, 9,116 used | 2 (24 bytes): `0x1836ee0`, `0x16506fc` |
 | `mods/zebra/`, only when named ([zebra.md](zebra.md)) | `0x3b000`-`0x3d400`, 9,216 bytes, 8,424 used | `0x1c8000`-`0x1ce800`, 26,624 bytes, 25,676 used | 5 (60 bytes): `0x18be96c`, `0x187b5a0`, `0x1878d4c`, `0xcce634`, `0xcce638` |
 | `mods/log/`, only when named, with the three above ([card-log.md](card-log.md)) | `0x35000`-`0x38000`, 12,288 bytes, 10,244 used | in its part of the file, in place of the working memory, which is full: `0x38000`-`0x3b000`, 12,288 bytes, 11,968 used, 9,216 of them the text for the card | 14 (168 bytes): `0x1541910`, `0xe9d5b4`, `0xea5904`-`0xea5930` |
+| `mods/startwarn/`, only when named, with the four above ([start-warning.md](start-warning.md)) | `0x33000`-`0x34c00`, 7,168 bytes, 6,708 used | in its part of the file: `0x34c00`-`0x35000`, 1,024 bytes, 204 used | 8 (96 bytes), and 14 of the log's fall away: `0x1541910`, `0xe9d5b4`, `0xe9d5b8`, `0xc10f30`, `0xc10f34`, `0x24c66b4`, `0x24c66b8`, `0x1650710` |
 
-The next one goes in front of them: code before `0x35000` (`0x3b000` without the log), memory before `0x1c8000`, where next to nothing is left; one that never has to live with `highlight` has code before `0x3ec00` and memory before `0x1d1f00`. With all four the table of changes is 1,716 of 1,792 bytes in the build without the lock.
+The next one goes in front of them: code before `0x33000`, where 1,396 bytes are left behind the follower (`0x35000` without the start warning, `0x3b000` without the log), memory before `0x1c8000`, where next to nothing is left; one that never has to live with `highlight` has code before `0x3ec00` and memory before `0x1d1f00`. With `iso`, `highlight`, `zebra` and `log` the table of changes is 1,740 of 1,792 bytes in the build without the lock, with the start warning 1,668.
 
 - The places are in `all/early.ld`, `all/build.sh`, `ultratrack/square/square.ld` and `ultratrack/follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own (only the follower gives way, to the mods); `tests/test_all.py` checks it for each build.
 - **What keeps the distance to the stacks:** they start at `0x210a0` and grow away from us, only a function that gives back more than it took could write above. We begin 7,520 bytes farther up.

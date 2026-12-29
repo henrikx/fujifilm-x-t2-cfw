@@ -9,6 +9,7 @@ Two kinds of hook, no more than were needed so far:
   entry  the first words of a function become a jump to entry_NAME: on_NAME gets its arguments; if it returns 0 the original goes on, else it has done the work.
          The words are run elsewhere, so none of them may depend on its place: movable()
 And "words" of the firmware's tables: `new` is a number, or a name of the linked mod.
+"instead": changes of the mod `of` that are not made when this one is there too, because it stands in for them.
 """
 import json, os, sys
 
@@ -81,6 +82,21 @@ def changes(facts, symbols, jump):
         if number(d['at']) in out:
             raise ValueError(f'two changes at {d["at"]}')
         out[number(d['at'])] = number(d['stock']), symbols[d['new']] if d['new'] in symbols else number(d['new'])
+    return out
+
+def instead(all_facts):
+    """all_facts: {mod: its facts}. {(mod, address)} of the changes that another one stands in for; each must be one that the mod makes."""
+    out = set()
+    for name, facts in all_facts.items():
+        d = facts.get('instead')
+        if d:
+            other = all_facts.get(d['of'])
+            if other is None:
+                raise ValueError(f'{name} needs {d["of"]}')
+            made = {number(h['at']) + 4 * k for h in other['hooks'].values() for k in range(len(h['stock']))} | {number(w['at']) for w in other.get('words', [])}
+            if missing := {number(at) for at in d['at']} - made:
+                raise ValueError(f'{name}: {d["of"]} does not change ' + ', '.join(f'{at:#x}' for at in sorted(missing)))
+            out |= {(d['of'], number(at)) for at in d['at']}
     return out
 
 if __name__ == '__main__':

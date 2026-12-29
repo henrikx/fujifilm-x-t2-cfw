@@ -1,0 +1,290 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "mode": {
+      "at": "0xc10f30",
+      "stock": [
+        "0xe92d4878",
+        "0xe28db014"
+      ],
+      "kind": "entry",
+      "goes_on": "0xc10f38",
+      "what": "the only function that changes the state of the camera (MODE), with the next one in MODE_NEXT; at power-on in the first task, later in the menus' task, both core 0"
+    },
+    "tick": {
+      "at": "0x1650710",
+      "stock": [
+        "0xebdadfcb"
+      ],
+      "kind": "call",
+      "to": "0xd08644",
+      "what": "in the function that stores a new reading of the automatic exposure (0x16506fc, whose first words mods/highlight/ has), run each time: 14 times a second in task 3, core 0. Used as a clock only; one argument"
+    },
+    "drawn": {
+      "at": "0x24c66b4",
+      "stock": [
+        "0xe92d4800",
+        "0xe28db004"
+      ],
+      "kind": "entry",
+      "goes_on": "0x24c66bc",
+      "what": "called when all of a screen is drawn (0x24c0040); it ends the drawing, and what is drawn after it isn't seen. The ui's task, core 0"
+    },
+    "ticked": {
+      "at": "0x1541910",
+      "stock": [
+        "0xebd8422f"
+      ],
+      "kind": "call",
+      "to": "0xb521d4",
+      "what": "MENU/OK on a row of DISPLAY CUSTOM SETTING, the hook of mods/log/: ours calls its function, which calls the original"
+    }
+  },
+  "words": [
+    {
+      "at": "0xe9d5b4",
+      "stock": "0xea7624",
+      "new": "VALUES",
+      "what": "the list DISPLAY CUSTOM SETTING (0xe9d5a4): numbers and boxes of its rows: the 28 of the firmware, the one of mods/log/ and ours"
+    },
+    {
+      "at": "0xe9d5b8",
+      "stock": "0xea53c4",
+      "new": "ROWS",
+      "what": "and the pictures and texts of its rows"
+    }
+  ],
+  "instead": {
+    "of": "log",
+    "at": [
+      "0x1541910",
+      "0xe9d5b4",
+      "0xea5904",
+      "0xea5908",
+      "0xea590c",
+      "0xea5910",
+      "0xea5914",
+      "0xea5918",
+      "0xea591c",
+      "0xea5920",
+      "0xea5924",
+      "0xea5928",
+      "0xea592c",
+      "0xea5930"
+    ],
+    "what": "changes of mods/log/ that are not made: the row of the log is in our list, which has a place of its own. That also saves room in the table of changes"
+  },
+  "functions": {
+    "CLOCK_MS": {
+      "at": "0xd19570",
+      "what": "ms since the start"
+    },
+    "GET": {
+      "at": "0xb510b8",
+      "what": "(property, 0) to the value of a setting"
+    },
+    "SET": {
+      "at": "0xb51098",
+      "what": "(property, value, 0): changes and keeps a setting, as the firmware does for the other boxes of the list (0x1541e58)"
+    },
+    "DRAW_AGAIN": {
+      "at": "0x24bbf4c",
+      "what": "(0x8033, 0): asks the ui for a new drawing. Never waits; one that is still to be done counts for all (0xcf8a18)"
+    },
+    "ELEMENT": {
+      "at": "0x24b9ffc",
+      "what": "(element of 84 bytes): draws one text or picture; saves and restores the state of the drawing itself"
+    },
+    "TEXT_WIDTH": {
+      "at": "0x2758e00",
+      "what": "(0, text, 2, height, width, u16 *out), kind 0: how wide a text will be"
+    },
+    "DIALS_MODE": {
+      "at": "0xc1e6f8",
+      "what": "(0): 0x21 to 0x24 as RECORD_MODE, from the dials and the ring alone. Only reads"
+    },
+    "FOCAL_LENGTH": {
+      "at": "0xd1d7c4",
+      "what": "(step of the zoom): 1/100 mm, 0 if not known"
+    },
+    "ZOOM_STEPS": {
+      "at": "0xd1d660",
+      "what": "(): how many there are"
+    },
+    "UPRIGHT": {
+      "at": "0x24bae18",
+      "what": "(0x5a): what is drawn from now on is turned for the way the camera is held, as the firmware's own upright screens do; (0): no more. 0x5a becomes 0x10e when it is held the other way (0x24bae50)"
+    }
+  },
+  "values": {
+    "MODE": {
+      "is": "0x1218a70",
+      "what": "byte: 1, 2 power-on, 3 taking pictures, 4 playback, 5, 6 setup, 7 wireless, 0xd asleep, 0xe power-off"
+    },
+    "MODE_NEXT": {
+      "is": "0x1218a73",
+      "what": "byte: the one it is changed to"
+    },
+    "HALF": {
+      "is": "0x1193f76",
+      "what": "byte, 1: the shutter button is half pressed"
+    },
+    "AF_ON": {
+      "is": "0x121ac55",
+      "what": "byte, 2: AF-ON is held"
+    },
+    "SCREEN": {
+      "is": "0x22e75ec",
+      "what": "u16: number of the screen that is drawn"
+    },
+    "MENU_OPEN": {
+      "is": "0x1180b20",
+      "what": "byte: a menu or playback is on the screen"
+    },
+    "LOADED": {
+      "is": "0x1192888",
+      "what": "word in the 16 bytes in front of the settings: 0 until they are loaded"
+    },
+    "OUTPUT": {
+      "is": "0x119e445",
+      "what": "byte: 0 the screen, 720x480; 1, 2 the viewfinder, 1024x768, but drawn for 640x480; 4 HDMI"
+    },
+    "RECORD_MODE": {
+      "is": "0x119f25c",
+      "what": "byte: 0x21 P, 0x22 shutter fixed, 0x23 aperture fixed, 0x24 both, 0x2c film, 0x1d panorama, 0x1f multiple exposure, 0x20 ADV."
+    },
+    "DRIVE_MODE": {
+      "is": "0x119f260",
+      "what": "byte: 0 single, 1 continuous, 4 to 10 bracketing"
+    },
+    "SPEED": {
+      "is": "0x119f774",
+      "what": "byte: pictures a second as an index; from 5 on it is CH"
+    },
+    "FOCUS_MODE": {
+      "is": "0x119f2bc",
+      "what": "byte: 0 M, 1 to 9 AF"
+    },
+    "SENSITIVITY": {
+      "is": "0x119f2ca",
+      "what": "byte: 0 to 6 AUTO, 7 to 0x20 fixed"
+    },
+    "COMPENSATION": {
+      "is": "0x119f2ce",
+      "what": "signed byte: thirds of a stop"
+    },
+    "BALANCE": {
+      "is": "0x119f2b2",
+      "what": "byte: 0 AUTO to 0xb colour temperature"
+    },
+    "TEMPERATURE": {
+      "is": "0x119f2b3",
+      "what": "byte: index of the colour temperature"
+    },
+    "OIS_MODE": {
+      "is": "0x119f7c4",
+      "what": "byte: 0 OFF, 1 ON, 2 none"
+    },
+    "OIS_THERE": {
+      "is": "0x1218e1f",
+      "what": "byte, 1: the lens has it"
+    },
+    "LENS_WORKS": {
+      "is": "0x1218e0f",
+      "what": "byte, 1"
+    },
+    "LENS_KNOWN": {
+      "is": "0x122eaf7",
+      "what": "byte, 1: its data was read"
+    },
+    "SHOWN": {
+      "is": "0x10c62b4",
+      "what": "pointer to what the screen shows"
+    },
+    "SHOWN_SHUTTER": {
+      "is": "0x300",
+      "what": "int in there: above 0 1/x in 1/100, below seconds in 1/100"
+    },
+    "SHOWN_APERTURE": {
+      "is": "0x316",
+      "what": "u16 in there: in 1/100"
+    },
+    "RECORDING": {
+      "is": "0x119162c",
+      "what": "pointer to the settings of the recording side"
+    },
+    "BULB": {
+      "is": "0x78",
+      "what": "int in there: -1 is bulb"
+    },
+    "NO_SHUTTER": {
+      "is": "0x226eae0",
+      "what": "byte, 1: the firmware shows dashes for the shutter time"
+    },
+    "NO_APERTURE": {
+      "is": "0x226eae1",
+      "what": "byte, 1: the same for the aperture"
+    },
+    "REDRAW": {
+      "is": "0x8033",
+      "what": "message to the ui, as in mods/iso/"
+    },
+    "PROPERTY": {
+      "is": "0x2fb",
+      "what": "setting OVF_CUSTOM_FOCUS (name from 0xb62794), of a camera with an optical finder. No menu of the X-T2 has it. 0 is ticked, and the factory's value"
+    },
+    "SWITCH": {
+      "is": "0x1192a0f",
+      "what": "its byte, +0x193 of the settings in use"
+    },
+    "SWITCH_KEPT": {
+      "is": "0x1194133",
+      "what": "and of the settings as confirmed"
+    },
+    "ROW_VALUE": {
+      "is": "0x41",
+      "what": "our row's number in the list; the firmware has 0 to 0x1b, mods/log/ 0x40"
+    },
+    "ROW_TEXT": {
+      "is": "0xc62",
+      "what": "message OSDLARGEEVFOVF_ON, only in the lists of all names of messages (as 0xc63, mods/log/)"
+    },
+    "LOG_VALUE": {
+      "is": "0x40",
+      "what": "our row's number in the list; the firmware has 0 to 0x1b"
+    },
+    "LOG_TEXT": {
+      "is": "0xc63",
+      "what": "message OSDLARGEEVFOVF_OFF, only in the two lists of all names of messages (as 0xc61, docs/menu.md)"
+    },
+    "PICTURE": {
+      "is": "0x8cb",
+      "what": "of the rows of this list"
+    },
+    "LIST": {
+      "is": "0xe9d5a4",
+      "what": "the list"
+    },
+    "LIST_KIND": {
+      "is": "0x35d",
+      "what": "as in the firmware's boxes"
+    },
+    "LEAF_VALUES": {
+      "is": "0xeaef10",
+      "what": "of the box of LIVE VIEW HIGHLIGHT ALERT: 0 and 1"
+    },
+    "LEAF_ROWS": {
+      "is": "0xe9f520",
+      "what": ""
+    },
+    "TURNED_OVER": {
+      "is": "0x119e453",
+      "what": "byte, 1: the whole layer is shown turned by 180 degrees (0xcce6a4), by the hardware: upright with the right side of the camera up. The firmware clears it at the start of each drawing (0x24c0198). The emulator does not turn it"
+    },
+    "ZOOM_STEP": {
+      "is": "0x1183008",
+      "what": "u16: the place of the zoom in the lens's list, 0 for a fixed lens. 0xd4893c gives it too, but 0 for one that the lens doesn't have"
+    }
+  }
+}
