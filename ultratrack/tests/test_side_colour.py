@@ -55,7 +55,7 @@ class Colour(Ahead):
 def middle(): return Colour()
 
 def test_from_the_middle_to_column_3_and_still_there():
-    """His film: from the middle to x = 180 of 640 in about a second, then still for two."""
+    """From the middle to x = 180 of 640 in about a second, then still for two."""
     s = middle(); assert not s.orange; s.seen_as.clear()
     for f in (5, 3), (5, 3), (4, 3), (4, 3), (4, 3): s(33, scene(f), f, n=6)
     s(33, scene((3, 3)), (3, 3), n=60); assert not any(s.seen_as)
