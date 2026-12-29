@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/logo.svg" alt="UltraTrack" width="830"></p>
 
-# Custom firmware for the Fujifilm X-T2
+# Xt2+
 
-Our own additions to the X-T2's firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch.
+Extra features for the Fujifilm X-T2: our own additions to its firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch.
 
 <p align="center"><img src="docs/ultratrack.gif" alt="The back of an X-T2 by the sea. The camera is turned, and the green square stays on the same stone in the picture" width="480"><br><em>UltraTrack on the camera, in AF-S: focus on a stone, turn the camera, and the square stays on it.</em></p>
 
