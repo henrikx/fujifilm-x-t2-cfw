@@ -2,6 +2,7 @@
 code have to agree."""
 import os, sys
 import numpy as np
+import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'sim', 'rebuild'))
 import ultra_arm
 from ultra_arm import LOOKS, LOOK_BYTES, ROOM, SPOTS, SPOT_BYTES, chase
@@ -48,6 +49,8 @@ def run(seed, arms, frames=5, outside=0):
         both('move_scene', AT, f % 2, OUT, out=[(OUT, 3), ('scene', 15)])
         if not f:
             x, y = both('press_spot', SPOTS, GRAIN, AT, out=[(AT, 2), (SPOTS, 1), (GRAIN, 1)])[1:3]
+            for arm in arms:
+                if 'begin_flock' in arm.sym: arm.run('begin_flock', SPOTS)   # as meet() does at each press, before anything is looked for (ultra.c): no block may see how many others there are before that
             both('new_tones', SPOTS + SPOT_BYTES, x, y, SPOTS, out=[(SPOTS + SPOT_BYTES, 4)])
             for slot in 0, 1:
                 both('take_look', LOOKS + slot * LOOK_BYTES, x, y, 4096, out=[(LOOKS + slot * LOOK_BYTES, 11)])
@@ -66,8 +69,11 @@ def run(seed, arms, frames=5, outside=0):
     for arm in arms:
         assert arm.others() == arm.before, seed
 
-def test_hostile_pictures():
-    arms = [ultra_arm.Ultra(k) for k in ('neon', 'plain')]
+KINDS = ('neon', 'plain'), ('near', 'near-plain')                 # the short file; the long one, with FLOCK and AFTER_BLUR
+
+@pytest.mark.parametrize('kinds', KINDS)
+def test_hostile_pictures(kinds):
+    arms = [ultra_arm.Ultra(k) for k in kinds]
     for seed in range(30):
         run(seed, arms)
     assert max(arm.stack() for arm in arms) < 2048
@@ -117,7 +123,8 @@ def press(seed, arms, frames=14):
         assert arm.others() == arm.before, seed
     return states
 
-def test_whole_presses():
-    arms = [ultra_arm.Ultra(k) for k in ('neon', 'plain')]
+@pytest.mark.parametrize('kinds', KINDS)
+def test_whole_presses(kinds):
+    arms = [ultra_arm.Ultra(k) for k in kinds]
     states = set().union(*(press(seed, arms) for seed in range(10)))
     assert len(states) > 1 and max(arm.stack() for arm in arms) < 2048

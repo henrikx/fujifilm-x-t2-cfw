@@ -9,6 +9,7 @@
 # BOTH_SIDES=0 before any of them: the search at the side only goes nearer, without a look to both sides first. In folders with -near behind the name.
 # IMPROVED_WIDE=0 before it, with no name or locked: the menu's WIDE/TRACKING is Fuji's untouched tracking; about 10 KB less (docs/room.md). In folders with -fuji behind the name.
 # AFTER_BLUR=1 before any of them: green again after a change of size behind a blur (ultratrack/docs/study/going-nearer.md, "White after to and fro"). On with LONG_FILE=1, where AFTER_BLUR=0 leaves it out; there is no room for it without, except with IMPROVED_WIDE=0 and in the measuring builds.
+# FLOCK (birds that turn, and flocks: ultratrack/docs/birds.md) goes the same way: on with LONG_FILE=1, no room without; ultratrack/follow/link.sh.
 # PIXELS=0 with LONG_FILE=1: the bad pixels of PIXEL MAPPING are repaired in photos only, as Fuji does it; without it in film too (pixels/README.md). Never in the short file.
 # MODS="iso" with LONG_FILE=1: the mods of mods/ to put in (docs/mods.md); all of them without it, none with MODS= in front, then in folders with -plain in the name. Never in the short file.
 #             "iso highlight zebra log": the zebra stripes by what will be full in the raw file (mods/zebra/, docs/zebra.md; mods/highlight/ counts for them, docs/highlight-warning.md), and SAVE LOG TO CARD, off

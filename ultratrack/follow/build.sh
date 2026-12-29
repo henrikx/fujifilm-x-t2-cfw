@@ -6,7 +6,7 @@ mkdir -p "$root/work/follow"
 podman build -q -t localhost/fuji-arm "$root/arm" >/dev/null
 podman run --rm --network none --security-opt label=disable -v "$root:/src:ro" -v "$root/work/follow:/out" localhost/fuji-arm bash -euc '
   for name in plain neon neon-0 neon-1 measure near near-plain near-measure; do
-    export BOTH_SIDES=1 AFTER_BLUR=0; case $name in near*) BOTH_SIDES=0 AFTER_BLUR=1;; esac
+    export BOTH_SIDES=1 AFTER_BLUR=0 FLOCK=0; case $name in near*) BOTH_SIDES=0 AFTER_BLUR=1 FLOCK=1;; esac
     cd /src/ultratrack/follow; case $name in near) ./link.sh neon /out/$name 0;; near-plain) ./link.sh plain /out/$name 0;; measure|near-measure) ./link.sh neon /out/$name 0 1;; *-?) ./link.sh ${name%-*} /out/$name ${name#*-};; *) ./link.sh $name /out/$name;; esac
     arm-none-eabi-size -A /out/$name.elf | grep -E "text|state"
   done'

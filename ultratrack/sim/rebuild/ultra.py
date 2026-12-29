@@ -18,6 +18,7 @@ sys.path[:0] = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(os.pat
 SQUARE = '--square' in sys.argv
 WHO = os.environ.get('WHO', 'ultra')      # stock, movement: another follower of ultratrack/sim/rebuild/bench.py on the same scenes
 STORE = os.path.join(HERE, '..', '..', '..', 'work', 'ultra')
+STORE_BIRDS = os.path.join(os.path.dirname(STORE), 'birds', 'scenes')        # flock.py: longer and larger
 
 BIRDS = ([f'bird:clear:{v}:{n}' for v in (12, 16, 25, 35, 50) for n in (.5, 2, 4)] + ['bird:clear:90', 'bird:clear:215'] +
          [f'bird:{k}:{v}' for k in ('cloud', 'blue', 'trees', 'branch', 'side', 'start', 'tones') for v in (16, 25, 35, 50, 90)])
@@ -57,14 +58,16 @@ def pictures(case, number):
 
 def scene(case, number):
     """{levels, truth, start, band} of a case."""
-    path = os.path.join(STORE, f'{case.replace(":", "-")}-{number}.npz')
+    import flock
+    folder = STORE_BIRDS if case.split(':')[1:2] and case.split(':')[1] in flock.KINDS else STORE
+    path = os.path.join(folder, f'{case.replace(":", "-")}-{number}.npz')
     if not os.path.exists(path):
         import anchor
         frames, start, band = pictures(case, number)
         first = frames[0]
         ox, oy = (start[0] - first.x) / first.size, (start[1] - first.y) / first.size
         pyramids = [anchor.Pyramid(f.image, band).level for f in frames]
-        os.makedirs(STORE, exist_ok=True)
+        os.makedirs(folder, exist_ok=True)
         part = f'{path}.{os.getpid()}.npz'
         np.savez(part, start=start, band=band, truth=[[f.time, f.x + ox * f.size, f.y + oy * f.size, f.size, f.visible] for f in frames],
                  **{str(w): np.array([p[w] for p in pyramids]).astype(np.uint8) for w in pyramids[0]})

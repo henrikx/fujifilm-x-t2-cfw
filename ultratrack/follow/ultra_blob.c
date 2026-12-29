@@ -1,7 +1,8 @@
 /* The subject as a spot that stands out from its surroundings: Blob, Tones and Mate in ultratrack/sim/rebuild/blob.py. */
 #include "ultra.h"
 
-enum { FAINT = 10, EVENLY = 24, RING = 96, LARGE = 12, ALIKE = 205, UNEVEN = 128, MANY = 6, LEAST = 90, MOST = 512, KNOWN = 3, MATE_FOR = 1000, SIZES = 8,
+enum { FAINT = 10, EVENLY = 24, RING = 96, LARGE = 12, ALIKE = 205, UNEVEN = 128, MANY = 6, LEAST = 90, MOST = 512, SPREAD = 4, FADED = 32, SURE = 3, MATE_FOR = 1000,
+       AWAY_FOR = 400, BEYOND = 24, SEEN = 5, MATCHED = 64, SIZES = 8,
        NONE = -1000 };
 static const uint8_t sizes[SIZES] = { 3, 4, 6, 8, 12, 16, 24, 32 };
 struct tones tones;
@@ -10,8 +11,16 @@ static struct area box;                         /* the window that scratch.spot.
 static struct area filled;                      /* the part of it that is written, the rest is 0: new_blob() leaves out what no one reads */
 static struct area counted;                     /* and the part of it whose surroundings count, the rest is no different */
 static struct area ready;                       /* the part of `filled` that is done: find_spot() begins with where the subject can be, have() does the rest if it is needed */
-static struct area gone;                        /* a part of `filled` where the weights are cleared: the other spot */
-static const struct blob *whose;                /* these weights */
+static struct area gone[FLOCK ? SEEN : 1];      /* parts of `filled` where the weights are cleared: the other spots */
+static int gone_n;
+#if FLOCK
+static struct blob weighed;                     /* whose weights these are, as it was then */
+static void weigh_for(const struct blob *b) { weighed = *b; }
+#else
+static const struct blob *whose;                /* the same, it doesn't change */
+#define weighed (*whose)
+static void weigh_for(const struct blob *b) { whose = b; }
+#endif
 static int grown;                               /* have() has added to `ready` */
 static int sized;                               /* sizes_at() has the sizes of what is both in `ready` and in `counted`, none of them cut at 255 */
 
@@ -52,8 +61,7 @@ static int32_t inverse(uint32_t n) { return 0x7fffffffu / n + 1; }
 static void look_at(int x, int y, int r)
 {
     ready = filled = box = window(x, y, r);
-    left_out = grown = 0;
-    gone = (struct area){ 0, 0, 0, 0 };
+    left_out = grown = gone_n = 0;
 }
 
 /* Row by row, how the samples of `wanted`, a part of `counted`, differ from the mean within `radius` samples: first_row(), then next_row() for each, into around.off. */
@@ -99,6 +107,20 @@ static void clear(int y, int from, int to)
         *p = 0;
 }
 
+static void clear_gone(const struct area *a)
+{
+    for (int y = a->t; y < a->b; y++)
+        clear(y, a->l, a->r);
+}
+
+static int is_gone(int x, int y)
+{
+    int is = 0;
+    for (const struct area *a = gone; a < gone + gone_n; a++)
+        is |= x >= a->l && x < a->r && y >= a->t && y < a->b;
+    return is;
+}
+
 static struct tone_scale scale(const struct blob *b)
 {
     struct tone_scale t = { { b->tone[0], b->tone[1], b->tone[2], 0 }, b->every, b->every, 0, 0 };
@@ -130,7 +152,7 @@ static int weigh_all(const struct blob *b, const struct area *near)
     const struct area w = { clamp(counted.l, ready.l, ready.r), counted.t, clamp(counted.r, ready.l, ready.r), counted.b };
     const struct tone_scale t = scale(b);
     int most = 0, largest = 0, begun = 0;
-    whose = b;
+    weigh_for(b);
     left_out = ready.l;
     sized = !b->toned && ready.r - ready.l <= SIZED;
     for (int y = ready.t; y < ready.b; y++) {
@@ -160,8 +182,8 @@ static int weigh_all(const struct blob *b, const struct area *near)
         }
     }
     sized &= largest < 256;
-    for (int y = gone.t; y < gone.b; y++)
-        clear(y, gone.l, gone.r);
+    for (int k = 0; k < gone_n; k++)
+        clear_gone(&gone[k]);
     return most;
 }
 
@@ -172,13 +194,15 @@ static void have(const struct area *a)
         return;
     ready = grown ? filled : (struct area){ min(a->l, ready.l), min(a->t, ready.t), max(a->r, ready.r), max(a->b, ready.b) };
     grown = 1;
-    weigh_all(whose, 0);
+    weigh_all(&weighed, 0);
 }
 
 /* Once more with b->every, from the sizes of the last time: they are cut at 255, but `every` is less. */
 static void weigh_again(const struct blob *b)
 {
     const struct tone_scale t = scale(b);
+    if (FLOCK)
+        weigh_for(b);
     for (int y = counted.t; y < counted.b; y++)
         weigh_sizes(sizes_at(y) + counted.l, counted.r - counted.l, &t, weights(y) + counted.l);
 }
@@ -220,6 +244,8 @@ static int settle(int r, int x, int y, int ring, struct spot *out)
     out->y = cy * 2 + SUB;
     out->mass = mass;
     out->ring = 0;
+    if (FLOCK)
+        out->merged = 0;
     if (ring) {
         const struct area a = part(&filled, i, j, r + max(r, 6));
         have(&a);
@@ -268,9 +294,9 @@ static uint32_t sum_of_part(const struct area *a)       /* of the sizes */
     return sum;
 }
 
-/* Mean difference in the surroundings of the spot, whichever way, 256 = the subject's. but: a part that does not differ, or 0.
+/* Mean difference in the surroundings of the spot, whichever way, 256 = the subject's. What is gone does not differ.
    alike: if not 0, also, of 256: do the samples of the spot differ from the surroundings in the same way? */
-static int uneven(const struct blob *b, const struct spot *s, const struct area *but, int *alike)
+static int uneven(const struct blob *b, const struct spot *s, int *alike)
 {
     const int i = cell(s->x), j = cell(s->y), r = b->r, inner = r + 1 + r / 2;
     const struct area a = part(&counted, i, j, r + max(r, 6)), of = part(&box, i, j, r + max(r, 6)), in = part(&box, i, j, inner);
@@ -280,9 +306,9 @@ static int uneven(const struct blob *b, const struct spot *s, const struct area 
     struct area again = a;                      /* what is computed once more */
     if (sized) {
         const struct area near = part(&a, i, j, r), close = part(&a, i, j, inner);
-        if (but)
-            for (int y = max(but->t, a.t); y < min(but->b, a.b); y++)
-                for (int x = max(but->l, a.l); x < min(but->r, a.r); x++)
+        for (const struct area *g = gone; g < gone + gone_n; g++)
+            for (int y = max(g->t, a.t); y < min(g->b, a.b); y++)
+                for (int x = max(g->l, a.l); x < min(g->r, a.r); x++)
                     sizes_at(y)[x] = 0;
         all = sum_of_part(&a) - sum_of_part(&close);
         again = near;
@@ -290,7 +316,7 @@ static int uneven(const struct blob *b, const struct spot *s, const struct area 
             again.b = again.t;
     }
     if (again.b > again.t)
-        first_row(&again, 3 * r);
+        first_row(&again, 3 * weighed.r);
     for (int y = again.t; y < again.b; y++) {
         next_row();
         if (alike && away_from_zero(y - j) <= r)
@@ -303,7 +329,7 @@ static int uneven(const struct blob *b, const struct spot *s, const struct area 
                 }
             }
         for (int x = a.l; x < a.r && !sized; x++)
-            if (!within(x, y, i, j, inner) && !(but && x >= but->l && x < but->r && y >= but->t && y < but->b))
+            if (!within(x, y, i, j, inner) && !is_gone(x, y))
                 all += size_at(x);
     }
     if (alike)
@@ -317,7 +343,7 @@ static int judge(struct blob *b, int found, struct spot *s, int x, int y)
     if (!found || s->ring > RING / 2 || farther(s->x - x, s->y - y) > (b->r + 2) * CELL)
         return 0;
     int alike;
-    b->rough = max(EVENLY, uneven(b, s, 0, &alike) * 3 / 2);
+    b->rough = max(EVENLY, uneven(b, s, &alike) * 3 / 2);
     b->even = alike >= ALIKE;
     body(b, s, x, y);
     b->mass = s->mass;
@@ -402,9 +428,363 @@ void new_blob(struct blob *b, int x, int y, int most)
 /* ---- where it is now */
 
 static struct best_place best_of[ROWS_320];     /* per row of box */
-struct wanted { int x, y, u, v, reach, mass, r; };                      /* where it is expected, two places */
+struct wanted { int x, y, u, v, reach, limit, mass, r; };               /* where it is expected, two places */
 
 static int away(const struct wanted *w, int x, int y) { return min(farther(x - w->x, y - w->y), farther(x - w->u, y - w->v)); }
+
+#if FLOCK
+/* Best place in every row of `in`, by how much weight is in the box there, up to the usual, and how far it is from where it is expected; not in the n areas `but`. */
+static void best_in_rows(const struct wanted *w, const struct area *in, const struct area *but, int n)
+{
+    static uint16_t column[LARGEST_SPOT + 8 + COLUMNS + LARGEST_SPOT + 8];
+    static struct row_search s;
+    uint16_t *const sums = column + LARGEST_SPOT + 8;
+    const int r = s.r = w->r;
+    s.sums = sums;
+    s.mass = w->mass;
+    s.reach = w->reach;
+    s.limit = w->limit;
+    s.nearest = clamp(cell(w->x), 0, COLUMNS);
+    for (int i = 0; i < (int)(sizeof column / sizeof *column); i++)
+        column[i] = 0;
+    for (int x = in->l; x < in->r; x++) {
+        s.across[0][x] = away_from_zero(x * CELL + SUB - w->x);
+        s.across[1][x] = away_from_zero(x * CELL + SUB - w->u);
+    }
+    const int l = max(in->l - r, box.l), wide = min(in->r + r, box.r) - l;
+    for (int y = max(in->t - r, box.t); y < min(in->t + r, box.b); y++)
+        add_weights(sums + l, weights(y) + l, 0, wide);
+    for (int y = in->t; y < in->b; y++) {
+        struct best_place *const best = &best_of[y - box.t];
+        add_weights(sums + l, y + r < box.b ? weights(y + r) + l : 0, y - r - 1 >= box.t && y > in->t ? weights(y - r - 1) + l : 0, wide);
+        s.down[0] = away_from_zero(y * CELL + SUB - w->y);
+        s.down[1] = away_from_zero(y * CELL + SUB - w->v);
+        *best = (struct best_place){ NONE, 0, 0 };
+        for (int x = in->l; x < in->r;) {
+            int to = in->r, on = 0;             /* the next columns that are in none of the areas; or behind the one that x is in */
+            for (const struct area *a = but; a < but + n; a++)
+                if (y >= a->t && y < a->b && x < a->r) {
+                    if (x >= a->l)
+                        on = max(on, a->r);
+                    else
+                        to = min(to, a->l);
+                }
+            if (!on)
+                best_in_row(&s, x, on = to, best);
+            x = on;
+        }
+    }
+}
+
+static int clean(const struct blob *b, const struct spot *s)
+{
+    return s->ring <= RING && LEAST * b->mass <= 256 * s->mass && 256 * s->mass <= MOST * b->mass;
+}
+
+/* ---- the others in a flock */
+
+struct flock flock;
+
+void begin_flock(const struct blob *b)
+{
+    flock.n = 0;
+    flock.least = b->r;
+}
+
+int in_flock(uint32_t time)
+{
+    int is = 0;
+    for (const struct mate *m = flock.mates; m < flock.mates + flock.n; m++)
+        is |= m->count >= SURE && (int)time - m->time <= MATE_FOR;
+    return is && !scene.rich;
+}
+
+/* Where it should be by now. */
+static void mate_at(const struct mate *m, uint32_t time, int32_t to[2])
+{
+    const int32_t t = time - m->time;
+    to[0] = m->x + (int32_t)((int64_t)m->vx * t >> 10);
+    to[1] = m->y + (int32_t)((int64_t)m->vy * t >> 10);
+}
+
+/* Another spot is here, seen from the subject. separate: it is not a part of the subject. Is it one of the others that is known for sure? */
+static int met(int r, int x, int y, int mass, int separate, uint32_t time)
+{
+    int32_t at[2], to[2] = { 0, 0 };
+    int best = 1 << 30;
+    struct mate *m = 0, *last = flock.mates;
+    for (struct mate *k = flock.mates; k < flock.mates + flock.n; k++) {
+        mate_at(k, time, at);
+        const int d = farther(x - at[0], y - at[1]);
+        if (d < best)
+            best = d, m = k, to[0] = at[0], to[1] = at[1];
+        if (k->count < last->count || (k->count == last->count && k->time < last->time))
+            last = k;
+    }
+    if (best > (2 * r + 2) * CELL) {
+        if (!separate)                          /* what is closer can be its own wing */
+            return 0;
+        if (flock.n == MATES)                   /* the one that is known least makes room */
+            for (flock.n--; last < flock.mates + flock.n; last++)
+                *last = last[1];
+        flock.mates[flock.n++] = (struct mate){ x, y, time, 0, 0, 1, mass };
+        return 0;
+    }
+    const int dt = max((int)time - m->time, 1), ex = x - to[0], ey = y - to[1];
+    const int quick = farther(x, y) <= (2 * r + 3) * CELL ? 128 : 2048 >> min(m->count, 4);            /* when they touch, each pulls at the other's middle */
+    *m = (struct mate){ to[0] + (ex >> 1), to[1] + (ey >> 1), time, m->vx + floor_div(ex * quick, dt), m->vy + floor_div(ey * quick, dt), m->count + 1,
+                        m->mass + ((mass - m->mass) >> 2) };
+    return m->count > SURE;
+}
+
+/* The spot `was` as large as it is now: a bird that turns shows its wings from the edge or their whole area. The first of the neighbouring sizes that holds nearly all of it, as at the
+   press; else the one with the least around it. 0 if there is too much around all of them, or it is hardly there. odd: there is something near that is no bird. */
+static int refit(struct blob *b, const struct spot *was, int odd, uint32_t time, struct spot *out)
+{
+    int k = 0, nearest = 1 << 30, found = 0;
+    for (const struct mate *m = flock.mates; m < flock.mates + flock.n; m++)
+        if (m->count > 1 || 2 * m->mass > 3 * b->mass) {                /* it doesn't grow into others */
+            int32_t at[2];
+            mate_at(m, time, at);
+            nearest = min(nearest, cell(large(at)));
+        }
+    while (sizes[k] < b->r)
+        k++;
+    for (int i = k && sizes[k - 1] >= flock.least ? k - 1 : k; i < min(k + 3, SIZES); i++) {
+        const int r = sizes[i];
+        struct spot s;
+        if (r > b->r && (odd || nearest <= r + b->r))
+            break;
+        if (!settle(r, was->x, was->y, 1, &s) || s.ring > RING || FADED * b->mass > 256 * s.mass || (r > b->r && s.mass > SPREAD * b->mass)
+            || (r != flock.least && s.mass < 8 * (2 * r + 1) * (2 * r + 1)) || farther(s.x - was->x, s.y - was->y) > r * CELL || (found && s.ring >= out->ring))
+            continue;
+        *out = s;
+        found = r;
+        if (s.ring <= RING / 2)
+            break;
+    }
+    if (found && found != b->r) {
+        b->r = found;
+        b->mass = out->mass;
+    }
+    return found;
+}
+
+/* A bird shows its dark side and its light one by turns. What differs most from the sky at the spot, and close to it, says what it is now. Returns 1 if that is something else. */
+static int relearn(struct blob *b, const struct spot *s)
+{
+    const struct area a = part(&counted, cell(s->x), cell(s->y), b->r + 2);
+    int most = 0, all = 0, sum[3] = { 0, 0, 0 }, old = 0, now = 0, same = 0;
+    if (a.l >= a.r || a.t >= a.b)
+        return 0;
+    for (int pass = 0; pass < 2; pass++) {
+        first_row(&a, 3 * weighed.r);
+        for (int y = a.t; y < a.b; y++) {
+            next_row();
+            for (int x = a.l; x < a.r; x++) {
+                const int size = size_at(x);
+                if (2 * size < most || is_gone(x, y))
+                    continue;
+                if (!pass) {
+                    most = max(most, size);
+                    continue;
+                }
+                all += size;
+                for (int c = 0; c < 3; c++)
+                    sum[c] += around.off[c][x] * size;
+            }
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        sum[c] = floor_div(sum[c], max(all, 1));
+        old += away_from_zero(b->tone[c]);
+        now += away_from_zero(sum[c]);
+        same += sum[c] * b->tone[c];
+    }
+    const int other = same <= 0;
+    if (now < FAINT || (other && 2 * now < 3 * old))
+        return 0;
+    for (int c = 0; c < 3; c++)
+        b->tone[c] = other ? sum[c] : b->tone[c] + ((sum[c] - b->tone[c]) >> 3);
+    return other;
+}
+
+/* Is one of the n spots, but not a itself, at (x, y) from a? */
+static int one_at(const struct spot *of, int n, const struct spot *a, int x, int y, int within)
+{
+    int is = 0;
+    for (const struct spot *b = of; b < of + n; b++)
+        is |= b != a && farther(b->x - a->x - x, b->y - a->y - y) <= within;
+    return is;
+}
+
+/* Which of these spots is the subject? In a flock they look alike. Where the others were, seen from it, says which it is, however the camera moved. */
+static int among(struct blob *b, const struct spot *of, int n, const struct wanted *w, uint32_t time, struct spot *out)
+{
+    const int r = b->r, apart = (2 * r + 1) * CELL;
+    struct { int32_t at[2], mass; } known[MATES];
+    struct choice { const struct spot *s; int hits, worth, far, is_near; } order[SEEN];
+    int m = 0, kept = 0, k = 0, tidy = 0;
+    for (int i = 0; i < flock.n; i++) {
+        const struct mate one = flock.mates[i];
+        int32_t at[2];
+        mate_at(&one, time, at);
+        if ((int)time - one.time > (large(at) <= apart ? MATE_FOR : AWAY_FOR))
+            continue;                           /* it should have been seen if it is not in the way */
+        flock.mates[kept++] = one;
+        if (one.count >= SURE) {
+            known[m].at[0] = at[0];
+            known[m].at[1] = at[1];
+            known[m++].mass = one.mass;
+        }
+    }
+    flock.n = kept;
+    for (const struct spot *s = of; s < of + n; s++) {
+        struct choice c = { s, 0, 0, away(w, s->x, s->y), 0 };
+        const int far = cell(c.far);
+        for (int i = 0; i < m; i++)
+            c.hits += one_at(of, n, s, known[i].at[0], known[i].at[1], (r + 2) * CELL);
+        c.is_near = far <= r + 3;
+        if ((c.is_near ? FADED : LEAST) * b->mass > 256 * s->mass || !(c.hits || far <= w->reach || (n == 1 && !m)))
+            continue;
+        c.worth = min(s->mass * 256 / b->mass, 256) / 2 - far * 128 / max(w->reach, 1) + MATCHED * c.hits;
+        tidy |= clean(b, s);
+        int i = k++;
+        for (; i && order[i - 1].worth < c.worth; i--)
+            order[i] = order[i - 1];
+        order[i] = c;
+    }
+    if (tidy) {                                 /* what is no bird is none of them, unless it is where the subject should be: then it can hide it */
+        const int all = k;
+        k = 0;
+        for (int i = 0; i < all; i++)
+            if (order[i].s->ring <= RING || order[i].is_near)
+                order[k++] = order[i];
+    }
+    if (!k)
+        return 0;
+    const struct spot *const a = order[0].s;
+    for (int i = 0; i < m && !order[0].hits; i++)
+        if (farther(known[i].at[0], known[i].at[1]) > apart && 2 * order[0].far > away(w, a->x - known[i].at[0], a->y - known[i].at[1]))
+            return 0;                           /* that is one of the others: the subject itself isn't seen */
+    if (k > 1 && order[1].hits >= order[0].hits         /* nothing but the distance says which: then one has to be clearly nearer */
+        && farther(a->x - order[1].s->x, a->y - order[1].s->y) > apart && min(order[0].far, order[1].far) * 2 > max(order[0].far, order[1].far))
+        return 0;
+    int over = -1, close = 1 << 30, mass = b->mass, odd = 0;
+    for (int i = 0; i < m; i++) {               /* it and another one are one spot now */
+        const int x = known[i].at[0], y = known[i].at[1], d = away_from_zero(x) + away_from_zero(y);
+        if (farther(x, y) > apart || one_at(of, n, a, x, y, (2 * r + 2) * CELL))
+            continue;
+        mass += known[i].mass;
+        if (d < close)
+            close = d, over = i;
+    }
+    for (const struct spot *s = of; s < of + n; s++)
+        odd |= s != a && s->ring > RING && 2 * s->mass > b->mass;       /* no bird, a branch perhaps */
+    if (over >= 0 && !odd && a->mass <= MOST / 256 * mass) {            /* the path of both says where it is in it */
+        const int other = max(a->mass - b->mass, 0) * 256 / a->mass;    /* so much of the weight is the other one's */
+        *out = *a;
+        out->core[0] = a->x - (known[over].at[0] * other >> 8);
+        out->core[1] = a->y - (known[over].at[1] * other >> 8);
+        return out->merged = 1;
+    }
+    for (const struct spot *s = of; s < of + n; s++) {
+        const int x = s->x - a->x, y = s->y - a->y;
+        if (s != a && met(r, x, y, s->mass, s->ring <= RING && farther(x, y) > apart, time)) {
+            gone[gone_n] = part(&box, cell(s->x), cell(s->y), r + 1);   /* it does not count as something around the subject */
+            clear_gone(&gone[gone_n++]);
+        }
+    }
+    struct spot was, now;
+    if (!settle(r, a->x, a->y, 1, &was))
+        was = *a;
+    const int fits = refit(b, &was, odd, time, &now), rough = odd ? b->rough : max(b->rough, UNEVEN / 2);
+    if (!fits && !odd && was.ring <= 2 * RING && uneven(b, &was, 0) <= rough) {         /* something touches it */
+        was.core[0] = was.x;
+        was.core[1] = was.y;
+        was.merged = 1;
+        *out = was;
+        return 1;
+    }
+    if (!fits || uneven(b, &now, 0) > rough)
+        return 0;
+    if (!b->every && relearn(b, &now)) {
+        struct blob as = weighed;
+        for (int c = 0; c < 3; c++)
+            as.tone[c] = b->tone[c];
+        weigh_all(&as, 0);
+        if (settle(b->r, now.x, now.y, 1, &was))
+            now = was, b->mass = now.mass;
+    }
+    body(b, &now, w->x, w->y);
+    *out = now;
+    return 1;
+}
+
+/* One of at most two places by its tones: the nearer one, if it is clearly nearer. */
+static int only(struct blob *b, const struct spot *of, int n, const struct wanted *w, uint32_t time, struct spot *out)
+{
+    (void)time;
+    if (!clean(b, of))
+        return 0;
+    *out = *of;
+    if (n > 1) {
+        const int e = away(w, of[0].x, of[0].y), f = away(w, of[1].x, of[1].y);
+        if (min(e, f) * 2 > max(e, f) || !clean(b, &of[f < e]))
+            return 0;
+        *out = of[f < e];
+    }
+    if (b->rough >= 0 && uneven(b, out, 0) > b->rough)
+        return 0;
+    body(b, out, w->x, w->y);
+    return 1;
+}
+
+/* The subject within `reach` samples of (x, y), where it is expected, or of (u, v). */
+int find_spot(struct blob *b, int x, int y, int reach, int u, int v, uint32_t time, struct spot *out)
+{
+    const int own = !b->toned && !scene.rich, limit = reach + (own ? BEYOND : 0);          /* the others are of use beyond its reach too: they say where it is after a jolt */
+    struct wanted w = { x + b->dx, y + b->dy, u + b->dx, v + b->dy, reach, limit, b->mass, b->r };
+    const int r = b->r, wide = limit + 3 * r + (farther(w.x - w.u, w.y - w.v) / 2 >> 5), mx = (w.x + w.u) >> 1, my = (w.y + w.v) >> 1;
+    struct spot best[SEEN];
+    struct area done[SEEN];
+    int n = 0;
+    if (!r)
+        return 0;
+    look_at(mx, my, wide + r);
+    if (min(box.r - box.l, box.b - box.t) < 2 * r)
+        return 0;
+    counted = part(&box, cell(mx), cell(my), wide);
+    /* only there can it be near enough */
+    struct area near = { cell(min(w.x, w.u)) - limit - 1, cell(min(w.y, w.v)) - limit - 1, cell(max(w.x, w.u)) + limit + 2, cell(max(w.y, w.v)) + limit + 2 };
+    near = (struct area){ max(near.l, box.l), max(near.t, box.t), min(near.r, box.r), min(near.b, box.b) };
+    if (near.l >= near.r || near.t >= near.b)
+        return 0;
+    const int ring = r + max(r, 6);             /* settle() looks that far around the place it finds, mostly one of these */
+    ready = (struct area){ max(near.l - ring, box.l), max(near.t - ring, box.t), min(near.r + ring, box.r), min(near.b + ring, box.b) };
+    weigh_all(b, 0);
+    best_in_rows(&w, &near, 0, 0);
+    for (int again = 0; again < (own ? SEEN : 2); again++) {
+        int k = near.t - box.t;
+        if (again) {
+            const struct area *const d = &done[again - 1], changed = { near.l, max(d->t, near.t), near.r, min(d->b, near.b) };
+            best_in_rows(&w, &changed, done, again);
+        }
+        for (int i = k + 1; i < near.b - box.t; i++)
+            if (best_of[i].price > best_of[k].price)
+                k = i;
+        const int i = best_of[k].x, j = k + box.t, m = 2 * r + 2, close = own && away(&w, i * CELL + SUB, j * CELL + SUB) >> 5 <= r + 2;
+        if (best_of[k].price <= NONE || best_of[k].good < (close ? FADED : LEAST))      /* from the edge there is little of it: enough where it is expected */
+            break;
+        done[again] = (struct area){ i - m, j - m, i + m + 1, j + m + 1 };
+        if (settle(r, i * CELL + SUB, j * CELL + SUB, 1, &best[n]) && !(n && one_at(best, n, &best[n], 0, 0, r * CELL)))
+            n++;
+    }
+    return n && (own ? among : only)(b, best, n, &w, time, out);
+}
+
+#else
+/* As before 2026-12-28, for the builds without room for the rest: it knows one other like the subject. */
 
 /* Best place in every row of `in`, by how much weight is in the box there, up to the usual, and how far it is from where it is expected; not between the
    columns `left` and `right`. */
@@ -416,7 +796,7 @@ static void best_in_rows(const struct wanted *w, const struct area *in, int left
     const int r = s.r = w->r;
     s.sums = sums;
     s.mass = w->mass;
-    s.reach = w->reach;
+    s.limit = s.reach = w->reach;
     s.nearest = clamp(cell(w->x), 0, COLUMNS);
     for (int i = 0; i < (int)(sizeof column / sizeof *column); i++)
         column[i] = 0;
@@ -481,7 +861,7 @@ static void met(struct blob *b, int x, int y, uint32_t time)
 /* The subject within `reach` samples of (x, y), where it is expected, or of (u, v). */
 int find_spot(struct blob *b, int x, int y, int reach, int u, int v, uint32_t time, struct spot *out)
 {
-    struct wanted w = { x + b->dx, y + b->dy, u + b->dx, v + b->dy, reach, b->mass, b->r };
+    struct wanted w = { x + b->dx, y + b->dy, u + b->dx, v + b->dy, reach, reach, b->mass, b->r };
     const int r = b->r, wide = reach + 3 * r + (farther(w.x - w.u, w.y - w.v) / 2 >> 5), mx = (w.x + w.u) >> 1, my = (w.y + w.v) >> 1;
     struct spot best[2];
     int n = 0;
@@ -518,8 +898,7 @@ int find_spot(struct blob *b, int x, int y, int reach, int u, int v, uint32_t ti
         return 0;
     struct spot a = best[0];
     int32_t other[2];
-    const struct area *but = 0;
-    const int known = !b->toned && b->mate.count >= KNOWN && time - b->mate.time <= MATE_FOR;
+    const int known = !b->toned && b->mate.count >= SURE && time - b->mate.time <= MATE_FOR;
     if (known)
         mate_at(b, time, other);
     if (!known && !clean(b, &a, 1))
@@ -542,10 +921,8 @@ int find_spot(struct blob *b, int x, int y, int reach, int u, int v, uint32_t ti
         if (!b->toned && 2 * c->mass >= a.mass) {       /* it does not count as unevenness of the surroundings, unless the two are one */
             const int apart = farther(a.x - c->x, a.y - c->y) > (2 * r + 1) * CELL;
             if (apart && known) {
-                gone = part(&box, cell(c->x), cell(c->y), r + 1);
-                but = &gone;
-                for (int y = gone.t; y < gone.b; y++)
-                    clear(y, gone.l, gone.r);
+                gone[gone_n++] = part(&box, cell(c->x), cell(c->y), r + 1);
+                clear_gone(gone);
                 struct spot again;
                 if (settle(r, a.x, a.y, 1, &again))
                     a = again;
@@ -559,12 +936,14 @@ int find_spot(struct blob *b, int x, int y, int reach, int u, int v, uint32_t ti
     const int one = known && farther(other[0], other[1]) <= (3 * r + 2) * CELL && n == 1;               /* the two are one now */
     if (known && !clean(b, &a, 1 + one))
         return 0;
-    if (b->rough >= 0 && !one && uneven(b, &a, but, 0) > b->rough)
+    if (b->rough >= 0 && !one && uneven(b, &a, 0) > b->rough)
         return 0;
     body(b, &a, w.x, w.y);
     *out = a;
     return 1;
 }
+
+#endif
 
 /* Is anything of the subject's tone at this place of the subject? */
 int spot_there(struct blob *b, int x, int y)
@@ -584,7 +963,8 @@ int spot_there(struct blob *b, int x, int y)
 /* It was the subject: its size changes slowly. */
 void took_spot(struct blob *b, const struct spot *s)
 {
-    b->mass += (s->mass - b->mass) >> 4;
+    if (!FLOCK || !s->merged)
+        b->mass += (s->mass - b->mass) >> (FLOCK && !b->toned && !scene.rich ? 2 : 4);
 }
 
 /* ---- tones */

@@ -93,6 +93,7 @@ def test_a_spot_before_something_else_is_refused_in_more_light_too(kind):
         img[(y - 240) ** 2 + (x - 320) ** 2 < 14 ** 2] = 60, 128, 128
         return anchor.Pyramid(img)
     def find(light, uneven):
+        b = blob.Blob(picture(0), 320 * 16, 240 * 16)                       # a new one each time: it remembers the others that it saw the time before
         b.lit = light
         return b.find(picture(uneven), 320 * 16, 240 * 16, 24)
     def check():

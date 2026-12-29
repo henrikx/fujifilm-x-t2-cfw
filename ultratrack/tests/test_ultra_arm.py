@@ -25,6 +25,28 @@ def test_the_same_on_a_scene(kind, case):
     b = ultra_arm.follow(case, 3324, kind=kind, frames=30 if kind == 'neon' else 12)
     assert len(b.calls['scene']) == b.frames
 
+@pytest.fixture(scope='module')
+def birds():
+    """Short scenes of flock.py: [(times, pyramids, start)]."""
+    import flock
+    out = []
+    for kind, span, shake in ('turns', 105, .5), ('flock', 25, .5), ('flock', 45, .5), ('swarm', 11, .5):
+        fs = flock.frames(1, kind, span, shake, length=1000)
+        ps = [ultra_arm.as_camera({w: v.astype(np.uint8) for w, v in anchor.Pyramid(f.image, 27).level.items()}) for f in fs]
+        out.append(([f.time for f in fs], [anchor.Pyramid.of(p, 27) for p in ps], (fs[0].x, fs[0].y)))
+    return out
+
+@pytest.mark.parametrize('kind', ('near', 'near-plain'))
+@pytest.mark.parametrize('number', range(4))
+def test_the_same_with_turning_birds_and_flocks(kind, number, birds):
+    """As in the long file, with FLOCK=1 (ultratrack/docs/birds.md); KINDS are built without."""
+    times, pyramids, start = birds[number]
+    with ultra_arm.Beside(kind) as b:
+        t = ultra_arm.anchor.Tracker(start, band=27)
+        for k in range(60 if kind == 'near' else 20):
+            t.step(pyramids[k], times[k])
+        assert t.blob.r and ultra_arm.blob.FLOCK and (number == 0 or kind != 'near' or t.blob.mates)
+
 @pytest.mark.parametrize('kind', KINDS)
 def test_the_same_when_the_light_changes_at_once(kind):
     b = ultra_arm.follow('turn:hard:200', 3324, kind=kind, spoil=lambda k, p: light(p, .3) if 5 <= k < 9 else light(p, .2, 200) if k == 12 else light(p, 0) if k == 15 else p)
@@ -291,13 +313,13 @@ def two_spots(rng):
         levels[w] = (b[::2, ::2] + b[1::2, ::2] + b[::2, 1::2] + b[1::2, 1::2]) / 4
     return anchor.Pyramid.of(ultra_arm.as_camera({w: v.astype(np.uint8) for w, v in levels.items()}), 27), (rx, ry), (x, y), (u, v)
 
-@pytest.mark.parametrize('kind', KINDS)
+@pytest.mark.parametrize('kind', (*KINDS, 'near'))
 def test_the_search_for_a_spot_leaves_the_part_that_was_done_first(kind):
     """The likely part of the window is weighed first, the rest only if the search comes there (have() in ultra_blob.c). Expected up to two half sizes beside a
     large spot and with a small reach it does; also with another spot known, which is then taken out of what comes after it."""
-    rng, grown, both = np.random.default_rng(5), 0, 0
+    rng, grown, both, many = np.random.default_rng(5), 0, 0, kind in ('neon', 'near')
     with ultra_arm.Beside(kind, only=('spots',)) as b:
-        for _ in range(150 if kind == 'neon' else 25):
+        for _ in range(150 if many else 25):
             p, half, at, other = two_spots(rng)
             spot = ultra_arm.blob.Blob(p, 32 * at[0] + 16, 32 * at[1] + 16)
             if not spot.r:
@@ -305,15 +327,17 @@ def test_the_search_for_a_spot_leaves_the_part_that_was_done_first(kind):
             for count in 0, 5:
                 if count:
                     mate = [32 * (v - w) for v, w in zip(other, at)] + [1000, 0, 0, count]
-                    spot.mate = ultra_arm.blob.Mate(*mate)
-                    spot.arm = spot.arm[:48] + np.array(mate, '<i4').tobytes()                 # behind `light`, last in struct blob
+                    spot.mates = [ultra_arm.blob.Mate(*mate, spot.mass)]
+                    if not ultra_arm.blob.FLOCK:
+                        spot.mate = ultra_arm.blob.Mate(*mate)
+                        spot.arm = spot.arm[:48] + np.array(mate, '<i4').tobytes()             # behind `light`, last in struct blob
                 for _ in range(3):
                     spot.time = 1033
                     x, y = (int(32 * v + 16 + 32 * spot.r * rng.uniform(-2, 2)) for v in at)
                     r = spot.find(p, x, y, int(rng.choice((1, 3, 8))))
                     more = b.arm.ints(b.arm.sym['grown'], 1)[0]
                     grown, both = grown + more, both + bool(more and r and count)
-    assert grown > (50 if kind == 'neon' else 5) and both > (5 if kind == 'neon' else 0), (grown, both)
+    assert grown > (50 if many else 5) and both > (5 if many else 0), (grown, both)
 
 def test_the_dearest_searches_for_a_spot():
     """A large bird before trees: they were 6.6 and 6.1 million before best_in_row()."""

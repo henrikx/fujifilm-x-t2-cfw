@@ -49,6 +49,7 @@ class Tuning:
     standing: int = 60          # pixels a second: what moves no faster through the scene stands
     loose: int = 110            # so unlike may it look where it stands, and this much more like itself than all around
     beside: int = 40
+    press_again: int = 1000     # ms: so long a bird that could not be seen at the press is looked for there again
     first_only: int = 3000      # ms: from then on only the look of the half-press counts
 
 CAMERA_COLOUR = os.environ.get('COLOUR') != 'full'       # the simulator's reduced pictures as the camera has them; what that changes: ultratrack/docs/ultratrack.md
@@ -653,37 +654,28 @@ class Tracker:
             if abs(s.owed - ONE) > ONE // 100:
                 s.light, s.owed = min(max((s.light * s.owed + ONE // 2) // ONE, ONE // 16), 16 * ONE), ONE
         if s.first is None:
-            s.blob, s.px, s.py, s.grain = press.spot(s.pyramid, s.px, s.py)
-            s.origin = s.first = s.recent = Look(s.pyramid, s.px, s.py)
-            s.plain = max(s.first.scale[w][0] for w in (INNER[0], OUTER[0])) <= 2 and not s.first.scale[INNER[0]][1] > 6
-            # A subject that is no bird: what little detail there is, is the scene's. But if there is nothing at the press and next to nothing
-            # in the picture, that is perhaps a bird, and does not say how the camera moves
-            if s.blob.r or s.plain and s.scene.sparse:
-                s.state = LOCKED if s.blob.r else ANCHORED
-            else:
-                s.scene.places = 0
-            s.tones = blob.Tones(s.pyramid, s.px, s.py, s.blob)
-            s.tones_light = s.light
-            if s.grain:                         # that says more than its tones, of which there are some all around
-                s.tones.r = 0
-            s.seen_at = s.renewed = s.sure_at = time
-            s.square = shown.Square(shown.size(s.blob.r or s.tones.r, s.grain.r if s.grain else 0))
-            s.size, s.learned, s.known_at = grown.Size(), grown.ONE, grown.ONE
-            return s.result(0, 0)
+            return s.begin(time, press.spot(s.pyramid, s.px, s.py))
         s.ex, s.ey = s.px + dx, s.py + dy                   # where the scene puts it
         was, scene = (s.px, s.py), (s.ex, s.ey)
+        if blob.FLOCK and s.unseen % 3 == 2 and time - s.pressed <= s.t.press_again and s.plain and s.scene.sparse and not s.blob.r and not s.tones.r:
+            found = press.spot(s.pyramid, s.ex, s.ey)   # nothing at the press and nothing around it: perhaps a bird that showed its wings from the edge just then
+            if found[0].r:
+                return s.begin(time, found)
+            s.count('blob', found[0].ops)
+            return s.wait(512, 512)
         for look in {id(l): l for l in (s.origin, s.first, s.recent)}.values():
             look.x, look.y = look.x + dx, look.y + dy
         s.doubt = False
         s.blob.ops = s.tones.ops = 0
         s.known = (min(s.known + 1, 8) if not s.unseen else s.known) if sure else 0
-        s.blob.time = time
+        s.blob.time, s.blob.rich = time, s.scene.rich
         if s.steady_light:
             s.tones.lit = max(ONE * s.light // s.tones_light, 1)
         # not seen for a while, both are looked for all over the picture, and the looks far away: too much for one frame, so they take turns
         turns = s.gap > s.t.briefly and s.blob.r and s.tones.r
+        crowd = s.blob.r and s.gap <= 400 and s.blob.flock()     # then its tones and its look say nothing: the others have the same
         for cue in (s.blob, s.tones):
-            if cue is s.tones and turns and s.unseen % 2:
+            if cue is s.tones and (turns and s.unseen % 2 or crowd):
                 continue
             spot = cue.find(s.pyramid, was[0] + s.ux, was[1] + s.uy, min(24 + max(s.gap - 20, 0) * 3 // 8, 320), s.ex + s.vx, s.ey + s.vy)
             if spot and s.stood_still(sure) and s.gap <= s.t.briefly:
@@ -730,6 +722,8 @@ class Tracker:
                     s.ex, s.ey = x, y
             s.ex, s.ey = s.inside(s.ex, s.ey, 0)            # the photographer turns after it
             s.tones.learn(s.pyramid, s.ex, s.ey, False)
+        if crowd:
+            return s.wait(512, 512)
         near = s.look_around(s.ex, s.ey, 8 if s.gap < 100 else 12)
         if max(abs(s.vx), abs(s.vy)) > 6 * SUB:             # and where it runs to
             near = min(near, s.look_around(s.ex + s.vx, s.ey + s.vy, 4))
@@ -794,17 +788,7 @@ class Tracker:
             s.px, s.py, s.unseen, s.seen_at, s.state = int(s.ex), int(s.ey), 0, time, LOCKED
             return s.result(near[1], near[2])
         if seen is None:
-            s.px, s.py = int(s.ex), int(s.ey)
-            s.vx, s.vy = (nearest(s.vx * 7, 8), nearest(s.vy * 7, 8)) if not s.tones.r else (nearest(s.vx * 127, 128), nearest(s.vy * 127, 128))
-            s.ux, s.uy = nearest(s.ux * 7, 8), nearest(s.uy * 7, 8)
-            s.unseen += 1
-            s.state = SEARCHING if s.gap >= t.search_after else ANCHORED
-            if s.gap > t.recent_for:
-                s.recent = s.first
-            if s.gap > t.first_only:            # it can be anywhere: look around the place in the picture that is nearest
-                s.first = s.recent = s.origin
-                s.px, s.py = s.inside(s.px, s.py, 0)
-            return s.result(near[1], near[2])
+            return s.wait(near[1], near[2])
         _, a, b, x, y = seen
         mx, my = x - scene[0], y - scene[1]
         if a <= t.change and not s.part:        # else something begins to cover it, and the place is wrong
@@ -852,6 +836,42 @@ class Tracker:
             s.lit_seen = s.time
         if k and max(abs(s.lit_x), abs(s.lit_y)) >= s.LIT or s.time - s.lit_seen >= 1000:     # not at once: what covers the view goes away again, and looks like a movement
             s.lit, s.lit_at, s.lit_x, s.lit_y, s.lit_seen = s.last, s.light, 0, 0, s.time
+
+    def begin(s, time, found):
+        """The press, or once more if nothing was there."""
+        s.blob, s.px, s.py, s.grain = found
+        s.state, s.unseen = LOCKED, 0
+        s.origin = s.first = s.recent = Look(s.pyramid, s.px, s.py)
+        s.plain = max(s.first.scale[w][0] for w in (INNER[0], OUTER[0])) <= 2 and not s.first.scale[INNER[0]][1] > 6
+        # A subject that is no bird: what little detail there is, is the scene's. But if there is nothing at the press and next to nothing
+        # in the picture, that is perhaps a bird, and does not say how the camera moves
+        if s.blob.r or s.plain and s.scene.sparse:
+            s.state = LOCKED if s.blob.r else ANCHORED
+        else:
+            s.scene.places = 0
+        s.tones = blob.Tones(s.pyramid, s.px, s.py, s.blob)
+        s.tones_light = s.light
+        if s.grain:                         # that says more than its tones, of which there are some all around
+            s.tones.r = 0
+        s.seen_at = s.renewed = s.sure_at = time
+        s.square = shown.Square(shown.size(s.blob.r or s.tones.r, s.grain.r if s.grain else 0))
+        s.size, s.learned, s.known_at = grown.Size(), grown.ONE, grown.ONE
+        return s.result(0, 0)
+
+    def wait(s, first, recent):
+        """It isn't seen: it is carried by the scene, or by its own flight."""
+        t = s.t
+        s.px, s.py = int(s.ex), int(s.ey)
+        s.vx, s.vy = (nearest(s.vx * 7, 8), nearest(s.vy * 7, 8)) if not s.tones.r else (nearest(s.vx * 127, 128), nearest(s.vy * 127, 128))
+        s.ux, s.uy = nearest(s.ux * 7, 8), nearest(s.uy * 7, 8)
+        s.unseen += 1
+        s.state = SEARCHING if s.gap >= t.search_after else ANCHORED
+        if s.gap > t.recent_for:
+            s.recent = s.first
+        if s.gap > t.first_only:                # it can be anywhere: look around the place in the picture that is nearest
+            s.first = s.recent = s.origin
+            s.px, s.py = s.inside(s.px, s.py, 0)
+        return s.result(first, recent)
 
     def follow_on(s, dx, dy):
         """Where a subject that is not seen would be by now if it went on as before."""

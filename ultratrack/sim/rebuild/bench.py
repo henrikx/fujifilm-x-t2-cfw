@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(os.path.dirname(HERE)), 'scene')]
 import struct
 import photos
-import chase, session, variants, anchor, slip, hand, birds, score, seeds, guard, guard_bench
+import chase, session, variants, anchor, slip, hand, birds, flock, score, seeds, guard, guard_bench
 from worlds import World
 from session import point_xy
 
@@ -281,8 +281,10 @@ def marks(run):
     return out
 
 def bird_frames(case, seed):
-    """case: bird:kind:span, and the noise of the picture if it is not 2."""
+    """case: bird:kind:span, and the noise of the picture if it is not 2; for the kinds of flock.py how much the hand shakes."""
     _, kind, span, *noise = case.split(':')
+    if kind in flock.KINDS:
+        return flock.frames(seed, kind, int(span), *map(float, noise))
     return birds.frames(seed, kind, int(span), noise=float(noise[0]) if noise else 2.)
 
 def photo(case, seed):

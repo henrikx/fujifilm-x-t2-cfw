@@ -22,7 +22,7 @@ enum { PER_25 = 5243 };
 static void compare_place(const struct row_search *s, uint32_t sum, int x, struct best_place *best)
 {
     const int d = min(max(s->across[0][x], s->down[0]), max(s->across[1][x], s->down[1])) >> 5;
-    if (d > s->reach)
+    if (d > s->limit)
         return;
     const int share = min(sum * 256 / s->mass, 256), price = share - d * 128 / max(s->reach, 1);
     if (price > best->price || (price == best->price && x < best->x))
@@ -891,7 +891,7 @@ void best_in_row(const struct row_search *s, int from, int to, struct best_place
         return;
     const int r = s->r, first = clamp(s->nearest, from, to - 1);
     compare_place(s, sum_of(s->sums + first - r, 2 * r + 1), first, best);
-    const uint16x8_t down = vdupq_n_u16(s->down[0]), other = vdupq_n_u16(s->down[1]), reach = vdupq_n_u16(s->reach);
+    const uint16x8_t down = vdupq_n_u16(s->down[0]), other = vdupq_n_u16(s->down[1]), limit = vdupq_n_u16(s->limit);
     const uint32_t mass = s->mass, per = ((128u << BITS) + max(s->reach, 1) - 1) / max(s->reach, 1);
     const int32x4_t most = vdupq_n_s32(256), none = vdupq_n_s32(0);
     uint32x4_t all = vdupq_n_u32(sum_of(s->sums + from - r - 1, 2 * r + 1));
@@ -906,7 +906,7 @@ void best_in_row(const struct row_search *s, int from, int to, struct best_place
         const int32x4_t b = vreinterpretq_s32_u32(vsraq_n_u32(vreinterpretq_u32_s32(enough), vmulq_n_u32(vmovl_u16(vget_high_u16(d)), per), BITS));
         const uint32x4_t good = vandq_u32(vcleq_s32(a, most), vcgeq_u32(vshlq_n_u32(low, 8), vmulq_n_u32(vreinterpretq_u32_s32(vmaxq_s32(a, none)), mass)));
         const uint32x4_t well = vandq_u32(vcleq_s32(b, most), vcgeq_u32(vshlq_n_u32(high, 8), vmulq_n_u32(vreinterpretq_u32_s32(vmaxq_s32(b, none)), mass)));
-        const uint8x8_t which = vmovn_u16(vandq_u16(vcombine_u16(vmovn_u32(good), vmovn_u32(well)), vcleq_u16(d, reach)));
+        const uint8x8_t which = vmovn_u16(vandq_u16(vcombine_u16(vmovn_u32(good), vmovn_u32(well)), vcleq_u16(d, limit)));
         const uint32x2_t words = vreinterpret_u32_u8(which);
         if (!vget_lane_u32(vpmax_u32(words, words), 0))
             continue;

@@ -79,9 +79,23 @@ enum { CELL = 2 * SUB, TONES = 1024, LARGEST_SPOT = 32 };       /* a sample of t
 struct blob {
     int32_t r, mass, dx, dy, even, every, rough, tone[3], toned, light;       /* r: half size, 0 none; dx, dy: from the place that is followed to its middle; rough: -1 not known;
                                                                            light: of the tones, when they were learned */
+#if !FLOCK
     struct { int32_t x, y, time, vx, vy, count; } mate;                 /* another one like it, seen from it; count 0: none */
+#endif
 };
-struct spot { int32_t x, y, mass, ring, core[2]; };
+struct spot { int32_t x, y, mass, ring, core[2], merged; };             /* merged: with another one, its weight says nothing about the subject */
+#if FLOCK                                       /* link.sh: several others are remembered, and its size and tone follow a bird that turns (ultratrack/docs/birds.md) */
+enum { MATES = 6 };
+extern struct flock {                           /* what goes with the spot, not with the tones */
+    struct mate { int32_t x, y, time, vx, vy, count, mass; } mates[MATES];              /* the others like it, seen from it */
+    int32_t n, least;                           /* so many; its half size at the press */
+} flock;
+void begin_flock(const struct blob *b);
+int in_flock(uint32_t time);                    /* is there another one like the subject near it? */
+#else
+static inline void begin_flock(const struct blob *b) { (void)b; }
+static inline int in_flock(uint32_t time) { return (void)time, 0; }
+#endif
 struct area { int32_t l, t, r, b; };            /* columns l to r - 1, rows t to b - 1 */
 extern struct tones { uint16_t own[TONES], other[TONES], weight[TONES]; } tones;
 void new_blob(struct blob *b, int x, int y, int most);
@@ -183,7 +197,8 @@ void weigh_sizes(const uint8_t *sizes, int n, const struct tone_scale *t, uint16
 struct best_place { int16_t price, good, x; };
 struct row_search {
     const uint16_t *sums;                       /* weight per column in the rows of the box, column 0's; 0 beside the picture */
-    int32_t r, mass, reach, nearest;            /* half size of the box, the usual weight in it; samples; a column to look at first */
+    int32_t r, mass, reach, limit, nearest;     /* half size of the box, the usual weight in it; samples: from there on a full box is worth half, farther off than limit nothing; a
+                                                   column to look at first */
     uint16_t down[2], across[2][COLUMNS];       /* how far this row, and each column, is from the two places where it is expected, 1/16 pixel */
 };
 enum { SIZE_W = 24, SIZE_H = 20, SIZE_WIDE = SIZE_W + 4, SIZE_HIGH = SIZE_H + 4, STRIP = SIZE_H * SIZE_WIDE };              /* samples of the look in ultra_size.c and ultra_grown.c, and of the picture it is shifted over; in the look's rows with those beside it */

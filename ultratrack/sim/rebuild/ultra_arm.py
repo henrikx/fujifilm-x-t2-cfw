@@ -102,13 +102,14 @@ READ_COUNT = 288                    # in struct shared, follow.h; behind it the 
 LOOKS, LOOK_BYTES = tracker.STACK + 0x10000, 44 + 3 * (14 ** 2 + 22 ** 2 + 11 ** 2) + 1 + 2 * 2 * 34 + 2 * 4 * 3 + 2 * 3 + 6 + 1024      # struct appearance: x, y, light, kept[2], scale[3][2], samples, stayed, made, sum, least, greatest, packed
 AREAS = 0, 2 * (33 * 33 * 9 + 8), 0                   # bytes in union scratch where surface() leaves the costs of the three areas
 
-SPOT = 'r', 'mass', 'dx', 'dy', 'even', 'every', 'rough', 'tone', 'tone_cb', 'tone_cr', 'toned', 'light', 'mate_x', 'mate_y', 'mate_time', 'mate_vx', 'mate_vy', 'mate_count'     # words of struct blob
+SPOT = 'r', 'mass', 'dx', 'dy', 'even', 'every', 'rough', 'tone', 'tone_cb', 'tone_cr', 'toned', 'light', 'mate_x', 'mate_y', 'mate_time', 'mate_vx', 'mate_vy', 'mate_count'     # words of struct blob, the last six only if not FLOCK
 TRACKER = ('x', 'y', 'state', 'px', 'py', 'vx', 'vy', 'ux', 'uy', 'steady_x', 'steady_y', 'course_x', 'course_y', 'ahead_x', 'ahead_y', 'ahead_set', 'ghost_x', 'ghost_y', 'ghost_set', 'trial_x', 'trial_y', 'trial_set',
            'time', 'dt', 'gap', 'lit_at', 'lit_x', 'lit_y', 'lit_seen', 'middle', 'agreed', 'still', 'walked', 'part', 'whole', 'adrift', 'known', 'unseen', 'seen_at', 'pressed', 'tried', 'gone', 'sure_at', 'own', 'turned', 'renewed', 'changed', 'kept_for', 'slow',
            'shift_x', 'shift_y', 'plain')            # words of struct tracker
 SIZE = 'total', 'rate', 'base', 'taken', 'detail', 'mean', 'time', 'missed', 'steady', 'wants', 'cost', 'fits'
 BLURRED = 'soft', 'behind', 'again', 'near', 'heard', 'tried', 'detail in full', 'its mean', *('found of the search',) * 4          # words of struct blurred
 SPOTS, SPOT_BYTES = tracker.STACK + 0x18000, 4 * 18
+FLOCK_BYTES = 4 * (6 * 7 + 2)           # struct flock
 
 def same(what, a, b):
     """The same for arrays."""
@@ -130,14 +131,14 @@ class Beside:
         s.calls = collections.defaultdict(list)         # block: [(instructions, cost.py's number)]
 
     def __enter__(s):
-        s.was, grown.AFTER_BLUR = grown.AFTER_BLUR, s.after_blur
+        s.was, grown.AFTER_BLUR, blob.FLOCK = (grown.AFTER_BLUR, blob.FLOCK), s.after_blur, s.after_blur
         for name in dir(s):
             if name.startswith('of_') and (s.only is None or name[3:].split('_')[0] in s.only):
                 getattr(s, name)()
         return s
 
     def __exit__(s, *_):
-        grown.AFTER_BLUR = s.was
+        grown.AFTER_BLUR, blob.FLOCK = s.was
         for of, name, f in reversed(s.old):
             setattr(of, name, f)
         s.old.clear()
@@ -308,10 +309,13 @@ class Beside:
     def put_spot(s, slot, b):
         """The spot (or the tones) as the ARM code has it, at a place of the test's. What the tracker writes into it is taken over."""
         at = SPOTS + SPOT_BYTES * slot
-        v = list(struct.unpack('<18i', b.arm[:72]))
+        v = list(struct.unpack('<18i', b.arm))
         v[0], v[2], v[3], v[11] = b.r, b.dx if b.r else v[2], b.dy if b.r else v[3], anchor.ONE
-        s.arm.uc.mem_write(at, struct.pack('<18i', *v) + b.arm[72:])
+        s.arm.uc.mem_write(at, struct.pack('<18i', *v))
         s.arm.put('picture_light', b.lit)
+        if blob.FLOCK and type(b) is blob.Blob and b.r:
+            f = [int(v) for m in b.mates for v in dataclasses.astuple(m)]
+            s.arm.put('flock', *f, *[0] * (42 - len(f)), len(b.mates), int(b.least))
         arm_tones = getattr(b, 'arm_tones', None)
         if arm_tones:
             s.arm.uc.mem_write(s.arm.sym['tones'], arm_tones)
@@ -330,8 +334,13 @@ class Beside:
         equal('rough', -1 if b.rough is None else int(b.rough), v['rough'])
         if type(b) is blob.Blob:
             equal('tone', [int(t) for t in b.tone], [v['tone'], v['tone_cb'], v['tone_cr']])
-            m = b.mate
-            equal('mate', tuple(map(int, dataclasses.astuple(m))) if m else 0, tuple(v[n] for n in SPOT[12:]) if m else v['mate_count'])
+            if not blob.FLOCK:
+                m = b.mate
+                equal('mate', tuple(map(int, dataclasses.astuple(m)[:6])) if m else 0, tuple(v[n] for n in SPOT[12:]) if m else v['mate_count'])
+                return
+            f = s.arm.ints('flock', FLOCK_BYTES // 4)
+            equal('the others', [tuple(map(int, dataclasses.astuple(m))) for m in b.mates], [tuple(f[7 * k:7 * k + 7]) for k in range(f[42])])
+            equal('least', int(b.least), f[43])
         else:
             for k, a in enumerate((b.own, b.other, b.table)):
                 same('tones', np.asarray(a), np.frombuffer(b.arm_tones, '<u2')[k * 1024:][:1024])
@@ -342,6 +351,8 @@ class Beside:
             s.open(pyramid)
             arm.put('picture_light', anchor.ONE)
             s.run('Blob', 'new_blob', SPOTS, x, y, most, cost=b.ops)
+            if blob.FLOCK:
+                arm.run('begin_flock', SPOTS)
             s.got_spot(0, b)
         s.shadow(B, '__init__', lambda *_, **kw: 0, made)
         def toned(before, _, t, pyramid, x, y, b):
@@ -355,10 +366,12 @@ class Beside:
         def found(before, r, b, pyramid, x, y, reach, *also):
             s.open(pyramid)
             k = int(isinstance(b, T))
+            if not k and blob.FLOCK:
+                arm.put(arm.sym['scene'] + 4 * 11, int(bool(b.rich)))
             ok = s.run(type(b).__name__ + '.find', 'find_spot', SPOTS + SPOT_BYTES * k, x, y, reach, *(also or (x, y)), b.time or 0, ROOM + 32, cost=b.ops - before)
             equal('found', bool(r), bool(ok))
             if r:
-                equal('spot', tuple(map(int, (r.x, r.y, r.mass, r.ring, *r.core))), arm.ints(ROOM + 32, 6))
+                equal('spot', tuple(map(int, (r.x, r.y, r.mass, r.ring, *r.core) + (r.merged,) * blob.FLOCK)), arm.ints(ROOM + 32, 6 + blob.FLOCK))
             s.got_spot(k, b)
         s.shadow(B, 'find', ready, found)
         def there(before, r, b, pyramid, x, y):
@@ -372,7 +385,9 @@ class Beside:
         s.shadow(T, 'learn', ready, learnt)
         def took(before, _, b, spot):
             k = int(isinstance(b, T))
-            arm.put(ROOM + 32, spot.x, spot.y, spot.mass, spot.ring, *spot.core)
+            arm.put(ROOM + 32, spot.x, spot.y, spot.mass, spot.ring, *spot.core, int(spot.merged))
+            if not k and blob.FLOCK:
+                arm.put(arm.sym['scene'] + 4 * 11, int(bool(b.rich)))
             s.run('took', 'took_spot', SPOTS + SPOT_BYTES * k, ROOM + 32)
             s.got_spot(k, b)
         s.shadow(B, 'took', lambda b, _: s.put_spot(int(isinstance(b, T)), b), took)
@@ -388,6 +403,8 @@ class Beside:
             s.run('press', 'press_spot', SPOTS, ROOM + 64, ROOM + 32, cost=b.ops)
             equal('meant', (u, v), arm.ints(ROOM + 32, 2))
             equal('grain', tuple(map(int, (g.r, g.usual, g.x, g.y, g.dx, g.dy))) if g else 0, arm.ints(ROOM + 64, 6) if g else arm.ints(ROOM + 64, 1)[0])
+            if blob.FLOCK:
+                arm.run('begin_flock', SPOTS)
             s.got_spot(0, b)
         s.put_beside(press, 'spot', meant)
         def found(before, r, g, pyramid, x, y, reach, least=5):

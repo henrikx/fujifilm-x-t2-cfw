@@ -23,8 +23,19 @@ UNEVEN = 128                        # and those are not too uneven
 MANY = 6                            # a subject of several tones has to differ by this many times FAINT somewhere
 LEAST, MOST = 90, 512               # of 256 of the usual weight: what is still the subject
 
+SPREAD = 4                          # times as much of it at the most from one frame to the next, with the wings spread
+FADED = 32                          # and what is enough close to where it is expected
 SURE = 3                            # another spot like the subject counts from this many sightings on, before that it can be a leaf
 MATE_FOR = 1000                     # ms that another spot like the subject is remembered
+ODD = RING                          # so much around another spot: no bird, a branch perhaps
+BEYOND = 24                         # samples beyond the reach that are looked at for the others
+AWAY_FOR = 400                      # and so long if it is not in the way: then it should have been seen
+MATES = 6                           # so many at the most
+PLACES = 5                          # spots that are looked at in a frame, the subject among them
+MATCHED = 64                        # of 256: so much it counts for a place that one of the others is where it should be, seen from there
+
+FLOCK = True                        # several others are remembered, and its size and tone follow a bird that turns (ultratrack/docs/birds.md), as built with FLOCK=1 (ultratrack/follow/link.sh).
+                                    # False: as before 2026-12-28, for the builds without room for it
 
 @dataclasses.dataclass
 class Mate:
@@ -35,6 +46,7 @@ class Mate:
     vx: int = 0
     vy: int = 0
     count: int = 1                  # how often it was where it should be
+    mass: int = 0
 
     def at(s, time):
         t = time - s.time
@@ -47,6 +59,7 @@ class Spot:
     mass: int
     ring: int                       # weight around it, 256 = as much as in it
     core: tuple = None              # centre of what is thick in it: the body, that stays while the wings beat
+    merged: bool = False            # with another one: its weight says nothing about the subject
 
 def sums(a):
     """Running sums in both directions, one row and column of zeros first."""
@@ -65,13 +78,15 @@ def part(box, x, y, reach):
     return np.s_[max(j - reach, 0):max(j + reach + 1, 0), max(i - reach, 0):max(i + reach + 1, 0)]
 
 class Blob:
-    mate, time = None, 0                # the time of the frame, set before find
+    time = 0                            # of the frame, set before find
     lit = 4096                          # the light against that in which the tones were learned, 1/4096; set before Tones.find
+    rich = False                        # there is detail all over the picture; set before find
+    mate = None                         # the one other that is remembered if not FLOCK
     every = 0                           # the subject has several tones: how much it differs, whichever way
 
     def __init__(s, pyramid, x, y, most=SIZES[-1]):
         """s.r is 0 if the subject at (x, y) does not stand out from plain surroundings. most: its largest half size."""
-        s.r, s.ops, s.rough, s.even = 0, 0, None, False
+        s.r, s.ops, s.rough, s.even, s.mates = 0, 0, None, False, []
         s.mass = s.tone = None
         seen, s.several = {}, False
         for tones in (True, False):
@@ -108,6 +123,7 @@ class Blob:
                 s.rough = max(PLAIN, s.uneven(box, around, spot) * 3 // 2)
                 if r > LARGE and (not s.even or s.rough > UNEVEN) and not (s.every and s.rough <= UNEVEN // 2):
                     break
+                s.least = r                     # it was seen like that: smaller it only shows less of itself
                 return
         s.r = 0
 
@@ -209,9 +225,11 @@ class Blob:
         if not s.r:
             return None
         x, y = x + s.dx, y + s.dy
+        own = FLOCK and type(s) is Blob and s.sky()
+        beyond = BEYOND if own else 0
         u, v = (also[0] + s.dx, also[1] + s.dy) if also else (x, y)
         far = lambda i, j: np.minimum(np.maximum(np.abs(i - x), np.abs(j - y)), np.maximum(np.abs(i - u), np.abs(j - v)))
-        wide = reach + 3 * s.r + max(abs(x - u), abs(y - v)) // 2 // CELL
+        wide = reach + beyond + 3 * s.r + max(abs(x - u), abs(y - v)) // 2 // CELL
         img, left, top = s.window(pyramid, (x + u) // 2, (y + v) // 2, wide + s.r)
         if min(img.shape[:2]) < 2 * s.r:
             return None
@@ -225,18 +243,27 @@ class Blob:
         good = np.minimum(full * 256 // s.mass, 256)
         price = good - away * 128 // max(reach, 1)
         price[away > reach] = -1000
+        if own:                                 # the others are of use beyond its reach too: they say where it is after a jolt
+            price = np.where(away > reach + BEYOND, -1000, good - away * 128 // max(reach, 1))
+            good = np.where(away <= s.r + 2, good * LEAST // FADED, good)       # from the edge there is little of it: enough where it is expected
         best = []
-        for _ in range(2):
+        for _ in range(PLACES if own else 2):
             k = np.unravel_index(price.argmax(), price.shape)
             if price[k] <= -1000 or good[k] < LEAST:
                 break
             spot = s.settle(w, left, top, int(i[k[1]]), int(j[k[0]]))
-            if spot:
+            if spot and (not FLOCK or all(max(abs(spot.x - b.x), abs(spot.y - b.y)) > s.r * CELL for b in best)):
                 best.append(spot)
             m = 2 * s.r + 2
             price[max(k[0] - m, 0):k[0] + m + 1, max(k[1] - m, 0):k[1] + m + 1] = -1000
         if not best:
             return None
+        if not FLOCK:
+            return s.pair(best, img, around, w, left, top, far, x, y)
+        return s.among(best, img, around, w, c, left, top, far, reach, x, y) if own else s.only(best, img, around, w, left, top, far, x, y)
+
+    def pair(s, best, img, around, w, left, top, far, x, y):
+        """As before 2026-12-28: one of at most two places; one other like the subject is known."""
         a, own = best[0], type(s) is Blob
         known = s.mate if own and s.mate and s.mate.count >= SURE and s.time - s.mate.time <= MATE_FOR else None
         clean = lambda c, more=1: c.ring <= RING * more and LEAST * s.mass <= 256 * c.mass <= MOST * s.mass
@@ -262,7 +289,7 @@ class Blob:
                     img[m], w[m] = around[m], 0
                     a = s.settle(w, left, top, a.x, a.y) or a
                 if apart or known:              # what is closer can be its own wing
-                    s.met(b.x - a.x, b.y - a.y)
+                    s.met_before(b.x - a.x, b.y - a.y)
         one = known is not None and max(map(abs, known.at(s.time))) <= (3 * s.r + 2) * CELL and len(best) == 1        # the two are one now
         if known and not clean(a, 1 + one):
             return None
@@ -270,7 +297,7 @@ class Blob:
             return None
         return s.body(w, left, top, a, x, y)
 
-    def met(s, x, y):
+    def met_before(s, x, y):
         """The other spot is here, seen from the subject."""
         m = s.mate
         if not m or s.time - m.time > MATE_FOR or max(abs(v - w) for v, w in zip(m.at(s.time), (x, y))) > (2 * s.r + 2) * CELL:
@@ -279,6 +306,138 @@ class Blob:
         dt, (ex, ey) = max(s.time - m.time, 1), (v - w for v, w in zip((x, y), m.at(s.time)))
         px, py = m.at(s.time)
         s.mate = Mate(px + ex // 2, py + ey // 2, s.time, m.vx + ex * 128 // dt, m.vy + ey * 128 // dt, m.count + 1)
+
+    def clean(s, a):
+        return a.ring <= RING and LEAST * s.mass <= 256 * a.mass <= MOST * s.mass
+
+    def only(s, best, img, around, w, left, top, far, x, y):
+        """One of at most two places by its tones: the nearer one, if it is clearly nearer."""
+        a = best[0]
+        if not s.clean(a):
+            return None
+        if len(best) > 1:
+            near = [far(b.x, b.y) for b in best]
+            if min(near) * 2 > max(near):
+                return None
+            a = best[int(near[1] < near[0])]
+            if not s.clean(a):
+                return None
+        if s.rough is not None and s.uneven((img, left, top), around, a) > s.rough:
+            return None
+        return s.body(w, left, top, a, x, y)
+
+    def among(s, best, img, around, w, c, left, top, far, reach, x, y):
+        """Which of these spots is the subject, or None. In a flock they look alike. Where the others were, seen from it, says which it is, however the camera moved."""
+        s.mates = [m for m in s.mates if s.time - m.time <= (MATE_FOR if max(map(abs, m.at(s.time))) <= (2 * s.r + 1) * CELL else AWAY_FOR)]
+        known = [(m, *m.at(s.time)) for m in s.mates if m.count >= SURE]
+        apart = (2 * s.r + 1) * CELL
+        def worth(a):
+            hits = sum(any(b is not a and max(abs(b.x - a.x - u), abs(b.y - a.y - v)) <= (s.r + 2) * CELL for b in best) for _, u, v in known)
+            return min(a.mass * 256 // s.mass, 256) // 2 - far(a.x, a.y) // CELL * 128 // max(reach, 1) + MATCHED * hits, hits
+        order = sorted(((*worth(a), a) for a in best if (LEAST if far(a.x, a.y) // CELL > s.r + 3 else FADED) * s.mass <= 256 * a.mass), key=lambda t: -t[0])
+        order = [o for o in order if o[1] or far(o[2].x, o[2].y) // CELL <= reach or len(best) == 1 and not known]
+        if any(s.clean(o[2]) for o in order):   # what is no bird is none of them, unless it is where the subject should be: then it can hide it
+            order = [o for o in order if o[2].ring <= ODD or far(o[2].x, o[2].y) // CELL <= s.r + 3]
+        if not order:
+            return None
+        a = order[0][2]
+        if not order[0][1] and 2 * far(a.x, a.y) > min((far(a.x - u, a.y - v) for _, u, v in known if max(abs(u), abs(v)) > apart), default=1 << 30):
+            return None                         # that is one of the others: the subject itself isn't seen
+        if len(order) > 1 and order[1][1] >= order[0][1]:           # nothing but the distance says which: then one has to be clearly nearer
+            b, near = order[1][2], [int(far(o[2].x, o[2].y)) for o in order[:2]]
+            if max(abs(a.x - b.x), abs(a.y - b.y)) > apart and min(near) * 2 > max(near):
+                return None
+        seen = lambda u, v: any(b is not a and max(abs(b.x - a.x - u), abs(b.y - a.y - v)) <= (2 * s.r + 2) * CELL for b in best)
+        over = [(abs(u) + abs(v), m, u, v) for m, u, v in known if max(abs(u), abs(v)) <= apart and not seen(u, v)]
+        odd = any(b is not a and b.ring > ODD and 2 * b.mass > s.mass for b in best)
+        if over and not odd and 256 * a.mass <= MOST * (s.mass + sum(m.mass for _, m, _, _ in over)):         # it and another one are one spot now: the path of both says where it is in it
+            _, _, u, v = min(over, key=lambda t: t[0])
+            other = max(a.mass - s.mass, 0) * 256 // a.mass             # so much of the weight is the other one's
+            a.core, a.merged = (a.x - (u * other >> 8), a.y - (v * other >> 8)), True
+            return a
+        for b in best:
+            if b is not a:
+                m = s.met(b.x - a.x, b.y - a.y, b.mass, b.ring <= RING and max(abs(b.x - a.x), abs(b.y - a.y)) > apart)
+                if m and m.count > SURE:        # it does not count as something around the subject
+                    p = part((None, left, top), b.x, b.y, s.r + 1)
+                    img[p], w[p] = around[p], 0
+        was = s.settle(w, left, top, a.x, a.y) or a
+        a = s.refit(w, left, top, was, odd)
+        rough = s.rough if odd else max(s.rough, UNEVEN // 2)
+        if not a and not odd and was.ring <= 2 * RING and s.uneven((img, left, top), around, was) <= rough:
+            was.core, was.merged = (was.x, was.y), True         # something touches it
+            return was
+        if not a or s.uneven((img, left, top), around, a) > rough:
+            return None
+        if not s.every and s.relearn(img, around, left, top, a):
+            w = s.weight(img, around, c)
+            b = s.settle(w, left, top, a.x, a.y)
+            if b:
+                a, s.mass = b, b.mass
+        return s.body(w, left, top, a, x, y)
+
+    def refit(s, w, left, top, a, odd):
+        """The spot a as large as it is now: a bird that turns shows its wings from the edge or their whole area. The first of the neighbouring sizes that holds nearly all of it, as at
+        the press; else the one with the least around it. None if there is too much around all of them, or it is hardly there."""
+        k, keep, best = SIZES.index(s.r), s.r, None
+        others = [max(map(abs, m.at(s.time))) // CELL for m in s.mates if m.count > 1 or 2 * m.mass > 3 * s.mass]
+        for r in SIZES[max(k - 1, SIZES.index(s.least)):k + 3]:
+            if r > keep and (odd or any(o <= r + keep for o in others)):
+                break
+            s.r = r
+            b = s.settle(w, left, top, a.x, a.y)
+            if b and b.ring <= RING and FADED * s.mass <= 256 * b.mass and (r <= keep or b.mass <= SPREAD * s.mass) and (r == s.least or b.mass >= 8 * (2 * r + 1) ** 2) and max(abs(b.x - a.x), abs(b.y - a.y)) <= r * CELL and (not best or b.ring < best[1].ring):
+                best = r, b
+                if b.ring <= RING // 2:
+                    break
+        s.r = keep
+        if not best:
+            return None
+        if best[0] != s.r:
+            s.r, s.mass = best[0], best[1].mass
+        return best[1]
+
+    def relearn(s, img, around, left, top, a):
+        """A bird shows its dark side and its light one by turns. What differs most from the sky at the spot, and close to it, says what it is now."""
+        i, j, m = a.x // CELL - left, a.y // CELL - top, s.r + 2
+        d = (img - around)[max(j - m, 0):j + m + 1, max(i - m, 0):i + m + 1].reshape(-1, 3)
+        strong = np.abs(d).sum(1)
+        strong = np.where(2 * strong >= strong.max(), strong, 0)
+        new = (d * strong[:, None]).sum(0) // max(int(strong.sum()), 1)
+        s.ops += 12 * strong.size
+        old, now = int(np.abs(s.tone).sum()), int(np.abs(new).sum())
+        if now < FAINT:
+            return
+        if (new * s.tone).sum() > 0:
+            s.tone = s.tone + (new - s.tone) // 8
+        elif 2 * now >= 3 * old:
+            s.tone = new
+            return True
+
+    def sky(s):
+        """Is there nothing but sky in the picture, and birds?"""
+        return not s.rich
+
+    def flock(s):
+        """Is there another one like the subject near it?"""
+        return s.sky() and any(m.count >= SURE and s.time - m.time <= MATE_FOR for m in s.mates)
+
+    def met(s, x, y, mass, apart):
+        """Another spot is here, seen from the subject. Which of the others that is, or None. apart: it is not a part of the subject."""
+        near = [(max(abs(x - u), abs(y - v)), k) for k, (u, v) in enumerate(m.at(s.time) for m in s.mates)]
+        far, k = min(near, default=(1 << 30, 0))
+        if far > (2 * s.r + 2) * CELL:
+            if apart:                           # what is closer can be its own wing
+                if len(s.mates) == MATES:
+                    s.mates.remove(min(s.mates, key=lambda m: (m.count, m.time)))
+                s.mates.append(Mate(x, y, s.time, mass=mass))
+            return None
+        m = s.mates[k]
+        dt, (px, py) = max(s.time - m.time, 1), m.at(s.time)
+        ex, ey = x - px, y - py
+        quick = {1: 1024, 2: 512, 3: 256}.get(m.count, 128) if max(abs(x), abs(y)) > (2 * s.r + 3) * CELL else 128     # when they touch, each pulls at the other's middle
+        s.mates[k] = Mate(px + ex // 2, py + ey // 2, s.time, m.vx + ex * quick // dt, m.vy + ey * quick // dt, m.count + 1, m.mass + (mass - m.mass) // 4)
+        return s.mates[k]
 
     def there(s, pyramid, x, y):
         """Is anything of the subject's tone at this place of the subject?"""
@@ -293,7 +452,9 @@ class Blob:
 
     def took(s, spot):
         """It was the subject: its size changes slowly."""
-        s.mass += (spot.mass - s.mass) // 16
+        if spot.merged:
+            return
+        s.mass += (spot.mass - s.mass) // (4 if FLOCK and type(s) is Blob and s.sky() else 16)
 
     def place(s, spot):
         return spot.core[0] - s.dx, spot.core[1] - s.dy
@@ -306,7 +467,7 @@ class Tones(Blob):
 
     def __init__(s, pyramid, x, y, blob):
         """blob: if the subject is a spot before plain surroundings, its samples are known."""
-        s.r, s.ops, s.mass, s.rough, s.even = 0, 0, None, None, blob.even
+        s.r, s.ops, s.mass, s.rough, s.even, s.mates = 0, 0, None, None, blob.even, []
         if blob.r:
             box = s.window(pyramid, x, y, 5 * blob.r)
             w, k = blob.weight(box[0], blob.around(box[0], 3 * blob.r, np.s_[:, :]), np.s_[:, :]), s.number(box[0])

@@ -3,7 +3,7 @@
 
 enum { LOCK_RECENT = 150, LOCK_FIRST = 200, FAR_RECENT = 150, FAR_FIRST = 165, SURE_FIRST = 90, CLEAR = 215, NOTHING = 300, MARGIN = 50, PRIOR = 40, CHANGE = 130, SLIPPED = 50,
        HOLD = 250, HURRY = 45, CALM = 4, RENEW = 110, SEARCH_AFTER = 250, BLURS = 20, CLEAN = 300, BRIEFLY = 200, RECENT_FOR = 300, BLIND = 500, BLACK = 5, WHITE = 245, HALF = 150, AGAIN = 8,
-       STANDING = 60 * SUB, LOOSE = 110, BESIDE = 40, FIRST_ONLY = 3000 };              /* as in Tuning */
+       STANDING = 60 * SUB, LOOSE = 110, BESIDE = 40, FIRST_ONLY = 3000, PRESS_AGAIN = 1000 };              /* as in Tuning */
 
 struct tracker tracker;
 #define t tracker
@@ -85,7 +85,7 @@ static void grow(void)
     t.renewed = t.time;
     t.changed = 0;
     if (t.blob.r)
-        new_blob(&t.blob, t.at[0], t.at[1], LARGEST_SPOT);
+        new_blob(&t.blob, t.at[0], t.at[1], LARGEST_SPOT), begin_flock(&t.blob);
     if (t.tones.r)
         new_tones(&t.tones, t.at[0], t.at[1], &t.blob);
     if (now > t.learned) {                      /* as large as a spot can be: its looks are better from now on */
@@ -286,12 +286,13 @@ static void accept(int x, int y)
 
 static void no_trial(void) { t.trial.set = t.still = 0; }
 
-/* Looks for the spot, and by its tones. The frame is done if it was found: 1. was: the place in the last frame; turns: too much for one frame, so they take turns */
-static int by_spot(const int32_t was[2], const int32_t put[2], int turns, int sure)
+/* Looks for the spot, and by its tones. The frame is done if it was found: 1. was: the place in the last frame; turns: too much for one frame, so they take turns;
+   crowd: there are others like it */
+static int by_spot(const int32_t was[2], const int32_t put[2], int turns, int crowd, int sure)
 {
     for (int toned = 0; toned < 2; toned++) {
         struct blob *const cue = toned ? &t.tones : &t.blob;
-        if (toned && turns && t.unseen & 1)
+        if (toned && ((turns && t.unseen & 1) || crowd))
             continue;
         struct spot spot;
         if (!find_spot(cue, was[0] + t.u[0], was[1] + t.u[1], min(24 + max(t.gap - 20, 0) * 3 / 8, 320), expected.x + t.v[0], expected.y + t.v[1], t.time, &spot))
@@ -326,6 +327,7 @@ static int by_spot(const int32_t was[2], const int32_t put[2], int turns, int su
             new_blob(&new, t.at[0], t.at[1], LARGEST_SPOT);
             if (new.r && t.tones.r / 2 <= new.r && new.r <= 3 * t.tones.r) {
                 t.blob = new;
+                begin_flock(&new);
                 scene.places = PLACES;
             }
         }
@@ -459,10 +461,29 @@ static void learn(const struct place_seen *seen, const int32_t put[2])
     }
 }
 
-/* The subject at the press. */
+/* It isn't seen: it is carried by the scene, or by its own flight. */
+static void wait_for_it(void)
+{
+    const int slow = t.tones.r ? 128 : 8;
+    t.at[0] = expected.x;
+    t.at[1] = expected.y;
+    for (int i = 0; i < 2; i++) {
+        t.v[i] = nearest(t.v[i] * (slow - 1), slow);
+        t.u[i] = nearest(t.u[i] * 7, 8);
+    }
+    t.unseen++;
+    if (t.gap > RECENT_FOR)
+        t.recent = t.first;
+    if (t.gap > FIRST_ONLY) {                   /* it can be anywhere: look around the place in the picture that is nearest */
+        t.first = t.recent = t.origin;
+        inside(&t.at[0], &t.at[1], 0);
+    }
+}
+
+/* The subject at the press; t.blob, t.grain and t.at say what it means. */
 static void meet(void)
 {
-    press_spot(&t.blob, &t.grain, t.at);
+    begin_flock(&t.blob);
     t.first = t.recent = 0;
     look_anew(&t.origin, 0);
     t.first = t.recent = t.origin;
@@ -541,6 +562,7 @@ void step_tracker(uint32_t time)
     if (!t.first) {
         t.middle = now[clamp((t.at[1] >> 8) - pyramid.top[W40], 0, rows_of(W40) - 1) * columns(W40) + clamp((t.at[0] >> 8) - pyramid.left[W40], 0, columns(W40) - 1)];
         keep_light();
+        press_spot(&t.blob, &t.grain, t.at);
         meet();
         finish(1);
         return;
@@ -549,13 +571,33 @@ void step_tracker(uint32_t time)
     const int32_t was[2] = { t.at[0], t.at[1] }, put[2] = { was[0] + t.shift[0], was[1] + t.shift[1] };         /* where the scene puts it */
     expected.x = put[0];
     expected.y = put[1];
+    if (FLOCK && t.unseen % 3 == 2 && (int)time - t.pressed <= PRESS_AGAIN && t.plain && scene.sparse && !t.blob.r && !t.tones.r) {
+        struct blob b;                          /* nothing at the press and nothing around it: perhaps a bird that showed its wings from the edge just then */
+        struct grain g;
+        int32_t at[2] = { put[0], put[1] };
+        press_spot(&b, &g, at);
+        if (b.r) {
+            t.blob = b;
+            t.grain = g;
+            t.at[0] = at[0];
+            t.at[1] = at[1];
+            t.state = LOCKED;
+            t.unseen = 0;
+            meet();
+        } else {
+            wait_for_it();
+        }
+        finish(1);
+        return;
+    }
     expected.doubt = 0;
     for (int i = 0; i < 3; i++)
         carry_look(&looks[i], t.shift[0], t.shift[1]);
     t.known = !sure ? 0 : t.unseen ? t.known : min(t.known + 1, 8);
     const int turns = t.gap > BRIEFLY && t.blob.r && t.tones.r;         /* not seen for a while, both are looked for all over the picture, and the looks far away */
+    const int crowd = t.blob.r && t.gap <= 400 && in_flock(time);       /* then its tones and its look say nothing: the others have the same */
     PART(SPOT);
-    const int there = by_spot(was, put, turns, sure);
+    const int there = by_spot(was, put, turns, crowd, sure);
     PART(REST);
     if (there)
         return;
@@ -575,6 +617,11 @@ void step_tracker(uint32_t time)
         inside(&expected.x, &expected.y, 0);    /* the photographer turns after it */
         learn_tones(&t.tones, expected.x, expected.y, 0);
     }
+    if (crowd) {
+        wait_for_it();
+        finish(1);
+        return;
+    }
     struct place_seen near;
     PART(LOOKS);
     const struct place_seen *const seen = by_looks(sure, turns, &near);
@@ -588,20 +635,7 @@ void step_tracker(uint32_t time)
         if (blurred || stands(sure)) {
             seen_there(expected.x, expected.y);
         } else {
-            t.at[0] = expected.x;
-            t.at[1] = expected.y;
-            const int slow = t.tones.r ? 128 : 8;
-            for (int i = 0; i < 2; i++) {
-                t.v[i] = nearest(t.v[i] * (slow - 1), slow);
-                t.u[i] = nearest(t.u[i] * 7, 8);
-            }
-            t.unseen++;
-            if (t.gap > RECENT_FOR)
-                t.recent = t.first;
-            if (t.gap > FIRST_ONLY) {           /* it can be anywhere: look around the place in the picture that is nearest */
-                t.first = t.recent = t.origin;
-                inside(&t.at[0], &t.at[1], 0);
-            }
+            wait_for_it();
         }
     }
     finish(1);
