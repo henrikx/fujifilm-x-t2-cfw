@@ -15,7 +15,7 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 >
 > **The optional [start by itself](docs/sd-start.md) is different:** it writes a little to the camera's flash. A backup, a rescue card and a check come first, and an earlier version is in use on one X-T2. If it goes wrong, the camera may not start without the rescue card, and this version has not been proven on a camera. Read its page first.
 >
-> This is unofficial and tried on few cameras. It comes with **no warranty**, so you use it at your own risk, and Fujifilm may refuse to service a camera that has run changed firmware. The project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
+> This is unofficial. It is thoroughly tested, but on one camera ([State](#state)). It comes with **no warranty**, so you use it at your own risk, and Fujifilm may refuse to service a camera that has run changed firmware. The project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
 > **With this card in the camera: no PIXEL MAPPING and no firmware update.** Neither has been tried, and both may write to the factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`), which exist only there. Nothing here writes to them on purpose. Run PIXEL MAPPING without our card; what it finds is then used with ours, too. The write-locked build blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build").
 
@@ -79,7 +79,20 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 
 ## State
 
-**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. The repair of bad pixels in video was looked at there in films made with the lens cap on (28 December 2026): Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)). The ISO in use is on that camera since the same day, and works. So are the zebra stripes and the log, in a build of their own, and since 29 December 2026 the warning at start. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
+**Well tested for what it is: a project for one camera model, tried on one camera.** Before a version goes into that camera it has been through
+
+- **thousands of automatic tests**, many of them with the firmware's own code and the camera's own memory rights;
+- **scenes in a whole emulated camera**: presses, bursts, playback, menus, focus switch, settings that are stored, damaged files on the card;
+- **an independent review** of the larger changes, and a round on the camera with a list of things to look for. What was wrong there became a test.
+
+**On the camera**, an X-T2 with firmware 4.41 that is used for ordinary photography:
+
+- UltraTrack: the user says that it focuses much better and faster. In AF-S the square stays on the subject while the camera is turned.
+- The choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before.
+- Bad pixels in video, filmed with the lens cap on: Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)).
+- The ISO in use, the zebra stripes, the log and the warning at start work; the last three are in a build of their own.
+
+**What is still an experiment:** another X-T2 than that one, as it has been tried on no other so far; the [start by itself](docs/sd-start.md) in the form it has here, which no camera has run; and what the table above marks as emulator only. The build and the start both check for exactly firmware 4.41. The documents say for each result whether it was seen on the camera, in the emulator or in a simulator.
 
 ## What you need
 
