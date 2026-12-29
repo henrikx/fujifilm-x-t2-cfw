@@ -8,6 +8,8 @@ from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R9, UC_AR
 if not os.path.exists(os.path.join(files.BUILT, 'ffboot.bin')):
     pytest.skip('run all/build.sh first', allow_module_level=True)
 IMAGE, CHANGES, SYM, SEGMENTS = files.read('ffboot.bin'), files.changes(), files.symbols('early'), files.menu.segments()
+PAGE = os.path.exists(os.path.join(files.BUILT, 'page.sym'))           # menu/page.S too
+PIXELS = os.path.exists(os.path.join(files.BUILT, 'pixels.sym'))       # pixels/ is in the long file only
 CALLS = {SYM['EMPTY_CACHES'], SYM['EMPTY_INSTRUCTIONS']}
 PIXELS = os.path.exists(os.path.join(files.BUILT, 'pixels.sym'))       # pixels/ is in the long file only
 STOP = files.card.symbols()['stop']
@@ -65,7 +67,8 @@ def test_every_reader_of_the_one_box_switch_asks_ours():
 def test_every_place_is_its_owners_alone():
     """The places that the scripts of the linker give, not only the bytes in them: none touches another, the loader's stacks or the kernel. Every part ends within its own."""
     r = files.regions()
-    assert [x[2] for x in r] == ['early', 'table', 'menu', 'af_mode', 'square', 'starter', 'follower', *(f'mod-{m}' for m in files.MODS), *['pixels'] * PIXELS, 'sums']
+    low = ['menu', 'early', 'table'] if files.card.LONG else ['early', 'table', 'menu']          # docs/room.md
+    assert [x[2] for x in r] == [*['page'] * PAGE, *low, 'af_mode', 'square', 'starter', 'follower', *(f'mod-{m}' for m in files.MODS), *['pixels'] * PIXELS, 'sums']
     assert all(a[0] < a[1] <= b[0] for a, b in zip(r, r[1:])) and r[-1][0] < r[-1][1]
     stacks = struct.unpack_from('<5I', files.card.flash(), files.card.LOADER + 0x378)       # the loader's list of them: they grow down from these
     assert max(stacks) == files.STACKS_END == 0x210a0 and r[0][0] - files.STACKS_END >= 0x1000
@@ -76,7 +79,7 @@ def test_every_place_is_its_owners_alone():
     follower, square = files.symbols('follower'), files.symbols('square')
     assert follower['TABLE'] == SYM['TABLE'] and follower['UNDONE'] == SYM['STATE']
     assert follower['square_side'] == follower['SQUARE_WORD'] == square['square_side'] == square['CODE']
-    assert follower['ALL_CODE'] == r[0][0] and follower['ALL_CODE_END'] == len(IMAGE) - 4 == files.card.symbols()['IMAGE_SUM'] == follower['BUILD_SUM'] + 4
+    assert follower['ALL_CODE'] == place[low[0]][0] and follower['ALL_CODE_END'] == len(IMAGE) - 4 == files.card.symbols()['IMAGE_SUM'] == follower['BUILD_SUM'] + 4
     empty = [(0x10000, r[0][0])] + [(b[1], c[0]) for b, c in zip(r, r[1:])]
     assert not any(any(IMAGE[a:b]) for a, b in empty)
 
@@ -87,16 +90,17 @@ def test_a_part_in_a_wrong_place_is_not_built(monkeypatch, name, to):
     with pytest.raises(ValueError, match='place'):
         files.build()
 
-@pytest.mark.skipif(not files.MODS, reason='only with a mod')
-def test_only_the_follower_gives_way_to_a_mod(monkeypatch):
+@pytest.mark.parametrize('name', files.MODS)
+def test_only_the_follower_gives_way_to_a_mod(monkeypatch, name):
     """Its place ends where the first mod begins, as long as its code does not. A mod in any other place that is taken, also in the empty end of one, stops the build."""
-    real, parts, mod, follower = files.symbols, files.parts, f'mod-{files.MODS[0]}', files.parts()['follower']
+    real, read, parts, mod, follower = files.symbols, files.read, files.parts, f'mod-{name}', files.parts()['follower']
     first = min(files.symbols(f'mod-{m}')['CODE'] for m in files.MODS)
     assert [r[1] for r in files.regions() if r[2] == 'follower'] == [first]
     end, taken = follower[0] + len(follower[1]), [(files.symbols(n)['CODE'], files.symbols(n)['CODE_END']) for n in files.PARTS if n != 'follower'] + [(SYM['TABLE'], SYM['TABLE_END'])]
+    monkeypatch.setattr(files, 'read', lambda n: bytes(8) if n == mod + '.bin' else read(n))
     for at, why in [(b - 16, 'two in one place') for _, b in taken] + [(end - 16, 'no place for follower')]:
-        if 'log' in files.MODS: why += '|is not in its part of the file'      # asked first, and stricter
-        monkeypatch.setattr(files, 'symbols', lambda n: real(n) | ({'CODE': at, 'CODE_END': at + 16} if n == mod else {}))
+        moved = {'CODE': at, 'CODE_END': at + 16} | ({'STATE': at + 8, 'STATE_END': at + 16} if name in files.IN_THE_FILE else {})       # with its memory, where that is a piece of its place
+        monkeypatch.setattr(files, 'symbols', lambda n: real(n) | (moved if n == mod else {}))
         monkeypatch.setattr(files, 'parts', lambda: parts() | {mod: (at, bytes(16))})
         with pytest.raises(ValueError, match=why):
             files.build()

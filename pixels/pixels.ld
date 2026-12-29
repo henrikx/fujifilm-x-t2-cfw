@@ -1,6 +1,6 @@
-/* The bad pixels of PIXEL MAPPING in film too (pixels/bad-pixels-in-video.md). Only in the long file (docs/room.md): its last 4 KB, and the part of the
+/* The bad pixels of PIXEL MAPPING in film too (pixels/bad-pixels-in-video.md). Only in the long file (docs/room.md): its end, and the part of the
    working memory that UltraTrack leaves over; follow/follow.ld gives way with PIXELS. The start clears the memory (all/patch.c). */
-CODE = 0x3f000; CODE_END = 0x3fff8;
+CODE = 0x3f500; CODE_END = 0x3fff8;
 STATE = 0x1d2000; STATE_END = 0x1dfc00;
 
 /* the original code the hooks stand in front of */

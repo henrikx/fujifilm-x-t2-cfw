@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(ROOT, d) for d in ('card', 'menu', 'afmode', 'mods'
 BUILT = os.environ.get('ALL_BUILT') or os.path.join(ROOT, 'work', 'all')       # or another build of all/build.sh
 os.environ['LONG_FILE'] = str(int(BUILT.rstrip('/').endswith('-long')))         # for card/make.py: the size of the file
 import af_mode, hooks as mod_hooks, make as card, patches as menu
-PARTS = 'early', 'menu', 'af_mode', 'follower', 'square', *(['pixels'] if os.path.exists(os.path.join(BUILT, 'pixels.sym')) else [])       # pixels: all/build.sh, PIXELS
+PARTS = 'early', 'menu', 'af_mode', 'follower', 'square', *(n for n in ('page', 'pixels') if os.path.exists(os.path.join(BUILT, n + '.sym')))       # page: menu/page.S, with the long file; pixels: all/build.sh, PIXELS
 STACKS_END = 0x210a0            # of the loader (its list at 0x378)
 SEGMENTS = {0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 'seg_820000.bin'}
 BRIDGE = 0x13d4f00              # two words in the empty end of the header page of the second segment: from the menus and the ui our code is too far for a jump
@@ -29,7 +29,7 @@ FOLLOWER = {0x189d91c: (0xe5d58000, 'hook_search', 0xea), 0x189e1e0: (0xe59b9008
 SINGLE = {0x176e144: (0xebffee3e, 'on_single_result', 0xeb), 0x1771c00: (0xebffdf8f, 'on_single_result', 0xeb),
           0x1754364: (0xeb01708c, 'on_end', 0xeb), 0x178dfb0: (0xeb008979, 'on_end', 0xeb), 0x144de5c: (0xebdc0c95, 'on_lever', 0xeb), 0x154f9d8: (0xebdb37b4, 'on_place', 0xeb),
           0x163fe00: (0xebfecaab, 'on_ask', 0xeb), 0x1640004: (0xebffd0a1, 'on_no_focus', 0xeb), 0x1730030: (0xeb00047f, 'on_send', 0xeb),
-          0x14e2d24: (0xeb038f2a, 'on_half', 0xeb), 0x14fca00: (0xeb032a0d, 'on_button', 0xeb)}       # UltraTrack in AF-S, only with the long file (ultratrack/follow/single.c)
+          0x14e2d24: (0xeb038f2a, 'on_half', 0xeb), 0x14fca00: (0xeb032a0d, 'on_button', 0xeb), 0x1410008: (0xeb04667a, 'on_event', 0xeb)}       # UltraTrack in AF-S, only with the long file (ultratrack/follow/single.c)
 PIXELS = {0x15a94c0: (0xebfff000, 'on_list', 0xeb), 0x1677204: (0xeb002ac9, 'on_frame', 0xeb)}       # the bad pixels of PIXEL MAPPING in film (pixels/pixels.c)
 FRAME = 0x24f8f90, (0xe3050928, 0xeb9fa8a8)       # where the ui draws the focus point's frame: as SQUARE
 MEASURED = {0x1893230: (0xe12fff33, 'hook_handler', 0xeb), 0x188422c: (0xe12fff33, 'hook_event', 0xeb),
@@ -67,6 +67,8 @@ def parts():
     k = symbols('follower')['text_hook'] - at
     texts = symbols('mod-startwarn')['hook_warn'] if 'startwarn' in MODS else symbols('mod-log')['hook_log'] if 'log' in MODS else symbols('menu')['hook_text']      # that one goes on there
     out['follower'] = at, code[:k] + struct.pack('<I', texts) + code[k + 4:]
+    if 'page' in PARTS:
+        out['page'] = out['page'][0], menu.page(symbols('page'), out['page'][1])
     out |= {f'mod-{n}': (symbols(f'mod-{n}')['CODE'], read(f'mod-{n}.bin')) for n in MODS}
     return out
 
@@ -103,6 +105,8 @@ def changes():
         put(at, data)
     sym = symbols('menu')
     for at, data in menu.changes(sym | {'hook_text': BRIDGE}, segments).items():
+        put(at, data)
+    for at, data in menu.page_changes(symbols('page'), segments).items() if 'page' in PARTS else ():
         put(at, data)
     put(BRIDGE, struct.pack('<2I', 0xe51ff004, symbols('follower')['hook_bridge']))     # ldr pc, [pc, #-4]
     follower = symbols('follower')

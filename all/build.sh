@@ -10,6 +10,7 @@
 # IMPROVED_WIDE=0 before it, with no name or locked: the menu's WIDE/TRACKING is Fuji's untouched tracking; about 10 KB less (docs/room.md). In folders with -fuji behind the name.
 # AFTER_BLUR=1 before any of them: green again after a change of size behind a blur (ultratrack/docs/study/going-nearer.md, "White after to and fro"). On with LONG_FILE=1, where AFTER_BLUR=0 leaves it out; there is no room for it without, except with IMPROVED_WIDE=0 and in the measuring builds.
 # FLOCK (birds that turn, and flocks: ultratrack/docs/birds.md) is on with LONG_FILE=1, no room without. ultratrack/follow/link.sh sets it; it can't be chosen here.
+# STRAIGHT (a search at the side goes where the size says at once: ultratrack/docs/study/focus-pulse.md) is on with LONG_FILE=1, no room without; ultratrack/follow/link.sh.
 # PIXELS=0 with LONG_FILE=1: the bad pixels of PIXEL MAPPING are repaired in photos only, as Fuji does it; without it in film too (pixels/README.md). Never in the short file.
 # MODS="iso" with LONG_FILE=1: the mods of mods/ to put in (docs/mods.md); all of them without it, none with MODS= in front, then in folders with -plain in the name. Never in the short file.
 #             "iso highlight zebra log": the zebra stripes by what will be full in the raw file (mods/zebra/, docs/zebra.md; mods/highlight/ counts for them, docs/highlight-warning.md), and SAVE LOG TO CARD, off
@@ -32,23 +33,28 @@ mods=; [ $long = 0 ] || { mods=${MODS-iso}; [ -n "$mods" ] || out=$out-plain
   case " $mods " in *" startwarn "*) out=$out-warn; [ "$mods" = "iso highlight zebra log startwarn" ] || { echo 'the start warning needs MODS="iso highlight zebra log startwarn"' >&2; exit 1; };; esac; out=$out-long; }
 [ $long = 1 ] || [ -z "${MODS-}" ] || echo "without LONG_FILE=1 there is no room for mods: $MODS left out" >&2
 [ $long = 1 ] && pixels=${PIXELS:-1} || pixels=0
-mkdir -p "$out"; rm -f "$out"/pixels.* "$out"/mod-* "$out"/ffboot.bin "$out"/ffsys.bin "$out"/SHA256SUMS "$out"/mod-sources.sha256    # a build that stops leaves no old file to be taken for the new one
+mkdir -p "$out"; rm -f "$out"/pixels.* "$out"/page.* "$out"/mod-* "$out"/ffboot.bin "$out"/ffsys.bin "$out"/SHA256SUMS "$out"/mod-sources.sha256    # a build that stops leaves no old file to be taken for the new one
 sources=$(cd "$root" && for m in $mods; do find "mods/$m" -type f ! -path '*/__pycache__/*' ! -name '.*' | LC_ALL=C sort | xargs -d '\n' sha256sum mods/hooks.py || exit 1; done)      # what this build is made of: tools/check --camera looks whether it is this checkout
 loaded=$(awk '$3 == "loaded" { print "0x" $1 }' "$card/starter.sym")
 podman build -q -t localhost/fuji-arm "$root/arm" >/dev/null
 podman run --rm --network none --security-opt label=disable -e MODS="$mods" -e BOTH_SIDES=$both -e LONG_FILE=$long -e AFTER_BLUR=${AFTER_BLUR:-$long} -e PIXELS=$pixels -v "$root:/src:ro" -v "$out:/out" localhost/fuji-arm bash -euc '
   flags="-mcpu=cortex-a9 -marm -mfloat-abi=soft -mgeneral-regs-only -mno-unaligned-access -ffreestanding -nostdlib -fno-tree-loop-distribute-patterns -fno-unwind-tables -Wall -Wextra -Werror"
   place() { sed -E "s/^CODE = .*/CODE = $3; CODE_END = $4;/; s/^STATE = .*/STATE = 0x170000; STATE_END = 0x17ff00;/" /src/$1 > /out/$2.ld; grep -q "^CODE = $3" /out/$2.ld; }
-  if [ $LONG_FILE = 0 ]; then single=0; between=0x23b00; else single=1; between=0x23b60; fi       # UltraTrack in AF-S needs more of the menu
-  place menu/menu.ld menu 0x23800 $between
-  place afmode/af_mode.ld af_mode $between 0x23d80
-  link() { arm-none-eabi-gcc $flags -Wl,-T,$2,--build-id=none "${@:3}" -o /out/$1.elf
+  if [ $LONG_FILE = 0 ]; then single=0; long=; m=0x23800; mend=0x23b00; a=0x23b00; aend=0x23d80
+  else single=1; long=-Wl,--defsym=LONG_FILE=1; m=0x22a00; mend=0x22e00; a=0x23900; aend=0x23b40; fi       # docs/room.md
+  place menu/menu.ld menu $m $mend
+  place afmode/af_mode.ld af_mode $a $aend
+  link() { arm-none-eabi-gcc $flags $long -Wl,-T,$2,--build-id=none "${@:3}" -o /out/$1.elf
            arm-none-eabi-objcopy -O binary -j .text /out/$1.elf /out/$1.bin; arm-none-eabi-nm -n /out/$1.elf > /out/$1.sym; arm-none-eabi-objdump -d /out/$1.elf > /out/$1.asm; }
   /src/ultratrack/follow/link.sh neon /out/follower '"$original $measure"'
   link early /src/all/early.ld -Os -DLOCKED='"$locked"' -Wl,--defsym=loaded='"$loaded"' /src/all/early.S /src/all/patch.c
-  link menu /out/menu.ld -DSINGLE=$single -DMEASURE='"$measure"' -DLOCKED='"$locked"' $([ '"$locked"' = 0 ] || sed -n "s/^\(0*\)\([0-9a-f]*\) . text$/-Wl,--defsym=text=0x\2/p" /out/early.sym) $(sed -n "s/^\(0*\)\([0-9a-f]*\) . measured_text$/-Wl,--defsym=measured_text=0x\2/p" /out/follower.sym) /src/menu/menu.S
+  page=
+  if [ $single = 1 ]; then       # the page ULTRATRACK in the menu
+    link page /src/menu/page.ld /src/menu/page.S; page=$(for n in choose current text; do sed -n "s/^\([0-9a-f]*\) . page_$n$/-Wl,--defsym=page_$n=0x\1/p" /out/page.sym; done)
+  fi
+  link menu /out/menu.ld $page -DSINGLE=$single -DMEASURE='"$measure"' -DLOCKED='"$locked"' $([ '"$locked"' = 0 ] || sed -n "s/^\(0*\)\([0-9a-f]*\) . text$/-Wl,--defsym=text=0x\2/p" /out/early.sym) $(sed -n "s/^\(0*\)\([0-9a-f]*\) . measured_text$/-Wl,--defsym=measured_text=0x\2/p" /out/follower.sym) /src/menu/menu.S
   link af_mode /out/af_mode.ld -Os /src/afmode/entries.S /src/afmode/af_mode.c
-  arm-none-eabi-gcc $flags -mcpu=cortex-a9 -Wl,-T,/src/ultratrack/square/square.ld,--build-id=none -DSINGLE=$single $(sed -n "s/^\(0*\)\([0-9a-f]*\) . single_tick$/-Wl,--defsym=single_tick=0x\2/p" /out/follower.sym) /src/ultratrack/square/square.S -o /out/square.elf
+  arm-none-eabi-gcc $flags -mcpu=cortex-a9 $long -Wl,-T,/src/ultratrack/square/square.ld,--build-id=none -DSINGLE=$single $(sed -n "s/^\(0*\)\([0-9a-f]*\) . single_tick$/-Wl,--defsym=single_tick=0x\2/p" /out/follower.sym) /src/ultratrack/square/square.S -o /out/square.elf
   arm-none-eabi-objcopy -O binary -j .text /out/square.elf /out/square.bin; arm-none-eabi-nm -n /out/square.elf > /out/square.sym
   for m in $MODS; do
     made=$(mktemp -d); python3 -I /src/mods/hooks.py /src/mods/$m/xt2-441.json $made

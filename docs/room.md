@@ -16,10 +16,12 @@
 - **Not shown:** a movie being recorded, Wi-Fi in use, USB, sleep. The emulator can't do these. For them only the reading counts. Switching off was run later, from playback ([stored-data.md](stored-data.md)).
 
 ## Who has what in our file
+The usual file (131,072 bytes of the 200,704; nothing moved there on 2026-12-29):
+
 | place | owner | given | used |
 |---|---|---|---|
 | to `0x210a0` | the loader and its stacks, which grow down from there (its list at `0x378`) | | |
-| `0x210a0`-`0x22e00` | **nobody: 7,520 bytes between the stacks and us.** 7,424 of them, from `0x21100`, are proven free, for a second region if ever needed | | 0 |
+| `0x210a0`-`0x22e00` | nobody: 7,520 bytes between the stacks and us, 7,424 of them, from `0x21100`, proven free | | 0 |
 | `0x22e00`-`0x23100` | `all/early.S`, `all/patch.c`: puts the changes in | 768 | 524, locked 568 |
 | `0x23100`-`0x23800` | the table of changes, 12 bytes a row | 1,792 | 1,224, measuring and locked 1,308 |
 | `0x23800`-`0x23b00` | `menu/` | 768 | 640 |
@@ -47,6 +49,8 @@ The next one goes in front of them: code before `0x33000`, where 1,396 bytes are
 
 - The places are in `all/early.ld`, `all/build.sh`, `ultratrack/square/square.ld` and `ultratrack/follow/follow.ld`. `all/files.py` (`regions()`) refuses to build if two of them touch, or a part is not in its own (only the follower gives way, to the mods); `tests/test_all.py` checks it for each build.
 - **What keeps the distance to the stacks:** they start at `0x210a0` and grow away from us, only a function that gives back more than it took could write above. We begin 7,520 bytes farther up.
+
+**The long file since version 0.5** (`all/build.sh`, `LONG_FILE=1`): `menu/page.S` at `0x22100`, `menu/` `0x22a00`-`0x22e00`, the table up to `0x23900`, `afmode/` `0x23900`-`0x23b40`, the square from `0x23b40`; `mods/zebra/` `0x3b600`-`0x3d900`, `mods/highlight/` `0x3d900`-`0x3f100`, `pixels/` from `0x3f500`. The usual short file is as above.
 
 ## Our improved Wide/Tracking
 It is in the build for use.

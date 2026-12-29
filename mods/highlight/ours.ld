@@ -1,5 +1,5 @@
 /* Places in our long file (docs/room.md): in front of mods/iso/, at the end of the follower's region and of UltraTrack's memory, both free. */
-CODE = 0x3d400;     CODE_END = 0x3ec00;
+CODE = 0x3d900;     CODE_END = 0x3f100;
 STATE = 0x1ce800;   STATE_END = 0x1d1f00;       /* the start clears it (all/patch.c) */
 SECTIONS
 {

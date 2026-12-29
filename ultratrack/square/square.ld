@@ -1,5 +1,5 @@
 /* In the empty part of our ffboot.bin, right in front of card/starter.S (docs/room.md; all/early.ld has the parts in front of it). */
-CODE = 0x23d80;   CODE_END = 0x24000;
+CODE = DEFINED(LONG_FILE) ? 0x23b40 : 0x23d80;   CODE_END = 0x24000;       /* LONG_FILE: all/build.sh */
 SECTIONS
 {
     .text CODE : { *(.text*) }

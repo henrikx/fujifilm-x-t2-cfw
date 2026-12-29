@@ -63,6 +63,7 @@ class FromCard(try_together.Together):
 
 def together():
     made = []
+    if 'page' in files.PARTS: try_together.IN_S = try_together.WITH_OWN           # built with UltraTrack in AF-S
     try_together.Together = lambda others: made.append(FromCard()) or made[0]
     try_together.main(True)
     overlay, commands = made[0].start.flash()
