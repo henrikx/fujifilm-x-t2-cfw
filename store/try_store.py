@@ -8,6 +8,7 @@ With ALL_BUILT=work/all (or another folder of all/build.sh) in front, our versio
 patches of before, each put in by itself: build arm/, afmode/ and menu/ first.
   ALL_BUILT=work/all emulator/python.sh store/try_store.py shooting      switched off straight from the shooting view, ours and the original
   ALL_BUILT=work/all-long emulator/python.sh store/try_store.py single        ULTRATRACK (AF-S), only with the long file: its byte stored, with Fuji's firmware in between, with C1 to C7, and out of range. After `make`
+  ALL_BUILT=work/all-long emulator/python.sh store/try_store.py release       AF-S ON RELEASE on the page ULTRATRACK, only with the long file: the same
   ALL_BUILT=work/all-highlight-zebra-log-long emulator/python.sh store/try_store.py log        the box SAVE LOG TO CARD, only with mods/log/: ticked, kept, with Fuji's firmware in between, unticked. After `make`
 Ends with the number of checks that failed. docs/stored-data.md
 """
@@ -295,6 +296,43 @@ def single():
         s = Run(f'single-{value:02x}', True, 'S', f); check(f'{s.name}: a normal start, no reset, nothing written', not s.log and byte(s)[0] == value, (s.log, byte(s))); is_(s, 0, value)
         if value == 0xff: pick(s, 'down down down'); is_(s, 1); off(s, f, 1)
 
+RELEASE = 0xd03
+def release():
+    """The byte of AF-S ON RELEASE (menu/page.S): 0 as the factory leaves it, 2 and 4 from the page ULTRATRACK; anything else is stored as it is and means the same as 0."""
+    first = load('body')
+    new = files.symbols('page')['HIGHEST']; there, back = 'down ' * (new // 2), 'up ' * (new // 2)                # the last of the list
+    def now(s): return [s.c.word(a + RELEASE, 'B') for a in (KEPT, 0x119287c, 0x1193fa0)]
+    def is_(s, value): check(f'{s.name}: {value}', now(s) == [value] * 3, now(s))
+    def pick(s, moves): s.keys('menu left down right ' + 'down ' * 16 + 'right right'); s.keys(moves); s.c.screenshot(f'store-{s.name}-list'); s.keys('menu back back back'); s.c.run(1500, s.stops)
+    def off(s, old, value, may=MAY, was=None):
+        f = s.off()
+        if s.saved: saved(s.name, s, f)
+        else: check(f'{s.name}: nothing chosen, so no new record', bool(was) and records.newest(old['flash'], 'settings') == records.newest(f['flash'], 'settings'))
+        compare(s.name, old, f, may); there = records.newest(f['flash'], 'settings')[1][records.MAIN + RELEASE]; check(f'{s.name}: stored', there == value, there); return f, s.saved or was
+    s = Run('release', True, 'S', first); at_start = s.state(); is_(s, 0); pick(s, there); is_(s, new); a, was = off(s, first, new)
+    print('settings changed', [(hex(o), x, y) for o, (x, y) in enumerate(zip(at_start['settings'], was['settings'])) if x != y])
+    s = Run('release-again', True, 'S', a); same_start(s.name, s, was); is_(s, new); b, was = off(s, a, new, was=was)
+    s = Run('release-original', STOCK, 'S', b); same_start(s.name, s, was); is_(s, new); s.keys('menu'); s.keys('right down menu down ' * 3); s.keys('back back'); c, was = off(s, b, new)
+    s = Run('release-after-original', True, 'S', c); same_start(s.name, s, was); is_(s, new); pick(s, back); is_(s, 0); d, was = off(s, c, 0)
+    s = Run('release-off', True, 'S', d); same_start(s.name, s, was); is_(s, 0)
+
+    s = Run('release-custom', True, 'S', a); before = s.state()['custom']
+    s.keys('menu down down down right down menu'); s.keys('down ' * 14 + 'right right menu'); s.c.run(4000, s.stops)          # as in single()
+    s.keys('back'); s.c.run(3000, s.stops); s.keys('down menu'); s.c.run(3000, s.stops)
+    changed = [i for i, (x, y) in enumerate(zip(before, s.state()['custom'])) if x != y]
+    check(f'{s.name}: C1 saved, at once, and nothing in C2 to C7', bool(changed) and changed[-1] < 0x100 and bool(s.called(PROGRAM)), changed)
+    s.keys('back back back'); s.c.run(1500, s.stops); is_(s, new)
+    for n in 2, 1:
+        old = s.c.read(0x119287c, LENGTH); s.keys('menu'); s.keys(('up ' if n == 2 else '') + 'right' + (' down' if n == 2 else ' up')); s.keys('menu back back'); s.c.run(3000, s.stops)
+        check(f'{s.name}: C{n} called', s.c.read(0x119287c, LENGTH) != old); is_(s, new)
+    off(s, a, new, MAY + [(0x3e20000, 0x3e60000)])
+
+    for value in 1, 3, 0x80, 0xff:
+        f = {'flash': dict(a['flash']), 'chip': list(a['chip'])}; at, r, _ = records.newest(f['flash'], 'settings')
+        r = bytearray(r); r[records.MAIN + RELEASE] = value; records.write(f['flash'], at, records.seal(r))
+        s = Run(f'release-{value:02x}', True, 'S', f); check(f'{s.name}: a normal start, no reset, nothing written', not s.log and now(s)[0] == value, (s.log, now(s)))
+        if value == 0xff: pick(s, 'down'); is_(s, 2); off(s, f, 2)              # the cursor began at MOVE POINT
+
 LOG = 0x191
 def log():
     """The byte of SAVE LOG TO CARD (docs/card-log.md): 0 is ticked, 1 the factory's."""
@@ -318,5 +356,5 @@ def log():
     s = Run('log-off', True, 'S', d); same_start(s.name, s, was); is_(s, 1)
 
 if __name__ == '__main__':
-    {'log': log, 'single': single, 'make': make, 'starts': starts, 'damaged': damaged, 'shooting': shooting, 'control': control}[sys.argv[1]]()
+    {'release': release, 'log': log, 'single': single, 'his': his, 'make': make, 'starts': starts, 'damaged': damaged, 'shooting': shooting, 'control': control}[sys.argv[1]]()
     print('failed checks:', failed); sys.exit(bool(failed))

@@ -10,20 +10,23 @@ if not os.path.exists(os.path.join(BUILT, 'follower.bin')):
 with open(os.path.join(BUILT, 'follower.sym')) as f: SYM = {n: int(a, 16) for a, _, n in map(str.split, f)}
 with open(os.path.join(BUILT, 'follower.bin'), 'rb') as f: CODE = f.read()
 CALLED = {'start': 0x18879d0, 'stop': 0x1887a4c, 'runs': 0x1887b70, 'end': 0x17b059c, 'setting': 0xb510b8, 'all_points': 0xc1d6ac, 'event': 0xbf9df4, 'way': 0xc1d8b0, 'clock': 0xd19570,
-          'kind': 0x1731c44, 'give': 0x1769a44, 'frame_message': 0x1875228, 'on': 0x15f28b4, 'send': 0x1731234, 'focus': 0x1634290, 'half': 0x15c69d4, 'button': 0x15c723c, 'picture': 0xc198b0, 'places': 0xcfb518, 'points': 0xc19924, 'within': 0xc199ac}
+          'kind': 0x1731c44, 'give': 0x1769a44, 'frame_message': 0x1875228, 'on': 0x15f28b4, 'send': 0x1731234, 'focus': 0x1634290, 'half': 0x15c69d4, 'let_go': 0x15c6a30, 'how': 0x14e2af4, 'sleep': 0xceed9c, 'begins': 0x15299f8, 'movable': 0x14dc5c8, 'single': 0xc19dd8, 'button': 0x15c723c, 'picture': 0xc198b0, 'places': 0xcfb518, 'points': 0xc19924, 'within': 0xc199ac}
 FOCUS_MODE, POINT, HALF, AF_ON, AF_L, CHOSEN, DRIVE, MOVIE_VIEW, VALUE, FACES, ZOOM = 0x119f2bc, 0x119f2e8, 0x1193f76, 0x121ac55, 0x121ac56, 0x119357e, 0x119f25c, 0x1cfb269, 0x120d8a4, 0x1daea7c, 0x119f785
 MESSAGE, RESULT, OUT, STACK, END = 0x1c6dc00, 0x1c00000, 0x2d00000, 0x2f00000, 0x2e00000
 MARK, LEVER = 0x5afe, 0x33
 ASKED, FOUND, REQUEST, OUTCOME = 0x1cf9cd0, 0x121a1d5, 0x1c10000, 0x10c7600
 RECORDED, NEWEST, FOCUSED_AT, SENT, FRAME = 0x10cd5e4, 0x10c2fe0, 0x118bbe8, 0x1cd92f4, 0x119f2ea
-QUIET = 'runs', 'clock', 'kind', 'setting', 'all_points', 'give', 'frame_message', 'picture', 'places', 'points', 'within'
+RECORDER, EVENT = 0x1cf9b48, 0x120d8a0
+AE_L, BUSY = 0x121ac57, 0x1218a7b
+QUIET = 'movable', 'single', 'begins', 'how', 'sleep', 'runs', 'clock', 'kind', 'setting', 'all_points', 'give', 'frame_message', 'picture', 'places', 'points', 'within'
 
 class Camera:
     def __init__(s, **changes):
         s.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM); uc.ctl_set_cpu_model(A.UC_CPU_ARM_CORTEX_A7)
         uc.mem_map(0, 0x3000000)
         uc.mem_write(0x24200, CODE)
-        s.answers, s.calls, s.now, s.shape = {'runs': 0, 'kind': 0, 'setting': 0, 'all_points': 0}, [], 1000, (24, 12)
+        s.answers, s.calls, s.now, s.shape = {'runs': 0, 'kind': 0, 'setting': 0, 'all_points': 0, 'how': 0x202, 'movable': 1, 'single': 1}, [], 1000, (24, 12)
+        s.free = 0
         for name, at in CALLED.items():
             uc.mem_write(at, struct.pack('<I', 0xe12fff1e))
             uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, at, n, name: s.called(name), name, at, at)
@@ -41,7 +44,13 @@ class Camera:
         if name == 'within':                                    # the firmware's: test_the_firmware_s_own_limits
             more = struct.unpack('<4I2iI', s.uc.mem_read(s.uc.reg_read(A.UC_ARM_REG_SP), 28)); assert more[2:4] == (0, 0)
             for at, v, m in zip(more[4:6], r[:2], (r[2] // 2 - more[0] // 2, r[3] // 2 - more[1] // 2)): s.put(at, max(-m, min(m, v - (v >> 31 << 32))))
-        if name not in QUIET: s.calls.append((name, *r[:2 if name == 'event' else 4 if name == 'start' else 1]))
+        if name == 'sleep':
+            s.now += r[0]; s.free -= r[0]
+            if s.free <= 0: s.put(RECORDER, 0)
+        if name in ('half', 'let_go') and r[0] > OUT:           # our own half press: 2 pressed, 1 let go, and what the firmware's menus send
+            what = struct.unpack('<3I', s.uc.mem_read(r[0], 12)); assert what == ((0xa4, 0x202, 0x20a0000) if name == 'half' else (0x20b0000, 0x15, 0)); s.calls.append(('ours', 1 + (name == 'half')))
+            s.put(RECORDER, 4); s.free = 105
+        elif name not in QUIET: s.calls.append((name, *r[:2 if name == 'event' else 4 if name == 'start' else 1]))
         s.uc.reg_write(A.UC_ARM_REG_R0, s.now if name == 'clock' else s.answers.get(name, 0))
         for i in range(1, 4): s.uc.reg_write(A.UC_ARM_REG_R0 + i, 0xdeadbeef)
     def call(s, name, *args):
@@ -104,10 +113,17 @@ class Camera:
     def asked(s):
         """Let go, and the ui has drawn twice: our event is on its way. The first time only the end is seen."""
         s.let_go(); assert s.tick() == (1, []) and s.tick() == (1, [('event', LEVER, MARK)])
+    def until(s, mark, ms=600):
+        """The ui draws until it sends that."""
+        for _ in range(ms // 50):
+            sent = s.tick(50)[1]
+            if sent: assert sent == [('event', LEVER, mark)]; return True
+        return False
     def moved(s, key=0x21):
-        """The menus' task takes our event."""
-        s.put(VALUE, MARK, 'I')
-        if s.call('on_lever', 0x31b, 0) != 2: return None
+        """The menus' task takes our event. With AF-L on the firmware's own way ends after the question (0x14dc4c0), and ours goes on itself."""
+        s.put(VALUE, MARK, 'I'); on = s.call('lever_is_on', 0x31b, 0); s.new(); own = on == MARK
+        assert not own or s.get(AF_L) == 2
+        if not own and (on != 2 or s.get(AF_L) == 2): return None
         s.call('on_place', key, OUT, OUT + 1, OUT + 2); s.new()
         for k in (0, 1): s.put(POINT + k, s.get(OUT + k))
         s.settings()
@@ -185,39 +201,47 @@ def test_a_press_before_the_move():
     c.put(HALF, 1); assert c.tick(200)[1] == []                         # not while something is held
     c.result(); assert c.moved() is None
 
-def test_af_l_takes_over():
-    c = locked(); c.put(AF_L, 2); c.square(400, 200)
-    assert c.let_go() == [] and c.uc.reg_read(A.UC_ARM_REG_R0) == 0x11; c.answers['runs'] = 1
-    c.square(450, 155); assert c.tick() == (1, [])
-    c.put(AF_L, 1); assert c.tick() == (1, [('stop', 0)]); c.answers['runs'] = 0
-    assert c.tick() == (1, []) and c.tick()[1] == [('event', LEVER, MARK)] and c.moved() == (6, 4)
-def test_the_switch_turned_while_af_l_holds():
-    c = locked(); c.put(AF_L, 2); c.let_go(); c.answers['runs'] = 1; c.put(FOCUS_MODE, 5)
-    assert c.tick()[1] == [('stop', 0)]
+@pytest.mark.parametrize('taken', ('during', 'just after'))
+def test_with_af_l_on_it_ends_when_the_button_is_let_go(taken):
+    """The focus stays locked by the firmware; ours is over, and the point is moved at once."""
+    c = locked(); c.square(400, 200)
+    if taken == 'during': c.put(AF_L, 2)
+    c.square(450, 155); assert [x[0] for x in c.let_go()] == ['end'] and c.uc.reg_read(A.UC_ARM_REG_R0) != 0x11; c.put(AF_L, 2)
+    assert c.tick() == (1, []) and c.tick() == (1, [('event', LEVER, MARK)]) and c.moved() == (6, 4) and c.moved() is None
+    for _ in range(9): assert c.tick() == (0, [])
+    c.put(AF_L, 1); assert c.tick() == (0, []) and c.tick(300) == (0, []) and c.even()
+@pytest.mark.parametrize('why', ('busy', 'movable', 'single'))
+def test_with_af_l_on_the_menus_other_reasons_not_to_move_it_count(why):
+    c = locked(); c.square(450, 155); c.put(AF_L, 2); c.asked()
+    if why == 'busy': c.put(BUSY, 1)
+    else: c.answers[why] = 0
+    assert c.moved() is None; c.put(BUSY, 0); c.answers |= {'movable': 1, 'single': 1}; assert c.moved() == (6, 4)
+def test_with_ae_l_on_too_the_move_waits_for_one_of_them():
+    """The firmware moves no point with the exposure locked: with one button for both the point is moved when it is let go, as before."""
+    c = locked(); c.square(450, 155); c.put(AF_L, 2); c.put(AE_L, 2); c.let_go()
+    for _ in range(200): assert c.tick() == (1, [])
+    c.put(AF_L, 1); c.put(AE_L, 1); assert c.until(MARK) and c.moved() == (6, 4) and c.tick(200) == (0, [])
 @pytest.mark.parametrize('elsewhere', (0xc9, 0xf7, 0x69, 0))
-def test_af_l_let_go_in_playback_or_a_menu_ends_it_there(elsewhere):
+def test_let_go_in_playback_or_a_menu_with_af_l_on(elsewhere):
     def screen(ms): c.now += ms; c.call('single_screen', elsewhere); return c.new()
     for away, moves in (500, 1), (20000, 0):
-        c = locked(); c.put(AF_L, 2); c.let_go(); c.answers['runs'] = 1; c.square(450, 155); c.tick()
-        assert screen(100) == [] and screen(3000) == []                 # AF-L still holds
-        c.put(AF_L, 1); assert screen(70) == [('stop', 0)]; c.answers['runs'] = 0
-        assert screen(away) == []
+        c = locked(); c.square(450, 155); c.put(AF_L, 2); c.let_go()
+        assert screen(100) == [] and screen(away) == []; c.put(AF_L, 1); assert screen(70) == []
         assert sum(len(c.tick()[1]) for _ in range(3)) >= moves and (c.moved() == (6, 4)) == moves
-def test_af_l_let_go_where_nothing_was_drawn():
-    """When it was is not known: it counts from when AF-L was last seen to hold, so the point is never moved too late."""
-    c = locked(); c.put(AF_L, 2); c.let_go(); c.answers['runs'] = 1; c.square(450, 155); c.tick(); c.put(AF_L, 1)
-    assert c.tick(9000)[1] == [('stop', 0)]; c.answers['runs'] = 0
-    assert c.tick() == (0, []) and c.tick(200) == (0, []) and c.moved() is None
+def test_af_l_on_and_nothing_drawn_the_point_is_never_moved_late():
+    for off in 0, 1:
+        c = locked(); c.square(450, 155); c.put(AF_L, 2); c.let_go(); c.put(AF_L, 2 - off)
+        assert c.tick(9000)[1] == [] and c.tick() == (0, []) and c.tick(200) == (0, []) and c.moved() is None
 
 def test_let_go_before_the_frame_task_has_the_start():
     c = Camera(); c.result(); c.let_go(); c.follow(); c.square(450, 155)
     calls = [c.tick(50)[1] for _ in range(12)]
     assert calls[:3] == [[]] * 3 and [('stop', 0)] in calls and 2 <= sum(map(len, calls)) <= 3         # again if it still runs, not at every drawing
     c.answers['runs'] = 0; assert c.tick() == (1, []) and c.tick()[1] == [('event', LEVER, MARK)] and c.moved() == (6, 4)
-def test_the_same_with_af_l_taking_over():
-    c = Camera(); c.result(); c.put(AF_L, 2); assert c.let_go() == []; c.follow(); c.square(450, 155)
-    assert all(c.tick() == (1, []) for _ in range(20))
-    c.put(AF_L, 1); assert c.tick() == (1, [('stop', 0)])
+def test_the_same_with_af_l_on():
+    c = Camera(); c.result(); c.put(AF_L, 2); assert [x[0] for x in c.let_go()] == ['end']; c.follow(); c.square(450, 155)
+    calls = [c.tick(50)[1] for _ in range(12)]; assert calls[:3] == [[]] * 3 and [('stop', 0)] in calls
+    c.answers['runs'] = 0; assert c.tick() == (1, []) and c.tick()[1] == [('event', LEVER, MARK)] and c.moved() == (6, 4)
 def test_the_firmware_s_own_end_is_waited_for():
     c = locked(); c.square(450, 155); c.let_go(); c.answers['runs'] = 1
     assert c.tick() == (1, []) and c.tick() == (1, []) and c.tick() == (1, [('stop', 0)])
@@ -260,6 +284,12 @@ def test_the_lever_itself_is_as_before():
     c.call('on_place', 0x21, OUT, OUT + 1, OUT + 2); assert (c.get(OUT), c.get(OUT + 1)) == (0, 2)
     assert c.moved() is not None
 
+def test_the_way_past_the_question_of_af_l():
+    """on_lever goes back to where the firmware moves the point (0x144de78: r0 = 0x21, bl 0x14dc5f8, bl 0x13faaf0), and otherwise to where it came from."""
+    for af_l, on in (1, 0), (2, 0x18):
+        c = locked(); c.square(450, 155); c.put(AF_L, af_l); c.let_go(); c.put(HALF, 0); assert c.until(MARK); c.put(VALUE, MARK, 'I')
+        c.uc.reg_write(A.UC_ARM_REG_R0, 0x31b); c.uc.reg_write(A.UC_ARM_REG_SP, STACK); c.uc.reg_write(A.UC_ARM_REG_LR, END); c.uc.emu_start(SYM['on_lever'], END + on, count=20000)
+        assert c.uc.reg_read(A.UC_ARM_REG_PC) == END + on and c.uc.reg_read(A.UC_ARM_REG_SP) == STACK
 def test_only_in_the_views_for_shooting():
     for number, yes in ((0x26, 1), (0x2a, 1), (0x42, 1), (0x87, 1), (0x8f, 1), (1, 1), (0, 0), (0xf7, 0), (0xc9, 0), (0x43, 0), (0x46, 0), (0x67, 0), (0x78, 0), (0x90, 0), (0xffffffff, 0)):
         c = locked(); c.square(450, 155); c.let_go(); c.tick(); c.now += 70; c.call('single_screen', number)
@@ -392,10 +422,11 @@ def test_a_move_that_never_came_leaves_nothing():
 def test_a_face_at_the_second_press():
     c = quick(); c.put(FACES, 1); assert c.press()[1] == [] and c.tick() == (0, []); c.put(FACES, 0); c.let_go(); assert c.tick(200) == (0, []) and c.press() == ((0, 0), [START])
 def test_one_lock_with_two_buttons_asks_at_the_point():
-    """AF-ON during the half press, and the half press in the first moment of AF-ON, as ever; and a half press under AF-L."""
+    """AF-ON during the half press, and the half press in the first moment of AF-ON, as ever; and a half press with the exposure locked too. With AF-L alone the lock is over, and a press asks where the point is about to be."""
     c = locked(); c.settings(); c.square(450, 155); assert c.press('on_button')[0] == (0, 0)
     c = locked(); c.settings(); c.square(450, 155); c.put(HALF, 0); c.put(AF_ON, 2); assert c.press()[0] == (0, 0)
-    c = locked(); c.settings(); c.square(450, 155); c.put(HALF, 0); c.put(AF_L, 2); assert c.press()[0] == (0, 0)
+    c = locked(); c.settings(); c.square(450, 155); c.put(HALF, 0); c.put(AF_L, 2); c.put(AE_L, 2); assert c.press()[0] == (0, 0)
+    c = locked(); c.settings(); c.square(450, 155); c.put(AF_L, 2); c.let_go(); assert c.press()[0] == (6, 4)
 def test_af_on_let_go_puts_nothing():
     c = quick(); c.uc.mem_write(REQUEST, struct.pack('<2I', 0, 1)); c.call('on_button', REQUEST); assert c.new() == [('button', REQUEST)]
 def test_magnified_after_a_quick_press():
@@ -437,17 +468,27 @@ def test_new_settings_begun_while_ours_is_taken_away():
 class Life(Camera):
     """He does anything, in any order, and the menus, the ui, the follower and the recording side take it in their own time. What each step was is in told."""
     def __init__(s, seed):
-        super().__init__(); s.random, s.told, s.event, s.L = random.Random(seed), [], 0, 0; s.put(HALF, 0); s.screen, s.unsent, s.begun = 0x26, False, False
+        super().__init__(); s.random, s.told, s.events, s.ours, s.asks = random.Random(seed), [], [], False, 0; s.put(SYM['square_side'], 20, 'I'); s.put(HALF, 0); s.screen, s.unsent, s.begun = 0x26, False, False
     def do(s, what, *more): s.told.append((what, *more)); return getattr(s, 'he_' + what)(*more)
     def draw(s, ms):
         s.now += ms; s.call('single_screen', s.screen)
         for call in s.new():
-            if call[0] == 'event': s.event += 1
+            if call[0] == 'event': s.events.append(call[2])
+            elif call[0] == 'ours': s.note(call)
             elif call[0] == 'stop': s.answers['runs'] = 0
             elif call[0] == 'start': s.begun = call[3] - 12, 6 - call[4]
+    def note(s, call):
+        """Our own half press: pressed and let go in turn, and pressed only when nothing of his is held."""
+        assert call == ('ours', 1 if s.ours else 2), (call, s.told[-20:]); s.ours = call[1] == 2
+        if s.ours: assert s.get(HALF) != 1 and s.get(AF_ON) != 2 and s.get(AF_L) != 2 and s.get(FOCUS_MODE) == 2 and s.screen == 0x26; s.asks += 1; s.ask(0)
     def menus(s):
         """The menus' task takes what is waiting for it."""
-        if s.event and s.screen == 0x26: s.event -= 1; s.moved()
+        if s.events and s.screen == 0x26:
+            mark = s.events.pop(0)
+            if mark == MARK: s.moved()
+            else:
+                s.put(VALUE, mark, 'I'); assert s.call('lever_is_on', 0x31b, 0) == 0
+                for call in s.new(): s.note(call)
         if s.unsent: s.settings(); s.unsent = False
     def frames(s):
         """The frame task and the follower: the start is ours or none."""
@@ -456,11 +497,20 @@ class Life(Camera):
         if s.get(HALF) == 1 or s.get(AF_ON) == 2 or s.screen != 0x26: return
         s.menus(); s.frames(); s.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); s.call(by, REQUEST)
         if slow: s.now += 5; s.call('single_tick')              # the ui in between
-        s.new(); s.ask(0 if by == 'on_half' else 16, mode=s.get(FOCUS_MODE)); s.put(*((HALF, 1) if by == 'on_half' else (AF_ON, 2)))
+        for call in s.new():
+            if call[0] == 'ours': s.note(call)
+        assert not s.ours, 'his press comes on top of ours'
+        s.ask(0 if by == 'on_half' else 16, mode=s.get(FOCUS_MODE)); s.put(*((HALF, 1) if by == 'on_half' else (AF_ON, 2)))
         at = struct.unpack('<2i', s.uc.mem_read(RECORDED + 0x1fa0 * s.get(NEWEST, 'I'), 8)); s.uc.mem_write(FOCUSED_AT, struct.pack('<2i', *at))
         for call in s.result(focused, 0 if by == 'on_half' else 10):
             if call[0] == 'start': s.begun = call[3] - 12, 6 - call[4]; assert at == (call[3], call[4]), 'the square starts beside the place that was focused'
         s.told.append(('focused at', at[0] - 12, 6 - at[1]))
+    def he_picture(s):
+        """A full press, which is a half press before: the recording side takes the picture while it is held."""
+        s.he_press('on_half', True, False)
+        if s.get(HALF) == 1:
+            s.put(EVENT, 0x8046, 'I'); s.put(VALUE, 0x20d0001, 'I'); s.call('on_event')
+            for call in s.new(): s.note(call)
     def he_turn(s, x, y): s.frames(); s.square(x, y) if s.answers['runs'] else None
     def he_let_go(s, what):
         s.menus()
@@ -469,6 +519,7 @@ class Life(Camera):
             s.put(at, off); s.call('on_end'); s.answers['runs'] *= not any(x[0] == 'end' for x in s.new())
     def he_af_l(s, on): s.put(AF_L, 1 + on)
     def he_mode(s, mode): s.put(FOCUS_MODE, mode); s.unsent = True
+    def he_release(s, value): s.put(RELEASE, value); s.unsent = True
     def he_choose(s, chosen): s.put(CHOSEN, chosen); s.unsent = True
     def he_screen(s, number): s.screen = number
     def he_size(s, n): s.uc.mem_write(FRAME, bytes((n, n))); s.unsent = True
@@ -481,20 +532,24 @@ class Life(Camera):
     def he_lever(s, x, y):
         if s.get(HALF) == 1 or s.get(AF_ON) == 2 or s.get(AF_L) == 2: return
         s.put(POINT, x); s.put(POINT + 1, y); s.unsent = True
+    def he_seen(s, seen): s.put(SYM['square_side'], 20 | (not seen) << 8, 'I')
+    def he_result(s, focused):
+        if s.ours: assert s.result(focused, 0) == []
     def he_wait(s, ms, drawn):
+        s.put(RECORDER, 0)
         if not drawn: s.now += ms; return
         for _ in range(max(1, ms // 70)): s.frames(); s.draw(min(ms, 70)); s.random.random() < .8 and s.menus()
     def recompose(s):
         """Everything as it is when he uses it, and a lock let go beside its point."""
-        for what, v in ('let_go', 'all'), ('af_l', 0), ('screen', 0x26), ('mode', 2), ('choose', 1), ('dial', 0x22), ('zoom', 0), ('face', 0): s.do(what, v)
+        for what, v in ('let_go', 'all'), ('af_l', 0), ('screen', 0x26), ('mode', 2), ('choose', 1), ('dial', 0x22), ('zoom', 0), ('face', 0), ('release', s.random.choice((0, 2, 4, 4))), ('seen', True): s.do(what, v)
         s.menus(); s.do('press', s.random.choice(('on_half', 'on_button')), True, False); s.do('wait', 200, True); s.do('turn', s.random.randrange(-50, 700), s.random.randrange(-50, 530)); s.do('let_go', 'all')
     def anything(s):
         r = s.random; pick = r.choice
-        what = pick(('press',) * 5 + ('turn',) * 4 + ('let_go',) * 5 + ('wait',) * 5 + ('mode', 'mode', 'af_l', 'af_l', 'choose', 'screen', 'screen', 'size', 'shape', 'dial', 'zoom', 'face', 'grid', 'lens', 'lever'))
-        s.do(what, *{'press': lambda: (pick(('on_half', 'on_half', 'on_button')), r.random() < .85, r.random() < .3), 'turn': lambda: (r.randrange(-50, 700), r.randrange(-50, 530)), 'let_go': lambda: (pick(('all', 'all', 'half', 'on')),),
+        what = pick(('press',) * 5 + ('picture',) * 2 + ('turn',) * 4 + ('let_go',) * 5 + ('wait',) * 5 + ('mode', 'mode', 'af_l', 'af_l', 'choose', 'screen', 'screen', 'size', 'shape', 'dial', 'zoom', 'face', 'grid', 'lens', 'lever', 'release', 'seen', 'result', 'result'))
+        s.do(what, *{'picture': lambda: (), 'press': lambda: (pick(('on_half', 'on_half', 'on_button')), r.random() < .85, r.random() < .3), 'turn': lambda: (r.randrange(-50, 700), r.randrange(-50, 530)), 'let_go': lambda: (pick(('all', 'all', 'half', 'on')),),
                      'wait': lambda: (pick((1, 20, 60, 100, 200, 300, 1000, 5500)), r.random() < .8), 'mode': lambda: (pick((2, 2, 2, 5, 6, 0, 3, 1, 4, 9)),), 'af_l': lambda: (pick((0, 0, 1)),), 'choose': lambda: (pick((1, 1, 1, 0)),),
                      'screen': lambda: (pick((0x26, 0x26, 0xc9, 0xf7)),), 'size': lambda: (r.randrange(1, 6),), 'shape': lambda: (pick((24, 24, 16)),), 'dial': lambda: (pick((0x22, 0x22, 0x22, 0x2c)),), 'zoom': lambda: (pick((0, 0, 1)),),
-                     'face': lambda: (pick((0, 0, 0, 1)),), 'grid': lambda: (r.randrange(2),), 'lens': lambda: (0,), 'lever': lambda: (r.randrange(-6, 7), r.randrange(-4, 5))}[what]())
+                     'face': lambda: (pick((0, 0, 0, 1)),), 'grid': lambda: (r.randrange(2),), 'lens': lambda: (0,), 'seen': lambda: (r.random() < .8,), 'result': lambda: (r.random() < .7,), 'release': lambda: (pick((0, 1, 2, 2, 4, 4, 4)),), 'lever': lambda: (r.randrange(-6, 7), r.randrange(-4, 5))}[what]())
     def rest(s, drawn):
         """He lets go of everything, and 6 s go by: as drawn, or with nothing drawn at all, where the next press must find it out by itself."""
         s.do('let_go', 'all'); s.do('af_l', 0)
@@ -506,7 +561,7 @@ LIVES = int(os.environ.get('LIVES', 150))
 @pytest.mark.parametrize('part', range(4))
 def test_at_rest_both_sides_have_the_same_point_whatever_he_did(part):
     """The invariant (ultratrack/docs/ultratrack-af-s.md): but for the time from letting go to the move, and a lock begun in it, the recording side's point is what the menus sent last; and a press at rest focuses there."""
-    quick_ones = 0
+    quick_ones = asks = kept = 0
     for seed in range(part, LIVES, 4):
         s = Life(seed)
         for round in range(8):
@@ -514,19 +569,275 @@ def test_at_rest_both_sides_have_the_same_point_whatever_he_did(part):
             for _ in range(s.random.randrange(1, 10)): quick_ones += not s.even(); s.anything()
             drawn = s.random.random() < .7; s.rest(drawn)
             where = f'seed {seed}, round {round}: {s.told[-20:]}'
-            if drawn: assert s.even(), where
+            stands = s.get(RELEASE) == RETURN and not s.even()                              # FOCUS + RETURN: at the subject until a picture, AF-ON, playback or another focus mode
+            if stands:
+                kept += 1; assert not drawn or (s.get(FOCUS_MODE), s.get(CHOSEN), s.get(ZOOM), s.get(DRIVE), s.screen) == (2, 1, 0, 0x22, 0x26), where
+                end = s.random.choice(('picture', 'screen', 'on_button')) if drawn else 'on_button'
+                if end == 'picture': s.do('picture'); s.do('let_go', 'all'); s.do('wait', 400, True)
+                if end == 'screen': s.do('screen', s.random.choice((0xc9, 0xf7))); s.do('wait', 200, True)
+            if drawn: assert (s.even() or stands and end == 'on_button') and not s.ours, where
             s.do('screen', 0x26); mode = s.get(FOCUS_MODE)
             if s.random.random() < .5: s.do('mode', s.random.choice((2, 5))); s.menus()
-            s.do('press', s.random.choice(('on_half', 'on_button')), True, False)
+            s.do('press', 'on_button' if stands else s.random.choice(('on_half', 'on_button')), True, False)
             assert s.focused() == s.sent() and s.even(), where
             if s.get(FOCUS_MODE) == 2: assert s.focused() == (12 + s.get(POINT), 6 - s.get(POINT + 1)), where
             s.do('let_go', 'all'); s.do('wait', 300, True)
-    assert quick_ones > LIVES                                  # there were such times
+        asks += s.asks
+    assert quick_ones > LIVES and (asks > LIVES / 8 if HIGHEST >= FOCUS else not asks) and (kept > LIVES / 20 or HIGHEST < RETURN)                    # there were such times; without MOVE + FOCUS never a press of our own
+
+# The menu's AF-S ON RELEASE
+RELEASE, FOCUS, RETURN = 0x119357f, 2, 4
+
+with open(os.path.join(BUILT, 'page.sym')) as f: HIGHEST = next(int(a, 16) for a, _, n in map(str.split, f) if n == 'HIGHEST')      # menu/page.S: 2 with MOVE + FOCUS in the list, 4 with FOCUS + RETURN too
+@pytest.mark.parametrize('value', (0, 1, 3, 5, 0x7f, 0xff) + (FOCUS,) * (HIGHEST < FOCUS) + (RETURN,) * (HIGHEST < RETURN))
+def test_anything_unknown_is_move_point(value):
+    c = locked(x=(RELEASE, value)); c.square(450, 155); c.asked(); assert c.moved() == (6, 4) and c.tick(500) == (0, []) and c.tick(500) == (0, [])
+
+SIDE = SYM['square_side']; ASK, END_IT = ('ours', 2), ('ours', 1)
+class Focusing(Camera):
+    """... with MOVE + FOCUS chosen."""
+    def __init__(s, value=FOCUS, **kw):
+        if value in (FOCUS, RETURN) and value > HIGHEST: pytest.skip('left out of this build')
+        super().__init__(r=(RELEASE, value), **kw); s.put(HALF, 0); s.put(SIDE, 20, 'I')
+    def lock(s, by='on_button', at=(450, 155), first=(320, 240)): s.press(by); s.follow(first); s.square(*at); s.tick()
+    def event(s, mark=MARK):
+        """The menus' task takes this event of ours."""
+        s.put(VALUE, mark, 'I'); assert s.call('lever_is_on', 0x31b, 0) == 0; return s.new()
+    def going(s, **kw):
+        s.lock(**kw)
+        if s.get(RELEASE) == RETURN: s.let_go()
+        else: s.asked(); s.moved()
+        assert s.until(MARK + 1); assert s.event(MARK + 1) == [ASK]; return s
+    def ours_done(s, focused=True): return s.result(focused, 0)
+    def nothing_left(s): return not s.until(0) and s.event(MARK + 1) == [] and s.event(MARK + 2) == [] and s.even()
+
+@pytest.mark.parametrize('focused', (True, False))
+def test_it_focuses_once_where_the_point_went(focused):
+    c = Focusing().going(); assert c.of_menus() == (18, 2) and c.ask(0) == (2, True, 15) and c.recorded() == (6, 4)
+    assert c.tick(200)[1] == [] and c.tick(900)[1] == []                # held as long as it searches
+    assert c.ours_done(focused) == [] and c.until(MARK + 2) and c.event(MARK + 2) == [END_IT] and c.nothing_left()
+def test_also_where_he_did_not_turn():
+    c = Focusing(); c.lock(at=(322, 241)); c.let_go(); assert c.until(MARK + 1) and c.event(MARK + 1) == [ASK] and c.ours_done() == [] and c.until(MARK + 2)
+def test_the_event_twice_asks_once_and_lets_go_once():
+    c = Focusing().going(); assert c.event(MARK + 1) == []; c.ours_done(); c.tick(); assert c.event(MARK + 2) == [END_IT] and c.event(MARK + 2) == []
+@pytest.mark.parametrize('value', (0, 1, 3, 5, 0xff))
+def test_not_with_the_other_values(value):
+    c = Focusing(value); c.lock(); c.let_go(); c.until(MARK) and c.moved(); assert c.nothing_left()
+def test_not_after_a_half_press():
+    c = Focusing(); c.lock('on_half'); c.asked(); assert c.moved() == (6, 4) and c.nothing_left()
+def test_with_af_l_on_the_point_is_moved_and_nothing_focuses():
+    c = Focusing(); c.lock(); c.put(AF_L, 2); c.asked(); assert c.moved() == (6, 4) and c.nothing_left()
+    c.put(AF_L, 1); assert c.nothing_left()                             # nor when AF-L is let go
+@pytest.mark.parametrize('side', (0, 20 | 1 << 8))
+def test_not_when_the_subject_is_not_seen(side):
+    c = Focusing(); c.lock(); c.put(SIDE, side, 'I'); c.now += 520; c.square(450, 155); c.asked(); assert c.moved() == (6, 4) and c.nothing_left()
+def test_some_frames_without_the_subject_are_no_loss():
+    c = Focusing(); c.lock(); c.put(SIDE, 20 | 1 << 8, 'I'); c.now += 300; c.square(450, 155); c.asked(); assert c.moved() == (6, 4) and c.until(MARK + 1)
+def test_not_long_after_he_let_go():
+    c = Focusing(); c.lock(); c.asked(); c.now += 2100; c.moved(); assert c.nothing_left()
+WRONG = ((AF_L, 2), (HALF, 1), (AF_ON, 2), (ZOOM, 3), (FOCUS_MODE, 5), (FOCUS_MODE, 0), (MOVIE_VIEW, 1), (DRIVE, 0x2c), (CHOSEN, 0), (FACES, 1), (POINT, 1), (RELEASE, 0))
+@pytest.mark.parametrize('at, v', WRONG)
+def test_not_when_something_has_changed(at, v):
+    c = Focusing(); c.lock(); c.asked(); c.moved(); assert c.until(MARK + 1); c.put(at, v); assert c.event(MARK + 1) == [] and not c.until(0)
+@pytest.mark.parametrize('at, v', WRONG)
+def test_let_go_at_once_when_something_changes_during_it(at, v):
+    c = Focusing().going(); c.put(at, v); assert c.until(MARK + 2, 50) and c.event(MARK + 2) == [END_IT] and not c.until(0)
+def test_the_menus_note_later_that_he_let_go():
+    c = Focusing(); c.lock(); c.put(AF_ON, 2); c.call('on_end'); c.answers['runs'] = 0; c.new(); c.tick(); c.tick(); c.put(AF_ON, 1)
+    assert c.until(MARK) and c.moved() == (6, 4) and c.until(MARK + 1) and c.event(MARK + 1) == [ASK]
+def test_a_press_before_the_ui_has_seen_the_end():
+    c = Focusing(); c.lock(); c.let_go(); c.now += 20; c.press('on_button', focused=False); c.tick(); c.put(AF_ON, 1); assert c.until(MARK) and c.moved(); assert c.nothing_left()
+def test_shutter_af_off_does_not_matter_to_ours():
+    c = Focusing().going(); c.uc.mem_write(ASKED, bytes((0x3d, 0)) + bytes(9) + b'\2'); c.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, 3)); c.call('on_send', 6, REQUEST, 0x2c); assert c.get(REQUEST + 8, 'I') == 15
+    c.new(); c.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); c.call('on_half', REQUEST); c.uc.mem_write(ASKED, bytes((0x3d, 0)) + bytes(9) + b'\2'); c.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, 3)); c.call('on_send', 6, REQUEST, 0x2c); assert c.get(REQUEST + 8, 'I') == 3      # but his is his
+@pytest.mark.parametrize('event, value, ends', ((5, 0, 1), (6, 0, 1), (0x2004, 0, 1), (0x33, 1, 1), (0x33, MARK, 0), (0x33, MARK + 1, 0), (0x33, MARK + 2, 0), (0x33, MARK + 3, 1), (0, 0, 0), (0x8033, 0, 0), (0x803e, 0x20a0000, 0), (0x801b, 0x20a0000, 0)))
+def test_anything_he_does_ends_ours_first(event, value, ends):
+    """The recording side loses what it is asked for in the middle of a press, and the menus would wait for the answer to playback for ever."""
+    for since in 0, 90, 150, 600:
+        c = Focusing().going(); now = c.now
+        if since: c.ours_done(); c.tick(110); c.event(MARK + 2) == [END_IT]; c.now += since; c.free = 105 - since; c.put(RECORDER, 4 * (since < 105)); now = c.now
+        c.put(EVENT, event, 'I'); c.put(VALUE, value, 'I'); c.call('on_event'); assert c.new() == [END_IT] * (ends and not since)
+        if ends: assert c.get(RECORDER) == 0 and c.now - now == {0: 110, 90: 20}.get(since, 10); c.call('on_event'); assert c.now - now <= 110
+        else: assert c.now == now
+class Events(Focusing):
+    """The menus' task and the recording side around our hook, as read in 0x140fd9c and seen in the emulator. Times in ms. The menus have a list of their own (0x120d8f0): from asking for something until ACCEPT
+    (0x803e, whosever) all but that goes into it, and then comes out before what is in the mailbox. A press while AF-ON searches, a dial's setting is on its way, from the click to its COMPLETE (0x801b), or a
+    picture is taken, they keep too, and forget it when it is let go before that is over; the full press only if it is there by then. A full press counts only once the half press is taken.
+    AF_ON_KEY they make themselves of the button's event."""
+    took, af, gap, busy, lost = 40, 60, 5, 30, False                # ours let go to its ACCEPT; AF-ON to its COMPLETE; a click to its ACCEPT, that to its COMPLETE; lost: ACCEPT never comes for ours
+    shot, stuck = 325, False                                        # a full press to the menus' word that the next one may come; the recording side never gets through
+    def __init__(s, ours=True, **kw):
+        super().__init__(**kw); s.mail, s.list, s.made, s.seen, s.pictures, s.works, s.blocked, s.kept, s.half = [], [], [], [], [], [], None, [], None; s.event_of(TICK, 0, 0)
+        if ours: s.going()
+    def event_of(s, e, v, how): s.uc.mem_write(EVENT, struct.pack('<IIH', e, v, how)); s.uc.mem_write(RECEIVED, struct.pack('<2I', e | how, v))          # from the mailbox
+    def send(s, after, *e): s.mail.append((s.now + after, *e, *(0,) * (3 - len(e)))); s.mail.sort(key=lambda x: x[0])
+    def called(s, name):
+        if name == 'event' and s.uc.reg_read(A.UC_ARM_REG_R0) == TICK and s.ticks != 'refused' and not any(x[1] == TICK for x in s.mail): s.send(0, TICK, 0)      # none while another one waits, 0xcf8a18
+        if name == 'let_go' and s.uc.reg_read(A.UC_ARM_REG_R0) > OUT: s.works.append(s.now + 105); s.lost or s.send(s.took, ACCEPT, 0x20b0000); s.send(107, COMPLETE, 0x20b0000)
+        super().called(name)
+        if name == 'sleep' and s.works: s.recorder()
+    ticks = None
+    def recorder(s): s.works = [x for x in s.works if x > s.now]; s.put(RECORDER, 19 if s.works or s.stuck else 0)
+    def event_now(s): return struct.unpack('<IIH', s.uc.mem_read(EVENT, 10))
+    def asks(s, what, done, then=2): s.waits = True; s.works.append(s.now + done); s.send(then, ACCEPT, what << 16 | 1); s.send(done, COMPLETE, what << 16 | 1)
+    waits = False
+    def picture(s): s.pictures.append(s.now); s.blocked = 0x20d; s.send(s.shot, SHOT, 0x20d0001)
+    def menus(s, e, v, how):
+        """What the menus do with it."""
+        press = not how and v != 0x100
+        if e == DIAL and press: s.blocked = s.blocked or 0x20c; s.send(s.gap, ACCEPT, 0x20c0001); s.send(s.gap + s.busy, COMPLETE, 0x20c0001)
+        if e == KEY: s.made.append((AF_ON_KEY, 0, how))
+        if e == AF_ON_KEY and press: s.blocked = 0x217; s.asks(0x217, s.af)
+        if e == ACCEPT and v == 0x20c0001: s.works.append(s.now + s.busy)
+        if s.blocked and (e == COMPLETE and v == s.blocked << 16 | 1 or e == SHOT):
+            s.blocked = None; kept, s.kept = s.kept, []
+            for k in kept: s.half = 'asked' if k == 7 else s.half; k == 7 and s.asks(0x20a, 60)
+            if 8 in kept: s.made.append((8, 0x110, 0))
+        if e == 7 and press and v != 0x110: s.kept.append(7) if s.blocked else (s.asks(0x20a, 60), setattr(s, 'half', 'asked'))
+        if e == ACCEPT and v == 0x20a0001 and s.half: s.half = 'taken'
+        if e == 8 and press: s.kept.append(8) if 7 in s.kept else s.picture() if s.half == 'taken' else None
+        if e == 7 and how: s.half, s.kept = None, []
+    def through(s, keys=(), ms=1500, draws=False):
+        """He does that, (after how many ms, event) or all at once; then so long until all is through. What the menus get of his, with the time."""
+        for e in keys: s.send(*(e if len(e) == 4 else (0, *e)))
+        end, first, drawn = s.now + ms, len(s.seen), s.now
+        while s.now < end:
+            if draws and s.now - drawn >= 70: drawn = s.now; s.call('single_tick')
+            s.recorder(); s.put(KEPT, 0)
+            if s.made and not s.waits: e = s.made.pop(0); s.uc.mem_write(EVENT, struct.pack('<IIH', *e))
+            elif s.list and not s.waits: s.uc.mem_write(EVENT, s.list.pop(0)); s.put(KEPT, 1)
+            elif s.mail and s.mail[0][0] <= s.now:
+                s.event_of(*s.mail.pop(0)[1:])
+                if s.waits:
+                    if s.event_now()[0] != ACCEPT: s.list.append(bytes(s.uc.mem_read(EVENT, 12))); continue
+                    s.waits = False
+            else: s.now = min(end, s.mail[0][0] if s.mail else end, drawn + 70 if draws else end); continue
+            s.call('on_event'); e = s.event_now()
+            if 0 < e[0] < 0x8000 and e[1] != 0x110 and e[0] != AF_ON_KEY: s.seen.append((s.now, *e))
+            s.menus(*e)
+        s.new(); return s.seen[first:]
+TICK, DIAL, KEY, AF_ON_KEY, ACCEPT, COMPLETE, SHOT, KEPT, RECEIVED = 0x8033, 0x24, 0x2024, 0x2012, 0x803e, 0x801b, 0x8045, 0x1217d00, 0x1d18fb4
+FULL = [(7, 0, 0), (8, 0, 0)]; GONE = [(8, 0, 0x800), (7, 0, 0x800)]; AF_ON_DOWN = [(KEY, 0, 0)]; CLICK = [(DIAL, 0, 0)]
+def his(seen): return [x[1:] for x in seen]
+def at(ms, *events): return [(ms, *e) for e in events]
+def many(n): return [(0x3020 + k, 0, 0) for k in range(n)]
+TOOK = pytest.mark.parametrize('took', (2, 40, 74, 104))
+@TOOK
+@pytest.mark.parametrize('held', (20, 60, 200))
+@pytest.mark.parametrize('before, af', (([], 60), (at(0, *CLICK), 60), (at(0, *AF_ON_DOWN), 60), (at(0, *AF_ON_DOWN), 300), (at(0, *CLICK * 3, *AF_ON_DOWN), 60)))
+def test_a_picture_wherever_the_original_takes_one(took, held, before, af):
+    """A full press held so long, after nothing, a click, AF-ON or both, 0 to 250 ms after them, during ours and without it. Lost before: AF-ON and then a full press 14 times of 21, a click 2 of 11."""
+    for after in 0, 5, 40, 90, 130, 250:
+        got = []
+        for ours in False, True:
+            c = Events(ours); c.took, c.af = took, af; keys = before + at(after, *FULL) + at(after + held, *GONE); now = c.now; seen = c.through(keys)
+            assert his(seen) == [k[1:] for k in keys] and max(b[0] - now - k[0] for b, k in zip(seen, keys)) <= (130 if ours else 5); got.append(len(c.pictures))
+        assert got[1] >= got[0], after
+    assert held < 200 or af > 60 or got == [1, 1]
+@TOOK
+@pytest.mark.parametrize('held, between', ((70, 200), (80, 200), (60, 300), (100, 260)))
+def test_the_second_of_two_pictures(took, held, between):
+    """The menus keep the second press until the first picture is through, and forget it when it is let go before."""
+    for ours in False, True:
+        c = Events(ours); c.took = took; p = held + between; keys = at(0, *FULL) + at(held, *GONE) + at(p, *FULL) + at(p + held, *GONE); assert his(c.through(keys)) == [k[1:] for k in keys] and len(c.pictures) == 2
+def test_all_he_does_comes_as_much_later():
+    """... until he has done nothing for half a second. A key of the menus' own making and what the camera says don't wait."""
+    c = Events(); now = c.now; keys = at(0, *FULL) + at(30, (DIAL, 0, 0)) + at(150, *GONE) + at(400, *CLICK) + at(850, *CLICK) + at(1360, *CLICK); late = [b[0] - now - k[0] for b, k in zip(c.through(keys, 2500), keys)]
+    assert min(late[:-1]) >= 105 and max(late[:-1]) <= 120 and late[-1] == 0
+    c = Events(); now, told, menus = c.now, [], c.menus; c.menus = lambda e, v, how: told.append((e, c.now - now)) or menus(e, v, how); c.through(at(0, *AF_ON_DOWN) + at(300, *CLICK) + at(310, (0x8045, 0, 0)))
+    told = dict(told); assert told[AF_ON_KEY] - told[KEY] <= 1 and told[0x8045] <= 316 and told[DIAL] >= 405
+def test_when_ours_was_let_go_already():
+    """Not through: he waits for that. Through: nothing waits, and at the word for it ours is over."""
+    for since, late in (0, 115), (50, 65), (100, 15), (108, 0), (700, 0):
+        c = Events(); c.ours_done(); c.tick(110); assert c.event(MARK + 2) == [END_IT]; c.through(ms=since); now = c.now
+        assert his(c.through(FULL)) == FULL and len(c.pictures) == 1 and c.pictures[0] - now <= late + 5
+def test_nothing_waits_once_ours_is_through():
+    c = Events(); c.through(CLICK); c.works.append(c.now + 900); c.recorder(); now = c.now; assert [x[0] for x in c.through(many(3))] == [now] * 3
+@pytest.mark.parametrize('n', (1, 17, 39, 40, 41, 200))
+def test_none_is_lost_and_none_overtakes(n):
+    keys = [FULL[0], *many(n), FULL[1], *GONE]; c = Events(); assert his(c.through(keys)) == keys
+@pytest.mark.parametrize('n', (1, 3, 40, 47))
+def test_the_whole_event_comes_with_all_its_data(n):
+    """0x50 bytes: how far the aperture ring or the focus ring was turned (0x4023, 0x4024, 0x200b) is behind value and how. Also when more came than may wait."""
+    r = random.Random(n); c = Focusing().going(); c.new(); did = [struct.pack('<IIHH', e, 0, 0x800 * (k % 2), r.randrange(65536)) + r.randbytes(0x44) for k, e in zip(range(n), (0x4023, 0x4024, 0x200b, 7, 8, 0x33) * 9)]; came = []
+    def take(what):
+        c.uc.mem_write(EVENT, what); c.uc.mem_write(RECEIVED, what[:4] + what[4:8]); c.call('on_event'); c.new(); got = bytes(c.uc.mem_read(EVENT, 0x50))
+        if struct.unpack('<I', got[:4])[0] < 0x8000: came.append(got)
+    tick = struct.pack('<IIHH', 0x8033, 0, 0, 0xabcd) + r.randbytes(0x44)
+    for e in did: c.now += 5; take(e)
+    assert len(came) == max(0, n - 40)
+    c.put(RECORDER, 0); take(struct.pack('<IIHH', ACCEPT, 0x20b0000, 0, 0) + r.randbytes(0x44))
+    for _ in range(200): c.now += 5; take(tick)
+    assert came == did
+@pytest.mark.parametrize('key', (6, 0xd, 0xe, 0x2004, 0x202c))
+def test_the_power_switch_comes_in_its_order_and_soon(key):
+    """Behind the full press, or its picture is lost."""
+    c = Events(); now = c.now; off = (key, 0, 0x800); seen = c.through(FULL + [off]); assert his(seen) == FULL + [off] and len(c.pictures) == 1 and seen[-1][0] - now <= 125
+    c = Events(); now = c.now; seen = c.through([off]); assert his(seen) == [off] and seen[0][0] - now <= 120
+def test_a_word_that_never_comes_is_not_waited_for_for_ever():
+    c = Events(); c.lost = True; now = c.now; seen = c.through(CLICK * 3); assert his(seen) == CLICK * 3 and seen[-1][0] - now <= 520
+def test_a_recording_side_that_does_not_answer_is_waited_for_two_seconds():
+    c = Events(); c.lost = c.stuck = True; now = c.now; seen = c.through(CLICK, 3000); assert his(seen) == CLICK and seen[0][0] - now <= 2020
+@pytest.mark.parametrize('draws', (False, True))
+def test_without_a_tick_of_ours_any_event_goes_on_with_it(draws):
+    """The firmware refuses ours when one waits already: that one, or the ui's, or the next event of any kind will do."""
+    c = Events(); c.ticks = 'refused'; ticks = [(50 * k, TICK, 0, 0) for k in range(20)]; assert his(c.through(sorted(at(0, *FULL) + at(40, *GONE) + ticks, key=lambda e: e[0]))) == FULL + GONE
+    c = Events(); c.ticks = 'refused'; c.through(FULL, 300); c.ticks = None; assert his(c.through([] if draws else [(0x8034, 0, 0)], draws=draws)) == FULL
+@pytest.mark.parametrize('came, event', ((0x1d, 0x2011), (0x2011, 0x1d)))
+def test_two_keys_that_a_setting_exchanges_are_still_his(came, event):
+    c = Events(); c.through(FULL, 60); c.uc.mem_write(EVENT, struct.pack('<IIH', event, 0, 0)); c.uc.mem_write(RECEIVED, struct.pack('<2I', came, 0)); c.put(KEPT, 0); c.call('on_event'); assert c.event_now()[0] == TICK
+    assert his(c.through()) == [*FULL, (event, 0, 0)]
+def test_a_key_that_the_menus_make_themselves_ends_ours_too():
+    c = Events(); c.made.append((0x204b, 0, 0)); now = c.now; assert his(c.through()) == [(0x204b, 0, 0)] and 105 <= c.seen[0][0] - now <= 115 and c.nothing_left()
+@pytest.mark.parametrize('value', (FOCUS, RETURN))
+def test_anything_in_any_order_comes_out_in_that_order(value):
+    r = random.Random(5); every = [*FULL, *GONE, *AF_ON_DOWN, (KEY, 0, 0x800), (0xa, 0, 0), (0xa, 0, 0x800), *CLICK * 2, (6, 0, 0), *many(2)]
+    for _ in range(150):
+        c = Events(value=value); c.took, c.af = r.randrange(2, 105), r.choice((60, 300)); t, keys = 0, []
+        for _ in range(r.randrange(1, 40)):
+            t += r.choice((0, 0, 3, 30, 120)); keys.append((t, *(r.choice(every) if r.random() < .8 else (r.choice((TICK, 0x8034)), 0, 0))))
+        assert his(c.through(keys, t + 1500)) == [e[1:] for e in keys if e[1] < 0x8000] and not c.list
+def test_events_without_ours_are_as_ever():
+    c = locked(); c.put(EVENT, 5, 'I'); c.put(RECORDER, 4); now = c.now; c.call('on_event'); assert c.now == now and c.new() == []
+def test_not_while_the_recording_side_is_at_something():
+    c = Focusing(); c.lock(); c.asked(); c.moved(); assert c.until(MARK + 1); c.put(RECORDER, 19); assert c.event(MARK + 1) == []
+    c.put(RECORDER, 0); assert c.until(MARK + 1) and c.event(MARK + 1) == [ASK]
+def test_a_press_waits_no_longer_than_that():
+    c = Focusing().going(); c.free = 99999; c.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); now = c.now
+    c.call('on_half', REQUEST); assert c.new() == [END_IT, ('half', REQUEST)] and c.now - now <= 2010
+def test_a_press_long_after_ours_does_not_wait():
+    c = Focusing().going(); c.ours_done(); assert c.until(MARK + 2); c.event(MARK + 2); c.now += 2100; c.put(RECORDER, 9); now = c.now; c.press('on_half'); assert c.now == now
+def test_no_result_for_a_long_time():
+    c = Focusing().going(); assert not c.until(0, 3900) and c.until(MARK + 2, 200) and c.event(MARK + 2) == [END_IT] and c.nothing_left()
+def test_in_playback_or_a_menu_the_ui_lets_go_itself():
+    c = Focusing().going(); c.now += 70; c.call('single_screen', 0xc9); assert c.new() == [END_IT]; c.call('single_screen', 0xc9); assert c.new() == [] and c.nothing_left()
+    c = Focusing(); c.lock(); c.asked(); c.moved()
+    for _ in range(5): c.now += 100; c.call('single_screen', 0xf7); assert c.new() == []
+def test_menus_that_do_not_take_the_event():
+    c = Focusing().going(); c.ours_done(); sent = [x for _ in range(20) for x in c.tick(50)[1]]
+    assert sent[-1] == END_IT and set(sent[:-1]) == {('event', LEVER, MARK + 2)} and c.nothing_left()
+@pytest.mark.parametrize('by', ('on_half', 'on_button'))
+@pytest.mark.parametrize('when', ('before', 'asked', 'result'))
+def test_a_new_press_comes_first(by, when):
+    c = Focusing(); c.lock(); c.asked(); c.moved(); assert c.until(MARK + 1)
+    if when != 'before': assert c.event(MARK + 1) == [ASK]
+    if when == 'result': c.ours_done(); c.tick()
+    now = c.now; c.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); c.call(by, REQUEST); his = ('half' if by == 'on_half' else 'button', REQUEST)
+    assert [x for x in c.new() if x[0] != 'way'] == [END_IT] * (when != 'before') + [his]
+    assert c.get(RECORDER) == 0 and c.now - now == (0 if when == 'before' else 110)       # sent when the recording side is through with ours
+    assert c.event(MARK + 1) == [] and c.event(MARK + 2) == []
+    if when == 'before': c.tick(); c.tick()
+    c.put(HALF if by == 'on_half' else AF_ON, 1 + (by == 'on_button')); assert c.result(kind=0 if by == 'on_half' else 10) == [('start', 0, 0, 18, 2)]
+def test_after_it_the_next_lock_is_as_ever():
+    c = Focusing().going(); c.ours_done(); c.until(MARK + 2); c.event(MARK + 2); c.now += 700
+    assert c.press('on_button') == ((6, 4), [('start', 0, 0, 18, 2)]); c.follow((450, 155)); c.square(320, 240); c.asked(); assert c.moved() == (0, 0) and c.until(MARK + 1)
+
+
 
 def test_the_firmware_s_own_limits():
     """Our way to them, without a word written to the point, against its own function with the point there (0xc1d8b0): each shape of the picture, size of the frame and grid, and the stand-in above."""
     segments = {0x40000: 'seg_060000.bin', 0xb51000: 'seg_230000.bin', 0x13d4000: 'seg_440000.bin', 0x24b7000: 'seg_820000.bin'}
-    work = os.path.join(os.path.dirname(__file__), '..', 'work')
+    work = os.path.join(os.path.dirname(__file__), '..', '..', 'work')
     if not all(os.path.exists(os.path.join(work, f)) for f in segments.values()): pytest.skip('the firmware is not in work/')
     limits = set()
     for shape in range(1, 13):
@@ -545,3 +856,209 @@ def test_the_firmware_s_own_limits():
                 c.uc.mem_write(POINT, bytes(2)); c.square(320 + 22.4 * x, 240 - 22.4 * y); c.call('on_end'); assert c.recorded() == want, (shape, size, x, y)
                 if (x, y) == (12, 6): limits.add((shape, size, *want))
     assert limits == {(shape, size, (8 if shape == 3 else 12) - size // 2, 6 - size // 2) for shape in range(1, 13) for size in range(1, 7)}          # 3 is 1:1; as the stand-in has it
+
+# ---- the colours (ultratrack/docs/ultratrack-af-s.md, "The colours")
+ORANGE, RED = 0x0096ff, 0x0000e6                                        # red, green, blue from the low byte
+ANSWERED, STATUS = 0x22e7b78, 0x10c7601                                 # the ui's word: 0x2000 searching, 1 there is an answer; the frame's byte: 1 failed, 2 good
+def looking(half=1, af_on=1, word=0x80, done=0, status=0, **kw):
+    """ULTRATRACK in AF-S with nothing followed: what single_tick() says of the firmware's frame."""
+    c = Camera(**kw); c.put(HALF, half); c.put(AF_ON, af_on); c.put(ANSWERED, word, 'I'); c.put(FOUND, done); c.put(STATUS, status)
+    return c.tick()[0]
+
+@pytest.mark.parametrize('how, colour', [(dict(word=0x2000, status=2), ORANGE), (dict(word=0x2000, status=1), ORANGE), (dict(word=1, status=1), RED), (dict(word=1, status=2), 0), (dict(status=1), 0),
+    (dict(half=0, af_on=2, done=1, status=2), ORANGE), (dict(half=0, af_on=2, done=2, status=1), RED), (dict(half=0, af_on=2, done=2, status=2), 0),
+    (dict(half=0, word=1, status=1), 0), (dict(half=0, af_on=1, done=1, word=0x2000, status=1), 0)])                  # let go: whatever the bytes say
+def test_the_frame_while_it_searches_and_when_it_gives_up(how, colour):
+    assert looking(**how) == colour
+@pytest.mark.parametrize('at, v', [(CHOSEN, 0), (FOCUS_MODE, 5), (FOCUS_MODE, 0), (ZOOM, 3), (MOVIE_VIEW, 1)])
+def test_the_frame_is_the_firmware_s_where_ultratrack_is_not(at, v):
+    assert looking(word=0x2000, c=(at, v)) == 0
+@pytest.mark.parametrize('word', (1, 0x2000))
+def test_a_half_press_that_does_not_focus_says_nothing(word):
+    """SHUTTER AF off: the frame's byte is still that of the AF-ON before it, which found nothing. The firmware's own colour goes by it too, so it gets that of a frame without an answer (seen: 195, 195, 195)."""
+    c = Camera(); c.put(HALF, 0)
+    for parts, colour in (3, 0xc3c3c3), (15, RED if word == 1 else ORANGE), (3, 0xc3c3c3):
+        c.uc.mem_write(ASKED, bytes((0x3d, 0)) + bytes(9) + b'\2'); c.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, parts)); c.call('on_send', 6, REQUEST, 0x2c)
+        c.put(HALF, 1); c.put(ANSWERED, word, 'I'); c.put(STATUS, 1); assert c.tick()[0] == colour
+    for status in 0, 2: c.put(STATUS, status); assert c.tick()[0] == 0
+def test_the_square_in_the_lock_is_not_tinted():
+    c = locked(); c.put(ANSWERED, 1, 'I'); c.put(STATUS, 2); assert c.tick()[0] == 1 and not c.get(SIDE, 'I') >> 9 & 1
+def test_a_press_that_searches_before_the_point_has_moved_shows_where_it_searches():
+    c = locked(); c.square(450, 155); c.asked(); c.put(HALF, 1); c.put(ANSWERED, 0x2000, 'I'); assert c.tick()[0] == ORANGE
+def test_move_and_focus_is_orange_while_it_waits_and_runs():
+    c = Focusing(); c.lock(); c.asked(); assert c.get(SIDE, 'I') >> 9 & 1                              # the square waits for the move
+    c.moved(); assert c.until(MARK + 1) and c.event(MARK + 1) == [ASK] and c.tick()[0] == ORANGE
+    c.ours_done(); assert c.tick()[0] == 0
+def test_move_and_focus_that_finds_nothing_is_red_for_a_second():
+    c = Focusing().going(); c.ours_done(False); assert c.tick(50)[0] == RED and c.until(MARK + 2) and c.tick()[0] == RED and c.event(MARK + 2) == [END_IT]
+    c.put(STATUS, 1); c.put(ANSWERED, 1, 'I')
+    for _ in range(9): assert c.tick(100)[0] == RED
+    assert c.tick(120)[0] == 0 and c.tick(100)[0] == 0
+@pytest.mark.parametrize('by', ('on_half', 'on_button', 'dial'))
+def test_not_red_any_more_once_he_does_something(by):
+    c = Focusing().going(); c.ours_done(False); c.until(MARK + 2); c.event(MARK + 2); assert c.tick()[0] == RED
+    if by == 'dial': c.put(EVENT, DIAL, 'I'); c.put(VALUE, 0, 'I'); c.call('on_event')
+    else: c.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); c.call(by, REQUEST)
+    c.new(); assert c.tick()[0] == 0
+def test_a_found_focus_after_one_that_failed_is_not_red():
+    c = Focusing().going(); c.ours_done(False); c.until(MARK + 2); c.event(MARK + 2); c.now += 700; c.lock(first=(450, 155), at=(320, 240)); c.asked(); c.moved(); assert c.until(MARK + 1) and c.event(MARK + 1) == [ASK]
+    assert c.tick()[0] == ORANGE; c.ours_done(); assert c.tick()[0] == 0
+def test_move_point_does_not_tint_the_square_let_go():
+    c = locked(); c.square(450, 155); c.asked(); assert not c.get(SIDE, 'I') >> 9 & 1
+
+PRESSED_AT = SYM['shared']
+
+# ---- FOCUS + RETURN: the place at the subject is only the recording side's, the menus' point is never touched
+SENT_WHERE = 0x1cd92c2
+def pixel_of(c): side = c.get(SIDE, 'I'); return (side >> 10 & 0x7ff) / 2, (side >> 21) / 2
+class Returning(Focusing):
+    """... with FOCUS + RETURN chosen. home: his own point, in the middle or elsewhere."""
+    def __init__(s, home=(0, 0), **kw):
+        super().__init__(RETURN, **kw); s.home = home
+        for k in (0, 1): s.put(POINT + k, home[k])
+        s.settings(); s.settings()
+    def lock(s, by='on_button', at=(450, 155), first=None): super().lock(by, at, first or pixels(s.home))
+    def shot(s, event=0x8046): s.put(EVENT, event, 'I'); s.put(VALUE, 0x20d0001, 'I'); s.call('on_event'); assert s.new() == []
+    def drawn(s, ms=1000):
+        """The ui draws; ours is pressed and let go when it is asked for. What was sent of ours, and never an event that moves the point."""
+        got = []
+        for _ in range(ms // 50):
+            s.put(RECORDER, s.busy)
+            for e in s.tick(50)[1]:
+                assert e[:2] == ('event', LEVER) and e[2] in (MARK + 1, MARK + 2), e
+                for what in s.event(e[2]):
+                    got.append(what)
+                    if what == ASK: s.asked_at = s.asks_half(); s.ours_done(s.finds)
+        return got
+    finds, busy = True, 0
+    def follow(s, at=(320, 240)): s.put(SIDE, 20, 'I'); super().follow(at)                      # the follower writes the square of its own
+    def press(s, by='on_half', focused=True):
+        """Ours is let go first, if it is still at it."""
+        s.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); s.call(by, REQUEST); assert s.new()[-1] == ('half' if by == 'on_half' else 'button', REQUEST)
+        s.put(*((HALF, 1) if by == 'on_half' else (AF_ON, 2))); s.ask(0 if by == 'on_half' else 16)
+        at = s.recorded(); s.uc.mem_write(FOCUSED_AT, struct.pack('<2i', 12 + at[0], 6 - at[1])); return at, s.result(focused, 0 if by == 'on_half' else 10)
+    def asks_half(s): s.ask(0); return s.recorded()
+    def released(s, **kw): s.lock(**kw); s.let_go(); assert s.drawn() == [ASK, END_IT]; return s
+    def full(s, during=lambda: None, after=600):
+        """A full press, held 80 ms. Where it focused."""
+        at = s.press('on_half')[0]; s.follow(pixels(at)); s.shot(); s.now += 80; during(); s.let_go(); assert s.drawn(after) == []; return at
+    def point(s): return s.get(POINT), s.get(POINT + 1)
+    def at_home(s): return s.point() == s.home == s.recorded() and s.even()
+    def at_subject(s, where=(6, 4)): return s.point() == s.home and s.recorded() == where and s.tick()[0] == 1 and max(abs(a - b) for a, b in zip(pixel_of(s), pixels(where))) <= 1
+
+@pytest.mark.parametrize('home, at, subject', (((0, 0), (450, 155), (6, 4)), ((-5, 3), (320, 240), (0, 0)), ((12, -6), (100, 100), (-10, 6))))
+def test_it_focuses_at_the_subject_stands_there_and_goes_back_after_the_picture(home, at, subject):
+    c = Returning(home)
+    for _ in range(3):                                                  # also after several times: the very place
+        c.released(at=at); assert c.asked_at == subject and c.at_subject(subject)
+        c.drawn(20000); assert c.at_subject(subject)                    # as long as it takes
+        assert c.full() == subject and c.at_home() and c.tick()[0] == 0
+        assert c.press('on_half')[0] == home; c.let_go(); c.drawn(400); assert c.at_home()
+@pytest.mark.parametrize('ms', (0, 40, 90, 150, 200, 250, 400))
+def test_a_full_press_soon_after_letting_go_focuses_at_the_subject(ms):
+    c = Returning(); c.lock(); c.let_go(); c.drawn(ms) if ms >= 50 else None; assert c.full() == (6, 4) and c.drawn(600) == [] and c.at_home()
+def test_af_on_again_focuses_at_the_old_place():
+    c = Returning(); c.released()
+    for _ in range(3): assert c.press('on_button')[0] == (0, 0) and c.recorded() == (0, 0); c.follow(); c.square(200, 330); c.tick(); c.let_go(); c.drawn(); assert c.at_subject((-6, -4))
+@pytest.mark.parametrize('ms', (0, 50, 100, 200))
+def test_af_on_again_soon_after_letting_go_too(ms):
+    c = Returning(); c.lock(); c.let_go(); c.drawn(ms); assert c.press('on_button')[0] == (0, 0); c.follow(); c.tick(); c.let_go(); c.drawn(); assert c.at_home()
+def test_af_on_again_that_finds_nothing_leaves_it_at_the_old_place():
+    c = Returning(); c.released(); assert c.press('on_button', focused=False)[0] == (0, 0); c.tick(); c.put(AF_ON, 1); assert c.drawn() == [] and c.at_home()
+def test_half_presses_before_the_picture_focus_at_the_subject_and_do_not_bring_it_back():
+    c = Returning(); c.released()
+    for _ in range(3): assert c.press('on_half')[0] == (6, 4); c.follow(pixels((6, 4))); c.tick(); c.let_go(); assert c.drawn() == [] and c.at_subject()
+    c.press('on_half'); c.follow(pixels((6, 4))); c.square(200, 330); c.tick(); c.let_go(); assert c.drawn() == [] and c.at_subject((-6, -4))        # recomposed again: with the subject
+    assert c.full() == (-6, -4) and c.at_home()
+def test_a_half_press_that_finds_nothing_leaves_it_at_the_subject():
+    c = Returning(); c.released(); assert c.press('on_half', focused=False)[0] == (6, 4); c.tick(); c.put(HALF, 0); assert c.drawn() == [] and c.at_subject()
+def test_a_half_press_alone_never_moves_it():
+    c = Returning(); c.lock('on_half'); c.let_go(); assert c.drawn() == [] and c.at_home() and c.press('on_half')[0] == (0, 0)
+def test_the_word_of_the_picture_may_come_after_he_let_go():
+    c = Returning(); c.released(); c.press('on_half'); c.follow(pixels((6, 4))); c.now += 60; c.let_go(); c.busy = 4; c.drawn(300); assert c.recorded() == (6, 4)
+    c.shot(); c.drawn(300); assert c.recorded() == (6, 4); c.busy = 0; c.drawn(200); assert c.at_home()
+    c = Returning(); c.lock(); c.let_go(); c.busy = 4; c.drawn(150); c.shot(); c.busy = 0; assert c.drawn() == [] and c.at_home()                        # a full press under AF-ON, both let go before the picture
+def test_af_on_before_the_last_word_of_the_picture():
+    c = Returning(); c.released(); c.press('on_half'); c.follow(pixels((6, 4))); c.shot(0x8042); c.now += 60; c.let_go(); c.drawn(100)
+    assert c.press('on_button')[0] == (0, 0); c.shot(0x8046); c.follow(); c.square(450, 155); c.tick(); c.let_go(); assert c.drawn() == [ASK, END_IT] and c.at_subject() and c.full() == (6, 4) and c.at_home()
+def test_a_burst_stands_at_the_subject_until_it_is_over():
+    c = Returning(); c.released(); c.press('on_half'); c.follow(pixels((6, 4)))
+    for _ in range(12): c.shot(); c.busy = 13; c.drawn(150); assert c.recorded() == (6, 4)
+    c.let_go(); c.drawn(500); assert c.recorded() == (6, 4)             # the last ones are still taken
+    c.busy = 0; c.drawn(300); assert c.at_home()
+def test_a_picture_under_af_on_and_nothing_focuses_on_letting_go():
+    c = Returning(); c.lock(); c.put(FOUND, 2); c.put(OUTCOME, 2); c.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); c.call('on_half', REQUEST); c.new(); c.put(HALF, 1); assert c.ask(0)[0] == 0 and c.ask(1)[0] == 0 and not c.shot()
+    c.put(HALF, 0); c.call('on_end'); c.new(); c.drawn(200); c.square(460, 160); c.let_go(); assert c.drawn() == [] and c.at_home()
+    assert c.press('on_half')[0] == (0, 0)
+def test_the_picture_that_focuses_nothing_brings_it_back_too():
+    """SHUTTER AF off."""
+    c = Returning(); c.released(); c.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); c.call('on_half', REQUEST); c.new(); c.put(HALF, 1); c.ask(0); c.shot(); assert c.recorded() == (6, 4)
+    c.put(HALF, 0); c.drawn(400); assert c.at_home()
+@pytest.mark.parametrize('screen', (0xc9, 0xf7))
+@pytest.mark.parametrize('when', ('held', 'let go', 'stands'))
+def test_playback_or_a_menu_before_the_picture_brings_it_back(screen, when):
+    c = Returning(); c.lock()
+    if when != 'held': c.let_go()
+    if when == 'stands': c.drawn()
+    c.now += 50; c.call('single_screen', screen); c.new()
+    if when == 'held': c.let_go()
+    c.now += 60; c.call('single_screen', screen); c.new(); assert c.drawn() == [] and c.at_home() and c.press('on_half')[0] == (0, 0)
+@pytest.mark.parametrize('at, v', ((FOCUS_MODE, 5), (FOCUS_MODE, 0), (ZOOM, 3), (DRIVE, 0x2c), (MOVIE_VIEW, 1), (CHOSEN, 0), (RELEASE, 0), (RELEASE, 2)))
+def test_the_focus_switch_and_the_like_bring_it_back(at, v):
+    c = Returning(); c.released(); was = c.get(at); c.put(at, v); c.settings(); assert c.drawn(300) == [] and c.even() and c.point() == (0, 0)
+    c.put(at, was); c.settings(); assert c.drawn(300) == [] and c.at_home()
+def test_playback_has_no_settings_of_shooting():
+    """0x1cd92c2 is -1 there (emulator), and the first press out of it focused at the subject still."""
+    c = Returning((3, -2)); c.released(at=(450, 155)); at = c.recorded(); assert at != (3, -2); c.put(SENT_WHERE, 0xffff, 'H')
+    for _ in range(3): c.now += 60; c.call('single_screen', 0xc9); c.new()
+    assert c.recorded() == (3, -2) and c.press('on_half')[0] == (3, -2)
+    c = Returning(); c.released(); c.put(SENT_WHERE, 0xffff, 'H'); assert c.press('on_button')[0] == (0, 0)
+def test_what_would_be_stored_is_his_own_place_all_the_time():
+    c = Returning((3, -2)); c.lock(); assert c.sent() == (15, 8); c.let_go()
+    for _ in range(40): c.drawn(50); c.settings(); assert c.point() == (3, -2) and c.sent() == (15, 8)
+    assert c.at_subject()
+@pytest.mark.parametrize('to', ((1, 0), (-7, 5)))
+def test_the_lever_s_place_counts(to):
+    c = Returning(); c.released(); c.put(POINT, to[0]); c.put(POINT + 1, to[1]); c.settings(); c.home = to; assert c.drawn(300) == [] and c.at_home()
+    assert c.press('on_half')[0] == to; c.let_go(); c.drawn(300); assert c.at_home(); c.released(at=(450, 155)); assert c.at_subject() and c.full() == (6, 4) and c.at_home()
+def test_the_lever_goes_from_where_the_point_is_seen():
+    c = Returning((0, -1)); c.released(); c.put(VALUE, 1, 'I'); c.call('on_place', 0x21, OUT, OUT + 1, OUT + 2); c.new(); assert (c.get(OUT), c.get(OUT + 1)) == (6, 6)
+    for k in (0, 1): c.put(POINT + k, c.get(OUT + k))
+    c.settings(); c.home = (6, 6); assert c.drawn(300) == [] and c.at_home()
+def test_the_lever_back_to_the_old_place():
+    c = Returning(); c.lock(at=(320, 285)); c.let_go(); c.drawn(); assert c.at_subject((0, -2)); c.put(VALUE, 1, 'I'); c.call('on_place', 0x21, OUT, OUT + 1, OUT + 2); c.new()
+    assert (c.get(OUT), c.get(OUT + 1)) == (0, 0); assert c.drawn(300) == [] and c.at_home()
+def test_no_focus_found_and_it_is_back():
+    c = Returning(); c.finds = False; c.released(); assert c.asked_at == (6, 4) and c.at_home() and c.drawn() == []
+@pytest.mark.parametrize('side', (0, 20 | 1 << 8))
+def test_subject_not_seen_and_it_stays(side):
+    c = Returning(); c.lock(); c.put(SIDE, side, 'I'); c.now += 520; c.square(450, 155); c.let_go(); assert c.recorded() == (0, 0) and c.drawn() == [] and c.at_home()
+    c = Returning(); c.lock(); c.put(SIDE, side, 'I'); c.now += 520; c.square(450, 155); c.let_go(); assert c.press('on_half')[0] == (0, 0)
+def test_not_turned_it_focuses_where_the_point_is():
+    c = Returning(); c.lock(at=(322, 241)); c.let_go(); assert c.drawn() == [ASK, END_IT] and c.asked_at == (0, 0) and c.at_home()
+def test_with_af_l_on_it_stands_there_and_nothing_focuses():
+    c = Returning(); c.lock(); c.put(AF_L, 2); c.let_go(); assert c.drawn() == [] and c.at_subject(); assert c.full() == (6, 4) and c.at_home()
+def test_a_face_and_continuous_af_never_move_it():
+    c = Returning(f=(FACES, 1)); assert c.press('on_button')[1] == []; c.let_go(); assert c.drawn() == [] and c.at_home()
+    c = Returning(); c.put(FOCUS_MODE, 5); c.settings(); assert c.press('on_button')[1] == []; c.let_go(); assert c.drawn() == [] and c.even()
+def test_the_colours_of_where_it_stands():
+    """Orange until ours has focused, green while it is held, white at rest; orange and green at his half press."""
+    c = Returning(); c.lock(); c.let_go(); assert c.until(MARK + 1); side = lambda: c.get(SIDE, 'I') >> 8 & 3; assert side() == 2 and c.event(MARK + 1) == [ASK]
+    c.tick(); assert side() == 2; c.asks_half(); c.ours_done(); assert c.tick(50)[0] == 1 and side() == 0
+    c.drawn(); assert side() == 1; c.put(HALF, 1); c.put(ANSWERED, 0x2000, 'I'); assert c.tick()[0] == 1 and side() == 2; c.put(ANSWERED, 1, 'I'); c.put(STATUS, 2); assert c.tick()[0] == 1 and side() == 0
+
+def measured(c, off, depth=10, searching=0):
+    c.call('colour_measured', off & 0xffffffff, depth, searching); return c.call('square_orange')
+NONE = -2 ** 31
+def test_af_c_orange_over_two_depths_twice_and_green_under_about_one():
+    c = Camera()
+    assert measured(c, 3) == 0 and measured(c, 21) == 0 and measured(c, 3) == 0                        # one far one alone
+    assert measured(c, -21) == 0 and measured(c, 25) == 1                                             # twice
+    assert measured(c, 15) == 1 and measured(c, -13) == 1 and measured(c, 12) == 0                    # between the two it stays
+    assert measured(c, 15) == 0 and measured(c, 20) == 0
+def test_af_c_a_search_is_orange_until_something_is_in_focus():
+    c = Camera(); assert measured(c, 0) == 0 and measured(c, NONE) == 0 and measured(c, NONE, searching=1) == 1 and measured(c, NONE) == 1 and measured(c, 15) == 1 and measured(c, 0) == 0
+    assert measured(c, 30) == 0 and measured(c, NONE) == 0 and measured(c, 30) == 1 and measured(c, NONE) == 1
+def test_af_c_a_new_press_waits_for_its_focus():
+    c = Camera(); assert measured(c, 0) == 0
+    c.put(PRESSED_AT, c.get(PRESSED_AT, 'I') + 2, 'I'); assert c.call('square_orange') == 1 and measured(c, NONE) == 1 and measured(c, 1) == 0

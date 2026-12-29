@@ -45,6 +45,7 @@ Not in flash: date and time, and the 16-byte head of the settings (registers `0x
 | `afmode/` | nine bytes, C's own AF mode | record +0x7d4 (settings +0x6e0) |
 | `menu/` | one byte, choice of tracking. Its second byte (+0xd01) stays 0 in flash [E] | record +0xdf4 (settings +0xd00) |
 | `menu/`, long file | one byte, ULTRATRACK (AF-S) chosen: 1 | record +0xdf6 (settings +0xd02) |
+| `menu/page.S`, long file | one byte, AF-S ON RELEASE: 0, 2 or 4. `store/try_store.py release` | settings +0xd03 |
 | `arm/` | nothing. Reads the choice; state in RAM `0x1aa9100` | - |
 
 - Same keys, original against ours: the main record differs at settings +0x133 (ALL now belongs to S only, as meant), +0x6e0, +0x6e3, +0x6e6 and +0xd00, nowhere else [E].

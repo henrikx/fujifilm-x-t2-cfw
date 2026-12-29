@@ -340,10 +340,44 @@ def grows_again(s):
     for _ in range(3): nearer(s, then=then)
 SIZE = 8 + 64 + 1 + 96 + 5                                       # word of struct shared: the subject's size, 1/4096
 
+def colours(s):
+    """The colour of the box each time the ui draws ours (long file only): how often it changes while it is up, and how short each colour was seen. Returns the function that tells it."""
+    import files
+    at = None if STOCK else files.symbols('square').get('hook_frame') and files.symbols('square')['hook_square']
+    if not at:
+        return lambda: None
+    drawn, shot = [], set()                                     # (ms, colour); colours that have their picture
+    def seen(core):
+        if s.c.reg(core, 'r0') != 0 and s.c.read(s.sym['one_box'], 1)[0] == 1:
+            word = s.c.word(s.sym['square_side'])
+            drawn.append((s.c.ms, 'white' if word >> 8 & 1 else 'orange' if word >> 9 & 1 else 'green'))
+            if len(drawn) > 6 and len({c for _, c in drawn[-6:]}) == 1 and drawn[-1][1] not in shot:     # on the screen by now
+                shot.add(drawn[-1][1])
+                s.c.screenshot(f'colour-afc-{drawn[-1][1]}')
+    s.stops[at] = seen
+    def tell():
+        runs, total = [], {}                                    # [colour, from, to, whether it ended in another one], a box up without a gap
+        for ms, colour in drawn:
+            total[colour] = total.get(colour, 0) + 1
+            if runs and ms - runs[-1][2] < 300:
+                if runs[-1][0] == colour:
+                    runs[-1][2] = ms
+                    continue
+                runs[-1][2], runs[-1][3] = ms, True
+            runs.append([colour, ms, ms, False])
+        shortest = {}
+        for colour, a, b, changed in runs:
+            if changed:
+                shortest[colour] = min(shortest.get(colour, 1e9), b - a)
+        s.say('COLOUR RUNS (colour, at, ms)', [(c, round(a - s.zero), round(b - a)) for c, a, b, _ in runs])
+        s.say(f'COLOURS drawn {total}, {sum(r[3] for r in runs)} changes, shortest before a change in ms {({k: round(v) for k, v in shortest.items()})}')
+    return tell
+
 if __name__ == '__main__':
     o.watch.choose_tracking = getattr(globals()[scene], 'before', o.watch.choose_tracking)
     s = Guide()
     s.zero = s.c.ms
+    tell = colours(s)
     try:
         globals()[scene](s)
     except SystemExit:
@@ -351,6 +385,7 @@ if __name__ == '__main__':
     except Exception as e:
         s.bad('THE EMULATOR STOPS:', str(e)[:300])
     if s.c.b.failure() not in (None, 'null'): s.bad('failure', str(s.c.b.failure())[:200])
+    tell()
     print(*s.steps, sep='\n')
     print(f'{build} {scene}: {"WRONG " + str(len(s.wrong)) if s.wrong else "good"}, {s.presses} presses', s.count)
     sys.exit(bool(s.wrong))

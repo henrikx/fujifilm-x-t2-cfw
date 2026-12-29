@@ -25,6 +25,7 @@ SINGLE, ZONE, WIDE, OWN, ALL = 2, 3, 0, 9, 7
 STOCK = [SINGLE, ZONE, WIDE, ALL]
 WITH_OWN = [SINGLE, ZONE, WIDE, OWN, ALL]
 ENDED = 0xbbc924                                        # a menu left: r0 0 keeps the settings in use, 1 takes the confirmed ones back
+IN_S = STOCK                      # the list with the switch at S; all/try_all.py: WITH_OWN in the long file, where UltraTrack is in AF-S too
 NAMES = {SINGLE: 'SINGLE POINT', ZONE: 'ZONE', WIDE: 'WIDE/TRACKING', OWN: 'ULTRATRACK', ALL: 'ALL'}
 
 class Together:
@@ -135,7 +136,7 @@ def function_button(t):
     t.keys('up down down'); t.check('button: on SINGLE POINT, round the end', 1, c_single, WITH_OWN, SINGLE)
     t.keys('menu'); t.check('button: SINGLE POINT confirmed', 1, c_single)
     t.keys('up up up'); t.keys('menu'); t.check('button: ULTRATRACK confirmed from the other side', 1, c_wide)
-    t.turn('S'); t.keys('up'); t.check('S, button: list opened', 1, s_wide, STOCK, WIDE, '15-S-button-list')
+    t.turn('S'); t.keys('up'); t.check('S, button: list opened', 1, s_wide, IN_S, WIDE, '15-S-button-list')
     t.turn('C'); t.check('button: turned to C with the list open', 1, c_wide, WITH_OWN, OWN)
     t.turn('S'); t.keys('menu'); t.check('S, button: WIDE/TRACKING confirmed', 1, s_wide)
     t.turn('C'); t.keys('up up'); t.keys('menu'); t.check('button: WIDE/TRACKING confirmed', 0, c_wide)
@@ -161,7 +162,7 @@ def q_menu(t):
     t.check(f'Q: WIDE/TRACKING, BACK, which {"confirms" if confirms else "does not confirm"} {t.ended}', int(not confirms), c_wide)
     t.keys('q'); t.dial(int(confirms)); t.keys('menu'); t.check('Q: ULTRATRACK confirmed', 1, c_wide)
     t.turn('S'); t.keys('q'); t.check('S, Q: opened', 1, s_wide, None, WIDE, '18-S-Q')
-    t.dial(1); t.check('S, Q: dial goes from WIDE/TRACKING to ALL', 1, None, None, ALL)
+    t.dial(1); t.check('S, Q: dial goes on from WIDE/TRACKING', 1, None, None, IN_S[IN_S.index(WIDE) + 1])
     t.dial(-1); t.check('S, Q: dial back', 1, s_wide, None, WIDE)
     t.turn('C'); t.check('Q: turned to C while open', 1, c_wide)
     t.keys('menu'); t.check('Q: closed', 1, c_wide)
@@ -189,12 +190,12 @@ def main(others):
     t = Together(others)
     s_wide, c_wide, c_zone = 1, 5, 7
     t.keys('menu left down right down')
-    t.keys('right'); t.check('S, list opened', 1, 2, STOCK, SINGLE, '01-S-list')
-    for value in (ZONE, WIDE, ALL):
-        t.keys('down'); t.check('S, down', 1, None, STOCK, value)
-    t.keys('down'); t.check('S, down once more', 1, None, STOCK, SINGLE)
+    t.keys('right'); t.check('S, list opened', 1, 2, IN_S, SINGLE, '01-S-list')
+    for value in IN_S[1:]:
+        t.keys('down'); t.check('S, down', 1, None, IN_S, value)
+    t.keys('down'); t.check('S, down once more', 1, None, IN_S, SINGLE)
     t.keys('up'); t.keys('menu'); t.check('S, ALL confirmed (fault 2)', 1)
-    t.keys('right up'); t.keys('menu'); t.check('S, WIDE/TRACKING confirmed', 1, s_wide)
+    t.keys('right' + ' up' * (len(IN_S) - 1 - IN_S.index(WIDE))); t.keys('menu'); t.check('S, WIDE/TRACKING confirmed', 1, s_wide)
 
     t.turn('C'); t.keys('right'); t.check('C, list opened', 1, None, WITH_OWN, None, '02-C-list')
     if t.list()[1] == SINGLE:                           # with afmode/ C has a mode of its own by now
@@ -216,10 +217,10 @@ def main(others):
     t.keys('right down down down'); t.keys('menu'); t.check('C, ALL confirmed', 1)
     t.keys('right up'); t.keys('menu'); t.check('C, ULTRATRACK confirmed', 1, c_wide)
 
-    t.turn('S'); t.keys('right'); t.check('S, list opened', 1, s_wide, STOCK, WIDE)
+    t.turn('S'); t.keys('right'); t.check('S, list opened', 1, s_wide, IN_S, WIDE)
     t.keys('up down'); t.keys('menu'); t.check('S, WIDE/TRACKING confirmed (fault 1)', 1, s_wide)
     t.turn('C'); t.keys('right'); t.check('C, list opened', 1, c_wide, WITH_OWN, OWN)
-    t.turn('S'); t.check('turned to S with the list open', 1, s_wide, STOCK, WIDE, '07-turned-to-S')
+    t.turn('S'); t.check('turned to S with the list open', 1, s_wide, IN_S, WIDE, '07-turned-to-S')
     t.turn('C'); t.check('turned to C with the list open', 1, c_wide, WITH_OWN, OWN, '08-turned-to-C')
     t.turn('M'); t.check('turned to M with the list open, which closes it', 1, 0, picture='09-turned-to-M')
     t.turn('C'); t.keys('up'); t.check('C again, back on the line AF MODE', 1, c_wide)     # in M the line is grey and the cursor went on to the next one

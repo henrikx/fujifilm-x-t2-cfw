@@ -33,6 +33,7 @@ class Single:
         os.environ['ALL_BUILT'] = os.path.join(HERE, '..', '..', build if '/' in build else 'work/all-' + build)
         import files, try_card
         s.start = try_card.Start(files.read('ffboot.bin')); s.c = c = s.start.c; s.sym = files.symbols('follower')
+        s.values = files.symbols('page')['HIGHEST'] + 1          # of AF-S ON RELEASE: over 4 with FOCUS + RETURN, over 2 with MOVE + FOCUS (menu/page.S)
         s.switch(focus)
         s.world = np.stack([clouds(k) for k in range(3)], 2)
         y, x = np.mgrid[-45:45, -45:45]
@@ -167,6 +168,61 @@ def af_s_menu(s):
     if s.c.read(CHOSEN[0], 1)[0] or s.c.word(0x119f2bc, 'B') != 2: s.bad('single point not chosen')
     plain('single point chosen')
 
+RELEASE, ON_SCREEN = (0x119357f, 0x1194ca3, 0x122134f), 0x11802c0         # AF-S ON RELEASE: 0 and anything unknown MOVE POINT, 2 MOVE + FOCUS, 4 FOCUS + RETURN
+ORDER = 0, 2, 4
+def af_s_page(s):
+    """The page ULTRATRACK under AF/MF SETTING: each value chosen with OK, BACK keeps the one before, out of it with every button; the other pages are as ever. Pictures: single-page-*.png."""
+    kept = lambda: [s.c.read(a, 1)[0] for a in RELEASE]
+    others = lambda: s.c.read(RELEASE[1] - 0xd03, 0xd03) + s.c.read(RELEASE[1] + 1, 0xa00)
+    AF_MF, USER = 0xecdd44, 0xea756c
+    order = [v for v in ORDER if v < s.values]
+    def where():
+        node = s.c.word(ON_SCREEN); above = s.c.word(node + 12)
+        return {AF_MF: 'tab', USER: 'user setting'}.get(node) or {AF_MF: 'page'}.get(above) or ('values' if above and s.c.word(above + 12) == AF_MF else hex(node))
+    def at(want):
+        if where() != want: s.bad('not', want, 'but', where())
+    def leaf(to):
+        """From the page into the values, and the cursor to that one."""
+        now = kept()[0]; keys(s, 'right'); at('values'); n = order.index(to) - order.index(now if now in order else 0); keys(s, ('down ' if n > 0 else 'up ') * abs(n))
+    def half(): s.c.half_press(); s.go(300); s.c.half_press(False)
+    def page(first=False):
+        """The menu again, which opens where it was left: after a page, not after a list, in its first row, as with the firmware's own."""
+        keys(s, 'menu', 2500); s.say('the menu opens at', where())
+        if where() == 'values': keys(s, 'back', 2500); s.say('and BACK', where())
+        if where() == 'tab': keys(s, 'down ' * 16 * first + 'right')
+        at('page')
+    if kept() != [0, 0, 0]: s.bad('not MOVE POINT at first', kept())
+    keys(s, 'menu left down right ' + 'down ' * 16); at('tab'); s.go(500); s.c.screenshot('single-page-tab')
+    keys(s, 'right'); at('page'); s.go(500); before = others()
+    for v in (*order, *order[::-1], *order[1:], order[1]):
+        s.c.screenshot(f'single-page-{kept()[0]}'); leaf(v); s.go(1500); s.c.screenshot(f'single-page-list-{v}'); keys(s, 'menu', 2500); at('page')
+        s.say('chosen', v, kept())
+        if kept() != [v] * 3: s.bad('not kept', kept())
+    if len({open(os.path.join(camera.OUT, f'single-page-{v}.png'), 'rb').read() for v in order}) != len(order): s.bad('the row does not show each value')
+    was = kept(); leaf(order[-1]); keys(s, 'back', 2500); s.say('BACK', kept(), where())
+    if kept() != was or was == [order[-1]] * 3: s.bad('BACK changed it', kept())
+    at('page'); keys(s, 'back', 2500); at('tab')
+    if others() != before: s.bad('other settings changed', [hex(i) for i, (a, b) in enumerate(zip(before, others())) if a != b][:20])
+    for a in RELEASE: s.c.write(a, [0])
+    ways = {'half': half, 'play': lambda: keys(s, 'play'), 'menu': lambda: keys(s, 'menu'), 'AF-L': lambda: (s.buttons('L'), s.go(300), s.buttons('')), 'switch': lambda: (s.switch('C'), s.go(1500), s.switch('S')),
+            'q': lambda: keys(s, 'q'), 'back': lambda: keys(s, 'back back back back')}
+    camera.KEYS['q'] = 14332
+    top = False
+    for out in ways:
+        for deep in 1, 0:
+            half(); s.go(3000); page(top)
+            if deep: leaf(2)
+            ways[out](); s.go(3000); top = where() == 'page'; state = s.c.word(0x1218a70, 'B'); s.say('out with', out, 'of the', ('page', 'values')[deep], kept(), 'state', state); s.c.screenshot(f'single-page-out-{out}-{deep}')
+            if state != (4 if out == 'play' else 3): s.bad('state', state)
+            half(); s.go(3000); n = s.count['requests']
+            for _ in range(3): half(); s.go(2500)
+            if s.count['requests'] == n: return s.bad('the camera takes no press any more')
+            if len(set(kept())) != 1: s.bad('the three copies differ', kept())
+            for a in RELEASE: s.c.write(a, [0])
+    s.c.half_press(); s.go(300); s.c.half_press(False); s.go(3500)
+    s.press(asks=None); s.buttons(''); s.go(1500); s.round(450, 155)
+    page(top); keys(s, 'back', 2500); at('tab'); keys(s, 'left down down down down right right', 1200); at('user setting'); s.c.screenshot('single-page-user-setting')
+
 def af_s_names(s):
     """The name wherever the chosen mode is shown: pictures only (single-name-*.png)."""
     shot = lambda n: s.c.screenshot('single-name-' + n)
@@ -229,11 +285,41 @@ def af_s_af_on_fails(s):
     s.press('BS'); s.turn(*PLACES[1]); s.go(200); s.still(); s.let_go(s.nearest())
 
 def af_s_af_l(s):
-    """AF-L takes the lock over from the half press, twice; the point moves only when it is let go too. Then AF-L alone: nothing of ours."""
-    for at in PLACES[:2]:
-        s.press(); s.turn(400, 200, 500); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(300); s.turn(*at); s.go(200); s.still(); s.let_go(s.nearest())
-    s.press('L', asks=0); s.turn(320, 240); s.go(200); s.still(None); s.let_go(None)
-    s.round(320, 240)
+    """AF-L pressed in the lock, with the half press and AF-ON, and the button let go: ours ends and the point moves at once, with AF-L still on. The focus stays locked: no request, nothing to the lens. Then
+    AF-L let go: nothing more. A press while AF-L is on; AF-L alone: nothing of ours. With MOVE + FOCUS too: the point only."""
+    AF_L_ON = 0x121ac56
+    for value, at in (0, PLACES[0]), (0, PLACES[1]), (2, PLACES[0]):
+        release(s, value); s.press(); s.turn(400, 200, 500); s.buttons('SL'); s.go(300); s.turn(*at); s.go(200); s.still(); want, seen = s.nearest(), s.count.copy()
+        s.buttons('L'); s.go(1200); s.c.screenshot('single-af-l')
+        s.say(f'let go with AF-L on: point {s.point()}, recorded {s.recorded()}, follower {s.running()}, AF-L {s.c.word(AF_L_ON, "B")}, focus {s.c.word(FOCUS, "B")}', dict(s.count - seen))
+        if s.point() != want or s.recorded() != want or s.running(): s.bad('not moved, or still following')
+        if s.c.word(AF_L_ON, 'B') != 2 or s.count['requests'] != seen['requests'] or s.count['lens'] != seen['lens']: s.bad('the focus is not left alone')
+        seen = s.count.copy(); s.buttons(''); s.go(1500)
+        if s.count['requests'] != seen['requests'] or s.count['moves'] != seen['moves'] or s.point() != want or s.c.word(AF_L_ON, 'B') != 1: s.bad('something comes when AF-L is let go')
+    release(s, 0); s.round(320, 240)
+    s.press(); s.turn(*PLACES[0]); s.go(200); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(1000); n = s.count['requests']; s.buttons('SL'); s.go(600)
+    s.say('a half press with AF-L on:', s.count['requests'] - n, 'requests, follows', s.running()); s.turn(320, 240); s.go(200); want = s.nearest() if s.running() else s.point(); s.buttons('L'); s.go(1200)
+    s.say('point', s.point()); s.buttons(''); s.go(1000)
+    if s.point() != want or s.running(): s.bad('not at', want)
+    s.look(*s.place()); s.press('L', asks=0); s.turn(400, 200); s.go(200); s.still(None); s.let_go(None)
+    s.round(*PLACES[0]); s.round(320, 240)
+
+def af_s_af_l_switch(s):
+    """AF-L as a switch (AE/AF-LOCK MODE, setting 0x20, here answered with 1 wherever it is asked for): on while he holds, then let go: as in af_s_af_l, and the next press of AF-L ends the lock."""
+    AF_L_ON, n = 0x121ac56, 0
+    for at, size in (0x1467b04, 353), (0x1467ba0, 303), (0x14cabd0, 303), (0x14dbc58, 2003), (0x14dbf80, 1400), (0x14df3d0, 698), (0x14df4ac, 1224), (0x14e896c, 498), (0x14f7628, 867), (0x1501e6c, 429), (0x152b9f8, 5234):
+        for a in range(at, at + size, 4):
+            w = s.c.word(a)
+            if w >> 24 == 0xeb and (a + 8 + ((w & 0xffffff ^ 0x800000) - 0x800000) * 4) == 0xb510b8 and 0xe3a00020 in (s.c.word(a - 4 * k) for k in (1, 2, 3)): s.c.write(a, struct.pack('<I', 0xe3a00001)); n += 1
+    s.say('places', n)
+    for value, at in (0, PLACES[0]), (2, PLACES[1]):
+        release(s, value); s.press(); s.turn(400, 200, 500); s.buttons('SL'); s.go(200); s.buttons('S'); s.go(300); s.turn(*at); s.go(200); s.still(); want, seen = s.nearest(), s.count.copy()
+        if s.c.word(AF_L_ON, 'B') != 2: return s.bad('AF-L is not on')
+        s.buttons(''); s.go(1200); s.say(f'let go with AF-L on: point {s.point()}, follower {s.running()}, AF-L {s.c.word(AF_L_ON, "B")}', dict(s.count - seen))
+        if s.point() != want or s.recorded() != want or s.running() or s.c.word(AF_L_ON, 'B') != 2 or s.count['requests'] != seen['requests']: s.bad('not moved, still following, or the focus not left alone')
+        seen = s.count.copy(); s.buttons('L'); s.go(200); s.buttons(''); s.go(1500); s.say('AF-L again:', s.c.word(AF_L_ON, 'B'), dict(s.count - seen))
+        if s.count['requests'] != seen['requests'] or s.point() != want or s.c.word(AF_L_ON, 'B') != 1: s.bad('something comes when AF-L is let go')
+    release(s, 0); s.round(320, 240)
 
 def af_s_short(s):
     """Let go after 20 to 300 ms, before or just after the focus; a press that finds no focus; after each the next one works."""
@@ -352,6 +438,156 @@ def af_s_quick_more(s):
         if q.requests != [at] or at == was: s.bad('not where he moved it')
         s.let_go(at, 900); q.round(320, 240)
 
+def af_s_colours(s):
+    """The colours in AF-S, a picture of each. Gave up at the firmware's own frame, with half press and AF-ON; then our square in the lock, the subject seen and not. The emulator has an answer after some
+    ms, before anything is drawn: for the pictures of the search the camera's word for it is held as it is while searching."""
+    said = lambda what: s.say(what, f'word {s.c.word(0x22e7b78):#x}, AF-ON done {s.c.word(0x121a1d5, "B")}, status {s.c.word(0x10c7601, "B")}, follower {s.running()}, square colour bits {s.c.word(s.sym["square_side"]) >> 8 & 3}')
+    def fail(core):
+        s.count['results'] += 1; s.c.write(s.c.reg(core, 'r0'), bytes((0, 0, 2, 2)))
+    import files
+    back_button(s)
+    for what, name, at, searching in ('S', 'half', 0x22e7b78, struct.pack('<I', 0x2000)), ('B', 'af-on', 0x121a1d5, b'\1'):
+        s.look(*s.place()); s.go(300); s.stops[RESULT] = fail; t, n = s.c.ms, s.count['results']; s.buttons(what)
+        while s.c.ms - t < 1500 and s.count['results'] == n: s.go(5)
+        s.say(f'{name}: result after {s.c.ms - t:.0f} ms'); s.go(1200); said(f'{name}: gave up'); s.c.screenshot(f'colour-red-{name}')
+        if s.running(): s.bad('followed without focus')
+        hook = files.symbols('square')['hook_frame']                           # as each frame is drawn: the ui writes the word anew between two
+        s.stops[hook] = lambda core: s.c.write(at, searching)
+        for _ in range(60): s.c.write(at, searching); s.go(5)
+        said(f'{name}: searching, held so'); s.c.screenshot(f'colour-orange-{name}'); del s.stops[hook]; s.buttons(''); s.go(1500); s.c.screenshot(f'colour-let-go-{name}'); s.stops[RESULT] = s.result
+    s.press('S'); s.go(600); said('the lock'); s.still(); s.c.screenshot('colour-green')
+    world = s.world; s.world = np.full_like(world, 90); s.look(*s.at); s.go(900); said('the subject is gone'); s.c.screenshot('colour-white')
+    s.world = world; s.look(*s.at); s.go(900); said('and back'); s.buttons(''); s.go(1500)
+
+def release(s, value):
+    for a in RELEASE: s.c.write(a, [value])
+
+class Focusing(Quick):
+    """MOVE + FOCUS. ours: each half press of our own, pressed (2) and let go (1), with the time after letting go."""
+    def __init__(q, s, value=2):
+        super().__init__(s); release(s, value); q.ours, q.t = [], 0
+        def ours(address, at, number, what):
+            def seen(core):
+                if s.c.word(s.c.reg(core, 'r0') + at) == number: q.ours.append((what, round(s.c.ms - q.t)))
+            s.stops[address] = seen
+        ours(0x15c69d4, 8, 0x20a0000, 2); ours(0x15c6a30, 0, 0x20b0000, 1)
+    def let_go(q, ms=1500):
+        q.white = q.s.square()[2]; q.t = q.s.c.ms; q.ours.clear(); q.requests.clear(); q.starts.clear(); q.s.buttons(''); q.s.go(ms)
+    def rest(q, want=None, ours=None, home=None):
+        """Nothing is held or runs, both sides have that point, and what ours asked for was at it. home: the menus have that one instead (FOCUS + RETURN)."""
+        s = q.s; held = [s.c.read(a, 1)[0] for a in (0x1193f76, 0x121ac55, 0x121ac56)]; acts = [a for a, _ in q.ours]
+        s.say(f'  ours {q.ours}, focus at {q.requests}, point {s.point()}, held {held}')
+        if held != [0, 1, 1] or s.c.word(0x1cf9b48, 'B') or s.running() or acts not in ([], [2, 1]): s.bad('something is left')
+        if want is not None and (s.point() != (want if home is None else home) or s.recorded() != want): s.bad(f'the point is at {s.point()}, recorded {s.recorded()}, not {want}')
+        if ours and not acts and q.white: return s.say('  the subject was not seen')               # for so long, or not: one of the two is right
+        if ours is not None and (acts != [2, 1] * ours or q.requests != [want] * ours or q.starts): s.bad('ours not as it should be' if ours else 'ours asks')
+
+def af_s_focus(s):
+    """MOVE + FOCUS: AF-ON let go, the point moves and the camera focuses there once; also where he did not turn, and when it finds nothing. Not after a half press."""
+    back_button(s); q = Focusing(s)
+    for k, at in enumerate((*PLACES[:3], PLACES[0])):
+        s.good = True; s.press('B'); s.turn(*at); s.go(200); s.still(); want = s.nearest(); s.good = k != 2; q.let_go(); q.rest(want, 1); s.c.screenshot(f'single-focus-{k}')
+    s.good = True; s.press('B'); s.go(300); q.let_go(); q.rest(s.point(), 1)
+    s.press('S'); s.turn(320, 240); s.go(200); want = s.nearest(); q.let_go(); q.rest(want, 0)
+    s.press('B'); s.turn(*PLACES[0]); s.go(200); s.buttons('BS'); s.go(400); s.buttons('S'); s.go(400); want = s.nearest(); q.let_go(); q.rest(want, 1)       # AF-ON first, the half press held on
+    s.press('B'); s.turn(*PLACES[1]); s.go(200); n = s.count['exposures']; s.buttons('BSF'); s.go(300); s.buttons('B'); s.go(2500); want = s.nearest(); q.let_go(2000); s.say(s.count['exposures'] - n, 'exposures'); q.rest(want, 1)
+
+def af_s_focus_return(s):
+    """FOCUS + RETURN: AF-ON let go, the camera focuses at the subject and the point is seen there until a picture, AF-ON again, playback, or a focus that finds nothing. The menus' own point never moves."""
+    back_button(s); q = Focusing(s, 4); home = s.point(); moves = s.count['moves']
+    def go_there(k, good=True):
+        s.look(*s.place()); s.go(200); s.press('B', subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still(); want = s.nearest(); s.good = good; q.let_go(); s.good = True
+        if q.white and not q.ours: s.say('the subject was not seen: once more'); q.rest(home, 0, home); return go_there(k, good)
+        q.rest(want if good else home, None, home)
+        if [a for a, _ in q.ours] != [2, 1] or q.requests[:1] not in ([], [want]): s.bad('ours not as it should be', q.ours, q.requests)
+        return want
+    def asked(what, ms, at, then=2500, end=None):
+        q.requests.clear(); n = s.count['exposures']; s.buttons(what[:1]); s.go(120 if 'F' in what else ms); s.buttons(what); s.go(ms); s.buttons(''); s.go(then); s.say(f'{what}: focus at {q.requests}, {s.count["exposures"] - n} exposures, point {s.point()}, recorded {s.recorded()}')
+        if q.requests[:1] != [at] or s.recorded() != (at if end is None else end) or s.point() != home: s.bad('not', at, end)
+        if ('F' in what) != (s.count['exposures'] > n): s.bad('a picture or none')
+    for k in 0, 1, 3:
+        want = go_there(k); s.c.screenshot(f'single-return-{k}'); s.go(6000); q.rest(want, None, home)
+        asked('S', 600, want); asked('S', 600, want); asked('SF', 80, want, end=home); s.c.screenshot(f'single-return-{k}-after'); asked('S', 600, home)
+    go_there(0); s.look(*s.place()); q.requests.clear(); s.press('B', subject=False, asks=None); s.say('AF-ON again: focus at', q.requests); s.still()
+    if q.requests[:1] != [home]: s.bad('not at his own point')
+    q.let_go(); q.rest(home, None, home)
+    go_there(1, good=False); s.c.screenshot('single-return-none')
+    go_there(0); s.c.key('play'); s.go(150); s.c.key('play', False); s.go(1500); s.say('playback: recorded', s.recorded()); s.recorded() == home or s.bad('not back'); shooting(s); s.go(3000)
+    for _ in range(3): s.c.half_press(); s.go(300); s.c.half_press(False); s.go(2000)
+    q.rest(home, None, home)
+    s.look(*s.place()); s.go(200); s.press('B', subject=False, asks=None); s.turn(*PLACES[0]); s.go(200); n = s.count['exposures']; s.buttons('BSF'); s.go(300); s.buttons('B'); s.go(2500); q.let_go(2000); s.say(s.count['exposures'] - n, 'exposures under AF-ON'); q.rest(home, 0, home)
+    if s.count['moves'] != moves: s.bad('the point was moved')
+    want = go_there(0); s.lever(); s.go(600); s.say('one step of the lever: from', want, 'to', s.point(), 'recorded', s.recorded())
+    if s.point() != s.recorded() or max(abs(a - b) for a, b in zip(s.point(), want)) > 2 or s.point() == home: s.bad('the lever')
+    s.drive(6); home = s.point(); want = go_there(1); q.requests.clear(); n = s.count['exposures']; s.buttons('S'); s.go(120); s.buttons('SF'); seen = set()
+    for _ in range(20): s.go(50); seen.add(s.recorded())
+    s.buttons(''); s.go(2500); s.say(f'a burst: {s.count["exposures"] - n} exposures, focus at {q.requests}, recorded {seen} during it, then {s.recorded()}')
+    if seen != {want} or q.requests[:1] != [want] or (s.point(), s.recorded()) != (home, home) or s.count['exposures'] - n < 4: s.bad('the burst')
+
+def pressed(s, q, what, gaps):
+    for k, gap in enumerate(gaps):
+        q.recompose(k % 2, 'B'); want = s.nearest(); s.good = k % 3 != 2; q.let_go(gap); acts = [a for a, _ in q.ours]; q.requests.clear(); q.starts.clear(); s.good = True
+        s.press(what, 700, subject=False, asks=None); s.say(f'{gap} ms: ours was {acts}, is {q.ours}; focus at {q.requests}, followed from {q.starts}')
+        if len(q.ours) % 2: s.bad('ours is still pressed')
+        if want not in q.starts[-1:]:
+            if acts: s.bad('his press is lost')
+            s.say('  the press is dropped'); s.buttons(''); s.go(400); s.press(what, 700, subject=False, asks=None)
+            if q.starts[-1:] != [want]: s.bad('no lock at the subject', q.starts)
+        s.still(); s.turn(*PLACES[2], 500); s.go(200); s.still(); want = s.nearest(); q.let_go(1500); q.rest(want, what == 'B')
+
+GAPS = 40, 120, 180, 220, 250, 280, 310, 340, 380, 430, 500, 600
+def af_s_focus_half(s):
+    """A half press before, during and after our focus: his comes first, focuses at the subject and is followed from there."""
+    back_button(s); pressed(s, Focusing(s), 'S', GAPS)
+
+def af_s_focus_on(s):
+    """The same with AF-ON again."""
+    back_button(s); pressed(s, Focusing(s), 'B', GAPS)
+
+def af_s_focus_full(s):
+    """The full press before, during and after our focus: a picture each time, with priority on RELEASE or FOCUS. Not within 170 ms after AF-ON: there the original drops it itself."""
+    back_button(s); q = Focusing(s)
+    for k, gap in enumerate((200, 260, 300, 340, 385, 400, 460, 530, 600)):
+        s.c.write(PRIORITY, [k & 1]); q.recompose(k % 2, 'B'); q.let_go(gap); n, t, took = s.count['exposures'], s.c.ms, None; s.buttons('SF')
+        while s.c.ms - t < 1500 and s.count['exposures'] == n: s.go(10)
+        took = round(s.c.ms - t); s.go(200); s.buttons('S'); s.go(300); s.buttons(''); s.go(2500)
+        s.say(f'{gap} ms: ours {q.ours}, the picture after {took} ms, focus at {q.requests}')
+        if s.count['exposures'] == n: s.bad('no picture')
+        q.rest(); q.round(320, 240, 'S') if s.nearest() != (0, 0) else None
+
+def during(s, things):
+    """Our focus is on, and so many ms after its press he does something else. Ours is let go, nothing is left, and the camera goes on: before on_event() playback waited for ever for an answer."""
+    back_button(s); q = Focusing(s)
+    for k, (name, does, back) in enumerate(things):
+        for wait in 5, 60, 110, 160:
+            s.go(300); q.recompose(k % 2, 'B'); q.let_go(0)
+            while not q.ours and s.c.ms - q.t < 1500: s.go(5)
+            s.go(wait); does(s); s.go(1500); s.say(f'{name}, {wait} ms after ours, state', s.c.word(0x1218a70, 'B')); q.rest()
+            if not q.ours and q.white: s.say('  the subject was not seen')
+            elif [a for a, _ in q.ours] != [2, 1]: s.bad('ours was not pressed and let go')
+            back(s); s.go(800); asked = []
+            for _ in range(4):
+                n = s.count['requests']; s.buttons('S'); s.go(600); asked.append(s.count['requests'] - n); s.buttons(''); s.go(1200)
+            s.say('then', asked)
+            if not asked[3]: return s.bad('the camera takes no press any more')
+            s.look(*s.place()); s.go(100)
+            if s.point() != (0, 0): q.round(320, 240)
+
+def key(name, wait=0): return lambda s: (s.c.key(name), s.go(150), s.c.key(name, False), s.go(wait))
+def shooting(s): s.c.half_press(); s.go(300); s.c.half_press(False); s.go(3000)
+def nothing(s): pass
+def af_s_focus_play(s):
+    """During our focus: playback and the menu."""
+    during(s, (('play', key('play'), shooting), ('menu', key('menu'), shooting)))
+def af_s_focus_switch(s):
+    """During our focus: the focus switch. Not the drive dial: once it was on movie the emulated camera takes no press, with ours or without."""
+    during(s, (('C', lambda s: s.switch('C'), lambda s: s.switch('S')), ('M', lambda s: s.switch('M'), lambda s: s.switch('S'))))
+def af_s_focus_keys(s):
+    """During our focus: AF-L, the magnified view, the four buttons, DISP."""
+    def dial(s): s.c.pin(REAR_DIAL, False); s.go(150); s.c.pin(REAR_DIAL, True)
+    def l(s): s.buttons('L'); s.go(500); s.buttons('')
+    during(s, (('rear dial', dial, lambda s: s.c.word(MAGNIFIED, 'B') and dial(s)), ('back', key('back'), nothing), ('up', key('up'), shooting), ('left', key('left'), shooting)))
+
 def shown(s, q, what='S', wait=0):
     """At rest both sides have the same point, and the next slow press focuses there."""
     s.go(wait); at = s.point()
@@ -462,18 +698,17 @@ def af_s_faces(s):
 
 MAGNIFIED, REAR_DIAL = 0x119f785, (0, 13)
 def af_s_kept(s):
-    """AF-L has taken the lock over, then playback or the menu, and AF-L let go there: the follower stops there, and back in the shooting view the point isn't moved long after."""
+    """AF-L has taken the focus over, then playback or the menu before the point has moved, and AF-L let go there: nothing runs, and back in the shooting view the point isn't moved long after."""
     for name in 'play', 'menu':
-        was = s.point(); s.press(); s.turn(400, 200, 300); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(500)
-        if not s.running(): s.bad('AF-L did not take over')
-        s.c.key(name); s.go(150); s.c.key(name, False); s.go(1500); s.buttons(''); s.go(1000)
+        was = s.point(); s.press(); s.turn(400, 200, 300); s.buttons('SL'); s.go(300); s.buttons('L'); s.go(60)
+        s.c.key(name); s.go(150); s.c.key(name, False); s.go(1500); there = s.point(); s.buttons(''); s.go(1000)
         s.say('in', name, 'follower', s.running(), 'point', s.point())
         if s.running(): s.bad('the follower goes on in', name)
         s.go(4500); s.c.half_press(); s.go(300); s.c.half_press(False); s.go(3500)
         for _ in 1, 2: s.buttons('S'); s.go(500); s.buttons(''); s.go(1500)
         s.say('back', 'follower', s.running(), 'point', s.point())
-        if s.running() or s.point() != was: s.bad('moved long after it was let go')
-        s.round(*((450, 155) if name == 'play' else (190, 325)))
+        if s.running() or s.point() != there: s.bad('moved long after it was let go')
+        s.round(*((450, 155) if s.point() != (6, 4) else (190, 325)))
 
 def af_s_magnified(s):
     """The magnified view: during a lock ours stops and the point stays; nothing of ours starts in it. That press is the last: the emulator's live view stands still after it, with Fuji's alone too."""
@@ -501,7 +736,8 @@ SCENES = {name: f for name, f in list(globals().items()) if name.startswith('af_
 def make(scene, build):
     s = Single(build)
     try:
-        SCENES[scene](s)
+        if scene.startswith('af_s_focus') and s.values <= (3 if scene == 'af_s_focus_return' else 2): s.say('left out of this build: nothing to try')
+        else: SCENES[scene](s)
     except Exception as e:
         s.bad('THE EMULATOR STOPS:', type(e).__name__, str(e)[:300])
     return s.end()

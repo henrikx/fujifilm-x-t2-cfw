@@ -94,6 +94,16 @@ One byte: `ldrb` from `0x119357c`, in `hook_start`, and kept for that press. Onl
 - **S and M:** the choice is kept for the next time in C. In S the entry is not in the list. Without `afmode/`, AF mode is shared by S and C, so Wide/Tracking confirmed in S is ULTRATRACK again in C if that was the last choice there.
 - **RESET of the shooting menu** should set the mode to single point and leave the choice [R, not tried].
 
+## A page of our own (2026-12-29)
+`menu/page.S`, only with the long file: **ULTRATRACK**, last under AF/MF SETTING, with the row **AF-S ON RELEASE**. The value is settings +0xd03 (`0x119357f` in use): 0 MOVE POINT, 2 MOVE + FOCUS, 4 FOCUS + RETURN; 1 (STAY until version 36), 3 and the rest are MOVE POINT; what each does is in `ultratrack-af-s.md`. `HIGHEST` 2 here leaves FOCUS + RETURN out, 0, with `FOCUS_AT_RELEASE` 0 in `ultratrack/follow/single.c`, MOVE + FOCUS too: a stored value that is left out is MOVE POINT. MOVE + FOCUS + SHUTTER isn't built (`handover-on-release.md`). Beside the row the names are MOVE+FOCUS and FOCUS+RET, as there is room for ten letters.
+- A list is 24 bytes: kind and property (two half words), rows on the screen, 0, the list it is in, its values, its rows. AF/MF SETTING points to tables of ours, a copy of the firmware's 16 rows and one more.
+- **The ui only draws numbers it knows.** Ours has USER SETTING's, 0x44, and property 6 as that has; others didn't open or broke at OK. The shooting menu never has that number, so three places need a hook:
+  - `0xbf6014` (`hook_list`), the list of a number;
+  - `0x13dd5ec` (`hook_shown`): the value beside a row, which the ui asks for by the property;
+  - `0x1534050` (`hook_from`): every change of what is shown passes it. BACK went out of the menu, and is turned to the tab here. **PLAY from our page hung the camera's menus until the battery is out** [E]: for 0x44 they don't ask the recording side to be ready. Out of the menu we say 0x30, as every list of AF/MF SETTING.
+- After leaving the page itself with a half press the menu opens in the first row of the tab; from a list in the row it was left at.
+- Pictures: `emulator/guide.py af_s_page` (`single-page-*.png`).
+
 ## Not checked
 In the emulator: MY MENU, STORE AF MODE BY ORIENTATION, the first node, remote control, RESET, movie (its AF mode is property 0x238, not touched), other languages (the title of the Q menu takes the width of that language's "AF MODE"), the screen for arranging the Q menu. Writing to flash, a real camera. Focus lock and real remote control: only that the switch is read with the firmware's own function.
 

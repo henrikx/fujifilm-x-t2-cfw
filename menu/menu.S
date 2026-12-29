@@ -23,6 +23,8 @@
                                            else is plain single point, so nothing changes for a camera on which nothing was chosen */
 #define SINGLE 0
 #endif
+    .equ PAGE_PROPERTY, 0x303           /* page.S: the page ULTRATRACK, with SINGLE too */
+    .equ PRE_AF, 0xc4
 
     .section .text.hooks, "ax"
 
@@ -30,6 +32,11 @@
    Moving the cursor or the dial of the Q menu already gets here, so only what it is on is noted, and only for AF-C and from a list. hook_leave makes it the choice. */
     .global hook_choose
 hook_choose:
+#if SINGLE
+    movw    ip, #PAGE_PROPERTY
+    cmp     r0, ip
+    beq     page_choose
+#endif
     movw    ip, #AF_MODE
     cmp     r0, ip
     bne     1f
@@ -157,6 +164,12 @@ hook_available:
 /* 0x1551584, what a chosen value does to the menu: (question, property, value). */
     .global hook_effect
 hook_effect:
+#if SINGLE                              /* page.S: as of any setting with a list of values. Its own number has no table of values in the firmware */
+    movw    ip, #PAGE_PROPERTY
+    cmp     r1, ip
+    moveq   r1, #PRE_AF
+    moveq   r2, #0
+#endif
     movw    ip, #AF_MODE
     cmp     r1, ip
     cmpeq   r2, #OWN
@@ -176,6 +189,11 @@ hook_effect:
 /* 0x15568d8, the value a list starts on: r3 is the property. Also asked again while the list is open. */
     .global hook_current
 hook_current:
+#if SINGLE
+    movw    ip, #PAGE_PROPERTY
+    cmp     r3, ip
+    beq     page_current
+#endif
     push    {r3, lr}
     bl      1f
     pop     {r3, lr}
@@ -281,7 +299,16 @@ hook_text:
     movteq  r0, #:upper16:text
     bxeq    lr
 #endif
-1:  push    {r3, r4, fp, lr}
+1:
+#if SINGLE                              /* r3 is the list on screen */
+    push    {r0, lr}
+    bl      page_text
+    cmp     r0, #0
+    popeq   {r0, lr}
+    addne   sp, sp, #4
+    popne   {pc}
+#endif
+    push    {r3, r4, fp, lr}
     b       text_go_on
 2:
 #if SINGLE
