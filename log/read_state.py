@@ -9,7 +9,7 @@ import re, sys
 BEGIN = b'XT2 STATE '
 LOOK = 'ms why darker ago photo_iso photo_time photo_aperture live_iso live_time live_aperture mode live flags'.split()
 REASONS = ['', 'live view was brighter than the photo to come, and has full points: they say nothing about the photo then', 'our limit in the statistics unit has no effect, or too late', 'the camera chooses the dynamic range itself (DR AUTO)',
-           'the aperture is not known', 'something was not as it has to be; off until the camera is started anew', 'live view was more than 5 stops darker than the photo', 'an ISO at which we don\'t know how the raw file is exposed',
+           'the aperture of the photo can\'t be compared with live view\'s', 'something was not as it has to be; off until the camera is started anew', 'live view was more than 5 stops darker than the photo', 'an ISO at which we don\'t know how the raw file is exposed',
            'no count for 2 s: light that changes all the time, or no exposure for the photo', 'too dark to try our limit']      # mods/highlight/highlight.h
 SHORT = ['could say', 'live view brighter', 'no effect', 'DR AUTO', 'aperture', 'fault', 'live view darker', 'ISO', 'no count', 'dark']
 RANGES = {0: 'AUTO', 1: '100', 2: '200', 3: '400'}
@@ -43,6 +43,7 @@ def record(data):
             if len(z) != 64: raise ValueError(f'{" ".join(w[:2])} has not 64 zones')
             (out['share'] if w[0] == 'SHARE' else out)[w[1] if w[0] == 'SHARE' else w[0].lower()] = z
         elif w[0] in ('REST', 'OTHER'): ring = out[w[0].lower()]
+        elif w[0] in ('TABLE', 'EFFECT'): out[w[0].lower()] = [int(x) for x in w[1:]]
         elif w[0] == 'L': ring.append(look(w[1:]))
         elif w[0] == 'SPAN': n = [number(x) for x in w[1:] if re.fullmatch(r'-?\d+|-', x)]; out['span'].append(dict(since=n[0], looks=n[1], why=n[2:12], darker=n[12:14], changes=n[14:16], modes=w[w.index('MODES') + 1:]))
         elif w[0] in ('PHOTO', 'ASKED'): out['event'].append(dict(kind=w[0], folder=int(w[1]), file=int(w[2]), files=int(w[3]), ms=int(w[4]), look=look(w[6:])))
@@ -69,6 +70,11 @@ def exposure(iso, time):
     if iso is None or not -600 < iso < 2500 or time is None or not -1200 < time < 2000: return 'not known'
     s = 2 ** (-time / 100); return f'ISO {200 * 2 ** ((iso - 600) / 100):.0f}, ' + (f'{s:.1f} s' if s > .5 else f'1/{1 / s:.0f} s')
 
+def lens(r):
+    n = r['lens']; f = lambda p: f'f/{2 ** (r["table"][p] / 2000):.1f}' if p < len(r['table']) else 'not in the list'; d = n['AVPHOTO'] - n['AVLIVE']; places = n['PHOTO'] - n['LIVE']
+    fits = not places or (0 < d <= 60 * places if places > 0 else 60 * places <= d < 0)               # as look() in mods/highlight/ours.c
+    return f'  lens: {n["PLACES"]} apertures from {f(0)} to {f(n["PLACES"] - 1)}, zoom {n["ZOOM"] + 1} of {n["ZOOMS"]}; photo {f(n["PHOTO"])}, live view {f(n["LIVE"])}: the photo gets {-d / 100:+.2f} stops from it{"" if fits else ", WHICH CAN NOT BE"}'
+
 def why(r):
     """Were there stripes at that moment, and if not, why? From the look at rest that belongs to it."""
     k = r['event'][0]['look'] if r['event'] else (r['rest'] or [None])[-1]
@@ -76,6 +82,7 @@ def why(r):
     by = k['flags'] >> 1 & 3
     if not k['flags'] & 16: return 'NO STRIPES: LIVE VIEW HIGHLIGHT ALERT is OFF, or live view was not told to show it'
     if not r['set']['RAW']: return 'stripes by what is white in the JPEG: only a JPEG was recorded'
+    if by == 3: return f'faint stripes by what is white in the JPEG: {REASONS[k["why"]] if 0 < k["why"] < len(REASONS) else "a button was held, or just let go"}'
     if k['why']:
         d = f' (live view against the photo: {stops(k["darker"])} stops, + is darker)' if k['darker'] is not None else ''
         return f'NO STRIPES: {REASONS[k["why"]] if k["why"] < len(REASONS) else "reason " + str(k["why"])}{d}'
@@ -110,6 +117,7 @@ def show(r, whole=False):
     k = e['look'] if e else (r['rest'] or [None])[-1]
     if k:
         out.append(f'  photo to come: {exposure(k["photo_iso"], k["photo_time"])}; live view: {exposure(k["live_iso"], k["live_time"])}; aperture places {k["photo_aperture"]} and {k["live_aperture"]}; seen {-k["ms"] / 1000:.1f} s before the end of the record')
+    if 'lens' in r: out.append(lens(r))
     out.append(f'  settings: DR {RANGES.get(s["DR"], s["DR"])}, {"RAW recorded" if s["RAW"] else "JPEG only"}, {AREAS.get(s["AFMODE"], "?")} (AF mode {s["AFMODE"]}); codes: mode {s["EXPMODE"]}, ISO {s["ISO"]}, AUTO ISO {s["AUTOISO"]}, compensation {s["COMP"]}, quality {s["QUALITY"]}')
     ago = lambda x: 'never' if x is None else f'{x} ms ago'
     out.append(f'  limit: the camera\'s {n["OWN"]}, ours {n["OURS"]}; last count {ago(n["COUNTED"])}, last shares {ago(n["GIVEN"])}; tests without effect {n["TRIES"]}, fault {n["FAULT"]}; stripes: rule {r["zebra"]["BY"]}, INFO {r["zebra"]["INFO"]}, VIEW {r["zebra"]["VIEW"]}')

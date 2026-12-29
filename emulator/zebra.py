@@ -6,7 +6,7 @@
 A made-up picture lies before the lens: white shapes on grey. After every look of our code the stripes on the layer are compared, point by point, with what follows from the picture that was shown
 and the texts that are there. The six buffers of live view, those of the screen and those that the histogram, the tracking and the face detection read, are compared with the picture they were given:
 nothing of ours may be in them. MENU: the alert is switched on by hand in the camera's menu. RGB: with the RGB histogram on the screen, when the camera keeps the task of our looks awake.
-RAW, RAWFINDER: IMAGE QUALITY is changed by hand in the menu; a made-up statistics unit counts full points in some zones, by the limit that stands in its register, and the stripes have to lie there and nowhere else; DYNAMIC RANGE AUTO by hand, too.
+RAWLENS: a lens's data in memory, live view stopped down and the photo not (docs/highlight-warning.md). RAW, RAWFINDER: IMAGE QUALITY is changed by hand in the menu; a made-up statistics unit counts full points in some zones, by the limit that stands in its register, and the stripes have to lie there and nowhere else; DYNAMIC RANGE AUTO by hand, too.
 HELD, HELDFINDER: with the AF-L button made AF-ON, SHUTTER AF off for AF-C and ULTRATRACK, all by hand: half press and AF-ON in AF-C and AF-S, and a series. While one is held faint stripes lie on all that is white; RAW has live view 0.06 stop brighter than the photo, too. Every line has to be good, else the script ends with 1. HELD S: only AF-S. Pictures: work/emu-out/zebra-CASE-*.png"""
 import os, re, struct, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -139,23 +139,26 @@ elif CASE == 'RGB':
     scene(lambda x, y: False); t.run(1500); look_at('nothing bright', 1500, False); check('and none laid with a new layer', layers and not any(n for _, n in layers))
     scene(white); t.run(500); look_at('bright again', 1000, True); button(); look_at('without it again', 1500, True)
 elif CASE.startswith(('RAW', 'HELD')):
+    places, slower = None, 0                                                             # RAWLENS: the lens's places of the photo and of live view
     darker, full, register = 45, {}, 4095                                     # {(colour, zone): share of its points}
     def result(core):
         """What the unit counted with the limit that stands there, one result late. Everything but the full points is at 400."""
         at, own = c.reg(core, 'r1'), c.reg(core, 'r2')
         if c.reg(core, 'r0'): return
-        if words(own + 0xd0)[0] > 8: c.write(0x1d6fa6e, struct.pack('<2h', 1572, 600))                              # the emulated exposure hunts between two values for ever, and nothing would ever be counted: said to stand still, 0.45 stop darker than the photo. Not while a press is held: AF-S with AF-ON would really go so dark
+        if words(own + 0xd0)[0] > 8: c.write(0x1d6fa6e, struct.pack('<2h', 1572 - slower, 600))                              # the emulated exposure hunts between two values for ever, and nothing would ever be counted: said to stand still, 0.45 stop darker than the photo. Not while a press is held: AF-S with AF-ON would really go so dark
         h, w = words(own + 0xd0, 2); limit = register; sums, count = [], []
         for colour, part in enumerate((8, 20, 8)):
             for z in range(64):
                 whole = h * w * part // 36; top = int(full.get((colour, z), 0) * whole); low = whole - top
                 sums.append((low * 400 if limit >= 400 else 0) + (top * 4095 if limit >= 4095 else 0)); count.append((low if limit >= 400 else 0) + (top if limit >= 4095 else 0))
         c.write(at + 0x2670, struct.pack('<384I', *sums, *count))
+        if places: c.write(0x1d6fa72, bytes([places[1]]))
     def limit_is(value):
         global register
         register = value
     def reading(core):
-        if c.word(0x1c21ac4 + 11, 'B') <= 1: c.write(0x1c21ac4 + 2, struct.pack('<h', 1544 - 572 + 600 - darker))
+        if c.word(0x1c21ac4 + 11, 'B') <= 1: c.write(0x1c21ac4 + 2, struct.pack('<h', 1544 - 572 + 600 - slower - darker))
+        if places: c.write(0x1c21ac4 + 4, bytes([places[0]])); c.write(0x1d6fa72, bytes([places[1]]))
     high_sym = files.symbols('mod-highlight')
     stops |= {0x1836ee0: result, 0xc40178: lambda core: limit_is(c.word(c.reg(core, 'r1') + 2, 'H')), high_sym['set_limit']: lambda core: limit_is(c.reg(core, 'r0')), 0x16058e8: reading}
     def raw(): return c.read(0x10cd5e0 + c.word(0x10c2fe0) * 0x1fa0 + 0xb2, 1)[0]
@@ -217,6 +220,18 @@ elif CASE.startswith(('RAW', 'HELD')):
         print(f'   {500 * k + 500} ms after it: live view', c.word(STATE, 'B'))
         if c.word(STATE, 'B') in (5, 6, 7, 8): on(0); t.run(700); lit(on); look_at('after the series, AF-ON again', 1500); everywhere('after the series')
         on(0); t.run(1500); look_at('after the series, let go', 1000)
+    elif CASE == 'RAWLENS':
+        # a lens's data as a real one leaves them (docs/highlight-warning.md): f/2 at place 1, 19 places, 1/1000 stop. Live view stopped down to place 9, the photo at f/2: 2.67 stops more light (the emulated lens says that it loses none, 0x1a0009), and a time 1.63 stops shorter: 1.04 in all
+        def lens(row): c.write(0x2c68000 + 0x1a0f80, bytes([1, 0, 19])); c.write(0x2c68000 + 0x1b2400, struct.pack('<31h', *row, *[0] * (31 - len(row))))
+        was = c.read(0x2c68000 + 0x1a0f80, 3), c.read(0x2c68000 + 0x1b2400, 62)
+        def limit(): return struct.unpack('<20I', c.read(high_sym['turns'], 80))[3]
+        old = limit(); lens([2000 + 1000 * (p - 1) // 3 for p in range(19)]); places, slower = (1, 9), 300; darker = 45 - 208; t.run(1500); look_at('live view stopped down', 3000, True); inside('live view stopped down')
+        print('   plan', struct.unpack('<8i', c.read(high_sym['plan'], 32)), 'why', c.word(high_sym['marks'] + 4))
+        check(f'limit of ours {old}, now {limit()}', abs(limit() - 4095 / 2 ** 1.09) < 40)
+        places = 1, 1; darker = 45; t.run(1500); look_at('the same aperture', 1500, True); inside('the same aperture')
+        lens([0] * 19); places = 1, 9; t.run(3000); look_at('a lens without a table', 3000, True); strength('a lens without a table', True)
+        c.half_press(); t.run(300); look_at('half pressed', 1500, True); everywhere('half pressed'); c.half_press(False); t.run(500); look_at('let go', 2500, True); strength('let go', True)
+        c.write(0x2c68000 + 0x1a0f80, was[0]); c.write(0x2c68000 + 0x1b2400, was[1])
     else:
         zones = {20, 26}; full = {(1, 20): .1, (0, 26): .3}; t.run(1000); look_at('other counts', 1500, True); inside('other counts')
         full = {}; t.run(1500); print('   counts', struct.unpack('<12I', c.read(high_sym['marks'], 48))); look_at('white, but safe', 2000, False)

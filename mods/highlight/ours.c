@@ -9,6 +9,8 @@
 #define BARRIER() __asm__ volatile("dmb sy" : : : "memory")
 #define CALL(at, back, ...) ((back (*)(__VA_ARGS__))(at))
 enum { COLOURS = FM_Highlight_COLOURS, ZONES = FM_Highlight_ZONES, WORDS = COLOURS * ZONES, PLAN_OLD = 1000, QUARTER = 4,
+       A_PLACE = 60,                                                                             /* 1/100 stop: no lens has more from one aperture to the next; a third as a rule, 45 at the first ones */
+       A_PLACE_LEAST = 10,                                                                       /* ... nor less: a table ten times too small would hide what clips. What a wide aperture loses leaves 20 at least */
        STEPS = 14, ISO_200 = 595, ISO_12800 = 1205 };                                            /* 1/100 stop: one step of live view's own exposure, which is 13 or 14; more between the limit and the result, and it is not used */
 
 /* For others in our file. The first thing in our memory: all/build.sh tells mods/zebra/ where. on_reading writes it. While nobody wishes the count it is left to grow old, and so it is when something
@@ -23,12 +25,14 @@ static uint32_t kept_points;                                    /* of a zone the
 static uint32_t rest_kept[REST / 4];                            /* of the last test: what the limit is not for */
 static int32_t live_then, live_steady;
 static int brighter_then;
-static uint32_t steady;
+static uint32_t steady, aperture_steady;
 
 static struct {                                                 /* on_reading writes it, on_result reads it */
     volatile uint32_t good;
     uint32_t own, aperture, ms;
     int32_t photo;                                              /* the exposure of the raw file, 1/100 stop; more is brighter */
+    int32_t sensitivity, shutter;                               /* these three for mods/log/ only: the last reading as it came. Where the firmware has it there are other messages most of the time */
+    uint32_t place;
 } plan;
 
 static struct {                                                 /* full = 0: on_result may write; 1: on_reading may read */
@@ -115,14 +119,16 @@ int on_result(uint32_t status, volatile uint32_t *result, const uint32_t *settin
             r.missing = count[k] < all[k / ZONES];
 
     const int32_t live = AT(int16_t, LIVE_SENSITIVITY) - AT(int16_t, LIVE_SHUTTER), apart = live - live_steady;
-    if (apart > STEPS || apart < -STEPS) {
+    const uint32_t aperture = AT(uint8_t, LIVE_APERTURE);
+    if (apart > STEPS || apart < -STEPS || aperture != aperture_steady) {
         live_steady = live;
+        aperture_steady = aperture;
         steady = 0;
     } else
         steady++;
     if (plan.good && r.ms - plan.ms < PLAN_OLD && wished()) {
         r.own = plan.own;
-        if (AT(uint8_t, LIVE_APERTURE) == plan.aperture)
+        if (aperture == plan.aperture)
             r.wanted = FM_Highlight_limit(plan.photo - live);
     }
 
@@ -168,11 +174,10 @@ int on_result(uint32_t status, volatile uint32_t *result, const uint32_t *settin
 /* ---- task 3 */
 
 /* Why nothing can be said; FM_Highlight_SAID with a new plan for the interrupt */
-static uint32_t look(const uint8_t *reading, uint32_t ms)
+static uint32_t look(uint32_t ms)
 {
-    const int16_t *const parts = (const int16_t *)(reading + READING_SENSITIVITY);              /* 0x1dadf28, what live view is told, is only the set one: 0 all the time with AUTO ISO */
-    const int32_t sensitivity = parts[0] + parts[1] + parts[2] + parts[3], shutter = *(const int16_t *)(reading + READING_SHUTTER);
-    const uint32_t range = AT(uint8_t, RANGE), other = AT(uint8_t, RANGE_OTHER), which = AT(uint32_t, SETTINGS_WHICH), aperture = reading[READING_APERTURE], live = AT(uint8_t, LIVE_APERTURE);
+    const int32_t sensitivity = plan.sensitivity, shutter = plan.shutter;
+    const uint32_t range = AT(uint8_t, RANGE), other = AT(uint8_t, RANGE_OTHER), which = AT(uint32_t, SETTINGS_WHICH), aperture = plan.place, live = AT(uint8_t, LIVE_APERTURE);
     int32_t closed = 0;
 
     plan.good = 0;
@@ -184,14 +189,11 @@ static uint32_t look(const uint8_t *reading, uint32_t ms)
     if (which > 1 || AT(uint8_t, SETTINGS + which * SETTINGS_COPY + RANGE_CHOSEN) - 1u > 2 || other == 1)     /* AUTO is 0; live view is told DR100 then */
         return FM_Highlight_RANGE;
     if (aperture != live) {                                     /* else nothing to work out: the most usual case needs no table */
-        if (aperture >= APERTURES || live >= APERTURES)
-            return FM_Highlight_APERTURE;
-        const uint32_t zoom = (uint32_t)CALL(ZOOM, int, void)();
-        if (zoom > 99)
-            return FM_Highlight_APERTURE;
-        /* Known fault: the table is in 1/1000 stop and is taken for 1/100 here (docs/highlight-warning.md). */
+        /* What the automatic exposure goes by: the lens's table with what a wide aperture loses. A place that the lens doesn't have counts as the first one, so it is found by the sign */
+        const uint32_t zoom = CALL(ZOOM, uint32_t, void)();
+        const int32_t places = (int32_t)(aperture - live);
         closed = CALL(APERTURE, int, uint32_t, uint32_t)(aperture, zoom) - CALL(APERTURE, int, uint32_t, uint32_t)(live, zoom);
-        if (closed < -1200 || closed > 1200 || (closed > 0) != (aperture > live))
+        if (places > 0 ? closed < places * A_PLACE_LEAST || closed > places * A_PLACE : closed > places * A_PLACE_LEAST || closed < places * A_PLACE)
             return FM_Highlight_APERTURE;
     }
     plan.own = CALL(LIMIT, uint32_t, uint32_t, uint32_t, uint32_t, int32_t)(AT(uint8_t, MODE), range, other, sensitivity) & 0xffff;
@@ -219,15 +221,22 @@ static void give(void)
 int on_reading(const uint8_t *reading)
 {
     const uint32_t ms = clock_ms();
+    const int real = reading && !((uint32_t)reading & 1) && reading[READING_HELD] <= 1;
 
+    if (real) {
+        const int16_t *const parts = (const int16_t *)(reading + READING_SENSITIVITY);          /* 0x1dadf28, what live view is told, is only the set one: 0 all the time with AUTO ISO */
+        plan.sensitivity = parts[0] + parts[1] + parts[2] + parts[3];
+        plan.shutter = *(const int16_t *)(reading + READING_SHUTTER);
+        plan.place = reading[READING_APERTURE];
+    }
     if (!wished()) {
         plan.good = 0;
         fresh.full = 0;
         FM_Highlight_nothing(&marks, FM_Highlight_SAID, ms);
     } else {
         uint32_t why = FM_Highlight_NO_COUNT;
-        if (reading && !((uint32_t)reading & 1) && reading[READING_HELD] <= 1)
-            why = look(reading, ms);
+        if (real)
+            why = look(ms);
         else
             plan.good = 0;
         if (turns.fault)
@@ -243,6 +252,8 @@ int on_reading(const uint8_t *reading)
             FM_Highlight_nothing(&marks, why, ms);
             if (why == FM_Highlight_RANGE || why == FM_Highlight_SENSITIVITY || why == FM_Highlight_FAULT || why == FM_Highlight_NO_EFFECT)
                 *(volatile uint32_t *)&given.ms = *(volatile uint32_t *)&given.brighter = 0;
+            if (why == FM_Highlight_APERTURE)                   /* a real exposure, but not how it compares with live view's */
+                *(volatile uint32_t *)&given.brighter = ms | 1;
         } else if (fresh.full) {
             BARRIER();
             FM_Highlight_count(&marks, (const uint32_t (*)[ZONES])fresh.count, fresh.all, fresh.brighter, fresh.ms);

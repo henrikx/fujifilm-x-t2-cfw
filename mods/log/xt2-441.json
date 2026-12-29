@@ -93,6 +93,26 @@
     }
   ],
   "functions": {
+    "APERTURE": {
+      "at": "0xd1c5c0",
+      "what": "(place in the lens's list, zoom) to the aperture value, 1/100 stop, as in mods/highlight/"
+    },
+    "TABLE": {
+      "at": "0xd1c230",
+      "what": "(place, zoom) to the lens's own number, 1/1000 stop"
+    },
+    "PLACES": {
+      "at": "0xd1bf1c",
+      "what": "how many places the lens's list has, 1 to 31"
+    },
+    "ZOOMS": {
+      "at": "0xd1d660",
+      "what": "for how many zooms, 1 to 100"
+    },
+    "ZOOM": {
+      "at": "0xd4893c",
+      "what": "which of them is now, as in mods/highlight/"
+    },
     "RECEIVE": {
       "at": "0xcefb60",
       "what": "(task, message, ms): waits for a message; what mods/zebra/ calls without this mod"
@@ -262,10 +282,6 @@
     "AF_AREA": {
       "is": "0xa5",
       "what": "byte in there: focus and AF mode in one, 1 to 4 and 9 AF-S, 5 to 8 AF-C (docs/menu.md)"
-    },
-    "READING": {
-      "is": "0x1c21ac4",
-      "what": "the reading of the automatic exposure that 0x16058e4 hands on, always the same place; +2 shutter, +4 aperture, +12 four parts of the sensitivity, as in mods/highlight/"
     },
     "FILES": {
       "is": "0x11892a4",

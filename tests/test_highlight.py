@@ -1,6 +1,6 @@
 """The highlight warning (mods/highlight/, docs/highlight-warning.md): the logic on the PC; our code with a made-up statistics unit in Unicorn, with the camera's rights.
 The whole camera: emulator/highlight.py. Needs MODS="iso highlight zebra" LONG_FILE=1 all/build.sh, or ALL_BUILT."""
-import os, random, shutil, struct, subprocess, sys
+import math, os, random, shutil, struct, subprocess, sys
 import pytest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 BUILT = os.environ.get('ALL_BUILT') or os.path.join(ROOT, 'work', 'all-highlight-zebra-long')
@@ -34,6 +34,7 @@ from unicorn.arm_const import UC_ARM_REG_C1_C0_2, UC_ARM_REG_FPEXC, UC_ARM_REG_L
 if not os.path.exists(os.path.join(BUILT, 'mod-highlight.bin')):
     pytest.skip('run MODS="iso highlight zebra" LONG_FILE=1 all/build.sh first', allow_module_level=True)
 SYM = {n: int(a, 16) for a, _, n in (l.split() for l in open(os.path.join(BUILT, 'mod-highlight.sym')))}
+DATA = 0x2c68000                                                         # the adjustments, with the lens's data behind them
 STACK, END, SETTINGS, READING, RETURN = 0x3100000, 0x3200000, 0x3000000, 0x3001000, 0xe12fff1e
 OWN = {1: 4095, 2: 2175, 3: 1215}
 HIGH, WIDE = 102, 372                                                   # as on the camera
@@ -43,7 +44,7 @@ MARKS, TURNS = '<3I', 'open age own ours delay form tries rest waited unread sin
 class Camera:
     """A unit that takes a new limit `delay` results late, and the firmware's ways with it. scene(limit) gives the counts, spoils(limit) the factor on what the limit is not for."""
     counting = True                                                     # the instructions, which takes most of the time
-    def __init__(s, delay=1, range_=1, darker=45):
+    def __init__(s, delay=1, range_=1, darker=45, lens=None):
         s.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM); uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A7)
         uc.reg_write(UC_ARM_REG_C1_C0_2, 0xf << 20); uc.reg_write(UC_ARM_REG_FPEXC, 1 << 30)
         uc.mem_map(0, 0x3400000); uc.mem_map(V['RESULTS'] & ~0xffff, 0x10000); uc.mem_map(0xfff54000, 0x1000)
@@ -53,17 +54,24 @@ class Camera:
         s.mode(V['IDLE_FIRST'] + 1); s.byte('ALERT', 1); s.byte('MENU_OPEN', 0); s.range(range_); s.auto(0); s.byte('RANGE_OTHER', 0); s.byte('LIVE_APERTURE', 7)
         s.live(600, 600); s.photo(600); s.reading(600 - (200 if range_ == 3 else 100 if range_ == 2 else 0) - darker)
         s.size(HIGH, WIDE); s.camera_writes()
+        if lens: s.lens(**lens)
         def function(name, does):
             s.put(F[name], RETURN); uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: does(*[uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]), begin=F[name], end=F[name])
         def back(value): uc.reg_write(UC_ARM_REG_R0, value & 0xffffffff)
         function('LIMIT', lambda mode, r, *_: back(OWN[r])); function('CLOCK_MS', lambda *_: back(s.ms))
         def aperture(place, zoom, *_): s.asked_for_table += 1; back(100 * place // 3)
-        function('APERTURE', aperture); function('ZOOM', lambda *_: back(0))
+        if not lens: function('APERTURE', aperture); function('ZOOM', lambda *_: back(0))
         def writes(uc, kind, at, n, value, _):
             at &= 0xffffffff
             if at >= 0xfff54000: s.wrote.append((s.n, value)); assert at == V['LIMIT_REGISTER'] and n == 4 and 0 <= value <= 4095
             else: assert SYM['STATE'] <= at < SYM['STATE_END'] or STACK - 0x800 <= at < STACK or V['RESULTS'] <= at < V['RESULTS'] + 2 * V['RESULT_BYTES'], hex(at)
         uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, writes)
+    def lens(s, table, zoom=0, places=19):
+        """The firmware's own code for the aperture, its adjustments from the update, and a lens's data as they lie behind them: 31 places for each zoom, 1/1000 stop (0xd1c230, 0xd1c268)."""
+        for name, at, skip, most in ('seg_230000.bin', 0xb51000, 0, None), ('full_inv.bin', DATA, 0xc025c, 0x40000):
+            with open(os.path.join(ROOT, 'work', name), 'rb') as f: f.seek(skip); s.uc.mem_write(at, f.read(most) if most else f.read())
+        s.put(0x1025344, DATA); s.uc.mem_write(DATA + 0x1a0f80, bytes([len(table), 0, places])); s.uc.mem_write(0x1183008, struct.pack('<h', zoom))
+        for z, row in enumerate(table): s.uc.mem_write(DATA + 0x1b2400 + 62 * z, struct.pack('<31h', *row, *[0] * (31 - len(row))))
     def put(s, at, *w): s.uc.mem_write(at, struct.pack(f'<{len(w)}I', *w))
     def word(s, at): return struct.unpack('<I', s.uc.mem_read(at, 4))[0]
     def byte(s, name, v): s.uc.mem_write(V[name], bytes([v]))
@@ -119,6 +127,7 @@ class Camera:
         if not any_ or s.ms - ms > 2000: return None
         if why: return f'RAW ?{why}'
         return ' '.join(f'{n} {"<1" if x < 100 else (x + 50) // 100}%' for n, x, k in zip('RGB', (r, g, b), range(3)) if zone[2 * k] | zone[2 * k + 1])
+    def brighter(s): return s.word(SYM['STATE'] + 392)
     def given(s):
         """What mods/zebra/ gets, at the beginning of our memory: when it was counted, 0: nothing can be said; shares of the zones, {(colour, zone): share}"""
         number, ms, *share = struct.unpack('<2I192H', s.uc.mem_read(SYM['STATE'], 392)); assert not number & 1
@@ -170,7 +179,59 @@ def test_another_aperture_in_live_view():
     c = Camera(); c.results(40); assert not c.asked_for_table
     c.reading(600 - 200 - 45, aperture=13); c.results(60)                   # the photo 2 stops more closed, and a time 2 stops longer
     assert c.asked_for_table and abs(c.turns()['ours'] - 4095 / 2 ** .5) < 3 and not c.turns()['fault']
-    c.reading(600, aperture=40); c.results(8); assert c.said() == 'RAW ?4'
+
+THIRDS = [2000 + 1000 * (p - 1) // 3 for p in range(19)]                    # f/2 at place 1, as a 35 mm f/2 (docs/highlight-warning.md)
+LONG = [x + 1000 for x in THIRDS]                                       # a zoom that is a stop darker at its long end
+def loss(stops): return next(v for a, v in ((230, 15), (260, 11), (300, 8), (330, 6), (360, 4), (400, 3), (430, 3), (460, 2), (500, 1), (9999, 0)) if stops < a)
+@pytest.mark.parametrize('table,zoom,photo,live', [([THIRDS], 0, 1, 9), ([THIRDS], 0, 9, 1), ([THIRDS], 0, 1, 2), ([THIRDS], 0, 2, 1), ([THIRDS], 0, 0, 18), ([THIRDS], 0, 18, 0), ([THIRDS, LONG], 0, 1, 9), ([THIRDS, LONG], 1, 1, 9),
+                                                   ([THIRDS, LONG], 1, 9, 4), ([THIRDS] * 3, 7, 4, 1)])
+def test_the_firmware_s_own_lens_table(table, zoom, photo, live):
+    """The unit is 1/1000 stop: 0xd1c268 makes the f-number of it. Taken for 1/100 one place was 3.3 stops, and eight were refused as nonsense, on the camera."""
+    c = Camera(lens=dict(table=table, zoom=zoom)); closed = (THIRDS[photo] - THIRDS[live]) / 10; c.byte('LIVE_APERTURE', live); c.live(600, 700); c.reading(700 - round(closed) - 100, aperture=photo)
+    c.full = {(1, 27): 900}; c.results(80); assert c.said() == 'G <1%' and c.given()[0]
+    darker = 100 - math.log2(4095 / c.turns()['ours']) * 100 + 5; assert abs(darker) <= 20, darker      # a wide aperture gives up to 0.2 stop less than its number says (0x1740 of the adjustments)
+
+def test_live_view_stopped_down_as_on_the_camera():
+    """A 35 mm f/2 and a bright lamp: the photo at place 1, live view stopped down to place 9, as on the camera, with made-up exposures. Reason 4 then, and no stripes."""
+    for time, sensitivity, shutter, darker in (850, 600, 715, 118), (950, 600, 800, 103), (800, 620, 680, 113):
+        c = Camera(lens=dict(table=[THIRDS])); c.byte('LIVE_APERTURE', 9); c.live(sensitivity, shutter); c.reading(time, aperture=1); c.full = {(1, 27): 900}; c.results(80)
+        assert c.said() == 'G <1%' and abs(c.turns()['ours'] - 4095 / 2 ** ((darker + 5) / 100)) < 25 and c.given()[0]
+
+BAD = [0] * 31, [-1] * 31, [min(x * 10, 32767) for x in THIRDS], [x // 10 for x in THIRDS], [2000] * 31
+@pytest.mark.parametrize('row,photo,live', [(row, *p) for row in BAD for p in ((1, 9), (9, 1), (2, 3), (25, 9), (9, 25), (134, 2))] + [(THIRDS[::-1], *p) for p in ((1, 9), (9, 1), (2, 3))])
+def test_a_table_without_sense(row, photo, live):
+    """No limit of ours, no share, but it is said that the photo can't be judged: faint stripes in place of the blinking (mods/zebra/), as where live view is brighter."""
+    c = Camera(lens=dict(table=[row])); c.byte('LIVE_APERTURE', live); c.reading(600, aperture=photo); c.full = {(1, 27): 900}; c.results(80)
+    assert c.said() == 'RAW ?4' and not c.given()[0] and c.ms - c.brighter() < 200 and not c.wrote
+
+def test_places_that_the_lens_does_not_have():
+    for photo, live in (25, 9), (9, 25), (134, 2), (25, 28): c = Camera(lens=dict(table=[THIRDS])); c.byte('LIVE_APERTURE', live); c.reading(600, aperture=photo); c.results(60); assert c.said() == 'RAW ?4' and not c.wrote
+
+def test_unknown_aperture_only_with_a_real_exposure():
+    """What is no exposure, a menu, DR AUTO: nothing says that there is something to judge."""
+    for what in (lambda c: c.reading(600, aperture=1, held=7), lambda c: c.reading(5000, aperture=1), lambda c: c.photo(-9786), lambda c: c.photo(11262), lambda c: c.auto(1), lambda c: c.byte('MENU_OPEN', 1)):
+        c = Camera(lens=dict(table=[[0] * 31])); c.reading(600, aperture=1); what(c); c.results(40); assert not c.brighter() and not c.given()[0]
+    c = Camera(lens=dict(table=[[0] * 31])); c.reading(600, aperture=1); c.results(40); assert c.brighter(); c.auto(1); c.results(8); assert not c.brighter()
+
+def test_a_moving_aperture_gives_no_count():
+    """The photographer turns the ring with a fixed time and ISO: the exposure of live view as we read it stays, the light does not."""
+    c = Camera(); c.results(60); n = 0
+    for place in range(8, 16):
+        c.byte('LIVE_APERTURE', place); c.reading(555, aperture=place); before = c.word(SYM['STATE'] + 4); c.results(2); after = c.word(SYM['STATE'] + 4); n += after != before
+    assert n <= 1; c.results(40); assert c.ms - c.given()[0] < 500
+
+def test_an_aperture_that_moves_between_our_limit_and_its_result():
+    """The limit was worked out for another place than the one the picture was taken with: that count is dropped."""
+    c = Camera(); c.results(60); place = 7
+    for _ in range(10):
+        while c.register() == OWN[1]: c.results(1)
+        place = 15 - place; before = c.word(SYM['STATE']); c.byte('LIVE_APERTURE', place); c.reading(555, aperture=place); c.results(4); assert c.word(SYM['STATE']) == before
+        c.results(40); assert c.ms - c.given()[0] < 500
+
+def test_what_the_log_reads_of_the_photo_s_exposure():
+    """mods/log/ can't read it at 0x1c21ac4: other messages lie there most of the time."""
+    c = Camera(); c.photo(300, 300, -10, 5); c.reading(700, aperture=1); c.run('on_reading', READING); assert struct.unpack('<2iI', c.uc.mem_read(SYM['plan'] + 20, 12)) == (595, 700, 1)
+    c.reading(1, aperture=3, held=9); c.run('on_reading', READING); assert c.word(SYM['plan'] + 24) == 700
 
 def test_what_cannot_be_said():
     c = Camera(darker=-60); c.full = {(2, 5): 400}; c.results(120); assert c.said() == 'RAW ?1'

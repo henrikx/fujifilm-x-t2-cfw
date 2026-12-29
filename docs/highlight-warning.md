@@ -2,7 +2,7 @@
 
 **[R]** read in the code, **[E]** seen in the emulated camera, **[U]** run in Unicorn, **[C]** measured on one X-T2, **[I]** inferred. Built in `mods/highlight/`. **It draws nothing itself:** the zebra stripes ([zebra.md](zebra.md)) and the log ([card-log.md](card-log.md)) use what it finds. Not in the ordinary build, it has to be named.
 
-**State:** tried on **one** X-T2 on 28 December 2026: the counts are what the code says, and the shares fit the raw file for the colour that is full first. **Known fault:** the lens's aperture table (`0x1b2400`) is in 1/1000 stop, and this code takes it for 1/100 [R]. So whenever live view has another aperture than the photo will have, as in bright light, the limit is wrong. Live view two or more places of the lens's list more closed: usually nothing is said (numbers 6 and 4 below), and Fujifilm's blinking comes in place of the stripes [C]. One place more closed: the limit is about 3 stops too low, and too much is told as full, with strong stripes. Live view more open: it counts as the brighter one (number 1), with faint stripes, or as not known when many places apart. All but the blinking is reckoned from the code [I]. A correction is being made.
+**State:** tried on **one** X-T2 on 28 December 2026: the counts are what the code says, and the shares fit the raw file for the colour that is full first. With live view stopped down in bright light it was wrong until 29 December 2026, and is corrected ("Live view stopped down" below): stripes came at a bright lamp where there had been blinking [C]. The numbers there were not compared with the raw file.
 
 ## Why
 LIVE VIEW HIGHLIGHT ALERT goes by the brightness of the finished picture, 253 of 255 and up (the limit is factory adjustment `0x259`, read in `0x156f310` [R]). That is after white balance, film simulation and tone curve, not what the raw file can hold.
@@ -15,7 +15,7 @@ Only while LIVE VIEW HIGHLIGHT ALERT is ON: for each colour and each of 8 x 8 zo
 | 1 | live view is brighter than the photo will be, and something is full in it; often right at DR200 and DR400, whose raw files are 1 and 2 stops darker | when that was (`brighter`), and the last count grows old |
 | 2 | our limit has no effect, or only after more than 6 results | at once |
 | 3 | DYNAMIC RANGE AUTO | at once |
-| 4 | the aperture of the photo or of live view isn't known, or they don't fit | grows old |
+| 4 | the apertures of the photo and of live view differ, and what the lens says of the two can't be: no difference, the wrong way round, or more than 0.6 or less than 0.1 stop a place | when that was (`brighter`), and the last count grows old |
 | 5 | something was not as it has to be: off until the camera is started anew | at once |
 | 6 | live view is more than 5 stops darker than the photo: the limit would lie in the noise | grows old |
 | 7 | the ISO is below 200 or above 12800: how those raw files are exposed is not known | at once |
@@ -27,7 +27,7 @@ No count either in a menu, playback, half press, burst or film: the last one gro
 ## How it works
 The statistics unit (`0xfff54000`) gives, for 8 x 8 zones and each colour, the sum of the points not above a limit, `0xfff54190`, **and how many they were**: white balance divides one by the other (`0x183090c`) [R], and on the camera they are counts [C]. The camera's own limit goes by DYNAMIC RANGE (`0x172bec8`): 4095, 2175, 1215 [U]. Three times a second the limit is ours for one result: 4095 / 2^(stops the raw file is brighter than live view), 0.05 stop lower. What is missing from the count is what will be full.
 
-1. **Which limit.** The exposure of live view is at `0x1d6fa6e`, `0x1d6fa70`, `0x1d6fa72`, that of the photo in the reading of the automatic exposure (`0x1c21ac4`; [iso-in-use.md](iso-in-use.md)); its sensitivity is the sum of the four parts at +0xc, also with AUTO ISO. Live view's fits the counts at every DR: from DR100 to DR400, same scene, it fell 1.00 stop and the means 1.01 [C]. The raw file of DR200 and DR400 is exposed 1 and 2 stops below what the ISO says, which goes into the limit. The aperture of live view and photo is compared through the lens's own table [R], **in the wrong unit: the known fault at the top.** **The emulated lens has no such table, so no test in the emulator could show it.** DYNAMIC RANGE as chosen: `0x10cd5e0` + 0x98 of the copy that counts, 0 AUTO, 1 to 3 DR100 to DR400 [E].
+1. **Which limit.** The exposure of live view is at `0x1d6fa6e`, `0x1d6fa70`, `0x1d6fa72`, that of the photo in the reading of the automatic exposure (`0x1c21ac4`; [iso-in-use.md](iso-in-use.md)); its sensitivity is the sum of the four parts at +0xc, also with AUTO ISO. Live view's fits the counts at every DR: from DR100 to DR400, same scene, it fell 1.00 stop and the means 1.01 [C]. The raw file of DR200 and DR400 is exposed 1 and 2 stops below what the ISO says, which goes into the limit. The apertures of live view and photo are compared by what the automatic exposure itself reckons with ("Live view stopped down" below). DYNAMIC RANGE as chosen: `0x10cd5e0` + 0x98 of the copy that counts, 0 AUTO, 1 to 3 DR100 to DR400 [E].
 2. **Who else reads this.** The white balance (`0x184d094`, to `0x1833f78`) and the photo's own exposure and white balance (`0x18567f8`, from a copy of the whole result by `0x1856c98`) [R, E]. Both get their numbers after our hook at `0x1836ee0`, which runs in the interrupt before anyone is told of the result, so both see what we hand on.
    - Our limit is set at the first of two results that nobody asks for (live view reads two of four [E]), and taken back at the next.
    - Every result of a turn, and one more, gets the last numbers made with the camera's own limit put back before anyone sees it.
@@ -49,11 +49,22 @@ A few photos of one room with a bright window and a red lamp, 35 mm f/2 lens at 
 - **Red is told too high beside burnt-out green**, 5 % for 0.3 %, and blue at about half of green, in lamps too. Not corrected here; the stripes only take what red and blue have more than green.
 - One reading said 14 % for all colours where the raw file had 3 %. Not explained and not seen again.
 
+## Live view stopped down
+**Seen [C]:** a 35 mm f/2 lens at f/2 and a bright lamp gave blinking and no stripes. The camera stops the lens down for live view in bright light: the photo's aperture was at place 1 of the lens's list, live view's at 9.
+
+**The cause was a wrong unit of ours.** The lens's table (`0x1b2400` of the adjustments, 31 signed 16 bit numbers for each zoom, filled with the lens's data) is in 1/1000 stop, not 1/100 [R]: `0xd1c268` makes f-number x 100 of it, `0xd1c2b8` divides by 10 for 1/100. So one place was 3.3 stops to us: eight were refused as nonsense, and one to three gave a limit that was 3 to 9 stops wrong.
+
+**Now** `0xd1c5c0` (place, zoom) is asked, which the automatic exposure uses throughout: the table in 1/100 stop, and what a wide aperture loses at the sensor (`0xd1c440`; f/1.4 0.33, f/2 0.15, f/2.8 0.06, f/4 0.03 stop) [R]. With the camera's numbers live view is 0.95 to 1.14 stops darker than the photo then [U]; 0.45 to 1.10 was measured with the same aperture in both [C].
+- **Refused, number 4:** see the table above. A unit that is wrong by 10 would be found, either way. A place that the lens doesn't have counts as its first one in the firmware, so the sign finds it. Then faint stripes, not blinking, and only with a real exposure of the photo.
+- **When live view's place changes, three results have to pass** before one counts, as with its exposure. How long the blades take is not known.
+
+The emulated lens has no such table. `emulator/zebra.py RAWLENS` puts one into the memory.
+
 ## Keep PREVIEW PIC. EFFECT ON
 OFF was not tried, in the emulator or on a camera. Live view may take the rule of DR400 then; for a photo at DR100 too little would be shown, by up to 2 stops [I].
 
 ## Not known, and not corrected
-- The known fault at the top.
+- Whether the shares fit the raw file with live view stopped down. The log on the card has the lens's own table to look at ([card-log.md](card-log.md)).
 - `?5` may be false: if the scene gets darker by two stops or more in the few results of the one test after the start, that is taken for a limit that reaches the exposure sums [R]. Off until the next start, nothing else.
 - PREVIEW EXP./WB IN MANUAL MODE off: live view may be brighter than the photo, then `?1`. Flash is not known to us at all: its light is not in the count.
 - ISO 100-160 and above 12800.
@@ -61,7 +72,7 @@ OFF was not tried, in the emulator or on a camera. Live view may take the rule o
 - What the zones cover in the magnified view. After how many results the real unit takes the limit: the test finds it, the number was not read out.
 
 ## Cost
-Instructions [U]: a result 5,513 at most (three times a second, less for the others), the test 23,710 (once per mode), a reading of the exposure 11,900 when there is a new count. Alert off: 82 and 72.
+Instructions [U]: a result 5,513 at most (three times a second, less for the others), the test 23,710 (once per mode), a reading of the exposure 14,600 when there is a new count and the apertures differ, 11,900 when not. Alert off: 82 and 91.
 
 ## Build and tests
 As in [zebra.md](zebra.md). `MODS="iso highlight"` counts and nobody sees it. `mods/highlight/test.c`, `tests/test_highlight.py` (a made-up unit, 1 to 3 results late, with everything the camera does in between), `emulator/highlight.py S|C|MOVIE|MENU [delay]`: the emulated unit doesn't count, so its numbers are made up by the test.

@@ -37,7 +37,7 @@ def fields(t):
 def test_the_places_in_the_memory_of_the_others():
     t, own = text_of('mods', 'highlight', 'ours.c'), text_of('mods', 'log', 'ours.c')
     plan = fields(re.search(r'static struct \{ [^\n]*\n(((?!^\}).)*)^\} plan;', t, re.S | re.M)[1]); fresh = fields(re.search(r'static struct \{ [^\n]*full = 0:[^\n]*\n(((?!^\}).)*)^\} fresh;', t, re.S | re.M)[1])
-    assert plan == (dict(good=0, own=1, aperture=2, ms=3, photo=4), 5) and 'enum { GOOD, OWN, PLAN_APERTURE, PLAN_MS, PHOTO };' in own
+    assert plan == (dict(good=0, own=1, aperture=2, ms=3, photo=4, sensitivity=5, shutter=6, place=7), 8) and 'enum { GOOD, OWN, PLAN_APERTURE, PLAN_MS, PHOTO, SENSITIVITY, SHUTTER, PLACE };' in own
     assert fresh == (dict(full=0, count=1, all=193, ms=196, brighter=197), 198) and 'COUNT = 1, ALL = COUNT + FM_Highlight_COLOURS * FM_Highlight_ZONES, COUNTED = ALL + FM_Highlight_COLOURS, BRIGHTER' in own
     assert 'struct numbers { uint32_t sum[WORDS], count[WORDS]; };' in t and re.search(r'WORDS = COLOURS \* ZONES', t)
     shared = re.search(r'^struct shared \{\n(.*?)^\};', text_of('ultratrack', 'follow', 'follow.h'), re.S | re.M)[1]
@@ -74,6 +74,7 @@ class Camera:
     def __init__(s, on=True, slow=False):
         s.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM); uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A7); uc.mem_map(0, 0x3c00000); uc.reg_write(UC_ARM_REG_CPSR, 0x13)
         uc.mem_write(SYM['CODE'], binary('mod-log'))
+        s.lens = dict(PLACES=lambda *_: 19, ZOOMS=lambda *_: 2, ZOOM=lambda *_: 1, TABLE=lambda p, z: 1667 + 1000 * p // 3 + z, APERTURE=lambda p, z: 180 + 100 * p // 3)       # what they really give: tests/test_highlight.py
         s.ms, s.calls, s.waits, s.writes, s.low, s.file, s.asked, s.error, s.slow, s.each, s.messages = 5000, [], [], [], STACK, None, [], {}, slow, None, []
         s.put(V['FILES'], TABLE); s.put(TABLE + V['NEW_FILE'], NEW); s.settings = {V['PROPERTY']: 0 if on else 1}; s.row = V['ROW_VALUE']
         s.put(V['LOADED'], 0xf7aa001e); s.switch(on); s.byte(V['STATE_LIVE'], 4)
@@ -100,6 +101,7 @@ class Camera:
         elif name == 'GET': back = s.settings[r[0]] | 0xab00
         elif name == 'SET': s.settings[r[0]] = r[1]; s.calls.append((name, *r[:3]))
         elif name == 'TICKED': back = s.row
+        elif name in s.lens: back = s.lens[name](r[0], r[1])
         elif name == 'FLUSH': s.calls.append((name, r[0], r[1]))
         else:
             s.calls.append((name, s.ms, s.name(r[1]) if name in ('OPEN_FILE', 'NEW') else r[1]))
@@ -180,6 +182,14 @@ def test_the_menu_makes_one_record_with_what_was_before_it():
     assert r['share'] == {k: list(range(1 + 64 * n, 65 + 64 * n)) for n, k in enumerate('RGB')} and r['last'] == [10 * k for k in range(64)] and r['count']['BRIGHT'] == 1 and r['set']['RAW'] == 1
     assert 'brighter than the photo' in read_state.why(r); assert [x[0] for x in c.calls] == ['FLUSH', 'OPEN_FILE', 'NEW', 'WRITE_FILE', 'CLOSE_FILE'] and c.calls[1][2] == b'A:\\XT2STATE.TXT'
     c.go(5000); assert len(c.records()) == 1 and c.text() == 'SAVE LOG TO CARD, 1 SAVED'; c.menu(); assert [x['number'] for x in c.records()] == [1, 2] and [x[0] for x in c.calls][5:] == ['FLUSH', 'OPEN_FILE', 'WRITE_FILE', 'CLOSE_FILE']; c.only_own()
+
+def test_the_photo_s_exposure_and_the_lens():
+    """The exposure as mods/highlight/ got it, whatever message lies at 0x1c21ac4 now; and the numbers by which the two apertures are compared."""
+    c = Camera(); c.uc.mem_write(HIGH['plan'] + 20, struct.pack('<2iI', 600, 850, 1)); c.uc.mem_write(V['LIVE_SHUTTER'], struct.pack('<2hB', 715, 600, 9)); r = random.Random(1); c.each = lambda: c.uc.mem_write(0x1c21ac4, r.randbytes(36))
+    c.go(3000); c.menu(); r, = c.records(); assert all((x['photo_iso'], x['photo_time'], x['photo_aperture'], x['live_aperture']) == (600, 850, 1, 9) for x in r['rest'])
+    assert r['lens'] == dict(PLACES=19, ZOOMS=2, ZOOM=1, PHOTO=1, LIVE=9, AVPHOTO=213, AVLIVE=480) and r['table'] == [1668 + 1000 * p // 3 for p in range(19)] and r['effect'] == [180 + 100 * p // 3 for p in range(19)]
+    assert 'photo f/2.0, live view f/5.0: the photo gets +2.67 stops' in read_state.show(r), read_state.show(r); c.only_own()
+    c = Camera(); c.lens |= dict(PLACES=lambda *_: 31, TABLE=lambda *_: 0, APERTURE=lambda *_: 73); c.uc.mem_write(HIGH['plan'] + 28, struct.pack('<I', 40)); c.go(1000); c.menu(); assert 'WHICH CAN NOT BE' in read_state.show(c.records()[0])
 
 def test_the_build_is_named():
     c = Camera(); c.go(100); c.put(SYM['BUILD_SUM'], 0xdeadbeef); c.menu(); assert c.records()[0]['build'] == 0xdeadbeef
@@ -322,7 +332,7 @@ def test_the_list_is_the_firmwares_and_one_row_more():
 def test_whatever_stands_in_the_memory(seed):
     """Everything it reads is noise, another one each time: it writes only its own memory, the text keeps its place and can be read."""
     r = random.Random(seed); c = Camera()
-    where = [(a, 4) for n, a in V.items() if 0x1000000 < a < 0x3000000 and n not in ('SWITCH', 'SWITCH_KEPT', 'LOADED', 'FILES', 'SETTINGS')] + [(V['SETTINGS'], 0x3f40), (V['READING'], 24), (RING, 16), (NAMES, 4000), (RING + SLOT, 16), (NAMES + SLOT, 4000), (HIGH['STATE'], 0x1800), (ZEBRA['STATE'], 0x200), (symbols('follower')['shared'], 28)]
+    where = [(a, 4) for n, a in V.items() if 0x1000000 < a < 0x3000000 and n not in ('SWITCH', 'SWITCH_KEPT', 'LOADED', 'FILES', 'SETTINGS')] + [(V['SETTINGS'], 0x3f40), (RING, 16), (NAMES, 4000), (RING + SLOT, 16), (NAMES + SLOT, 4000), (HIGH['STATE'], 0x1800), (ZEBRA['STATE'], 0x200), (symbols('follower')['shared'], 28)]
     def noise():
         for at, n in where: c.uc.mem_write(at, r.choice((r.randbytes(n), b'\xff' * n, bytes(n))))
         for at in V['SWITCH'], V['SWITCH_KEPT']: c.byte(at, 0)

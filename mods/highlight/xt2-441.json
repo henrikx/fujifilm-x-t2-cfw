@@ -7,8 +7,8 @@
   },
   "functions": {
     "LIMIT": {"at": "0x172bec8", "what": "(mode, dynamic range, automatic dynamic range, sensitivity) to the limit of the counts, from the adjustments: what 0x1716a18 puts into the register. Writes nothing"},
-    "APERTURE": {"at": "0xd1c230", "what": "(place in the lens's list, zoom) to the aperture value, signed 16 bit, 1/1000 stop, from the lens's table; ours.c takes it for 1/100, the known fault in docs/highlight-warning.md"},
-    "ZOOM": {"at": "0xd4893c", "what": "place of the zoom in the lens's list, 0 for a fixed lens"},
+    "APERTURE": {"at": "0xd1c5c0", "what": "(place in the lens's list, zoom) to the aperture value that the automatic exposure reckons with, signed 16 bit, 1/100 stop: the lens's table (0xd1c230, 1/1000 stop, rounded by 0xd1c2b8) and what a wide aperture loses (0xd1c440, up to 0.7)"},
+    "ZOOM": {"at": "0xd4893c", "what": "place of the zoom in the lens's list, 0 for a fixed lens; never one that the lens doesn't have"},
     "CLOCK_MS": {"at": "0xd19570", "what": "ms since the start"}
   },
   "values": {
@@ -29,7 +29,6 @@
     "READING_APERTURE": {"is": 4, "what": "byte: place in the lens's list, the photo's"},
     "READING_SENSITIVITY": {"is": 12, "what": "in the reading: four signed 16 bit parts, their sum is the photo's sensitivity, also with AUTO ISO. 0x1dadf28, as live view is told, is 0 then"},
     "READING_HELD": {"is": 11, "what": "byte: 1 the exposure is fixed, 0 not; anything else is no reading"},
-    "APERTURES": {"is": 31, "what": "places in the list; the same again from there on, read in 0xd1bf8c"},
     "RANGE": {"is": "0x1dadf1d", "what": "byte, dynamic range: 2 is 200, 3 is 400, else 100"},
     "RANGE_OTHER": {"is": "0x1dadf42", "what": "byte that LIMIT gets beside it. Stays 0 when DYNAMIC RANGE is AUTO; what makes it 1 is not known"},
     "SETTINGS": {"is": "0x10cd5e0", "what": "the settings of the recording side, two copies that are written by turns"},

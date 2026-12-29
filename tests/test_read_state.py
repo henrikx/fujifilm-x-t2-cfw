@@ -28,6 +28,10 @@ def test_the_sample():
 def test_other_reasons(pairs, says):
     x = changed(0, *pairs); assert says in read_state.why(x), read_state.why(x)
 
+def test_faint_stripes_are_no_missing_stripes():
+    for reason, says in (b'4', 'aperture'), (b'1', 'brighter than the photo'), (b'0', 'a button was held'):
+        x = read_state.why(changed(0, (b'LOOK -120 0 ', b'LOOK -120 ' + reason + b' '), (b' 38 4 29\r\nMORE', b' 38 4 31\r\nMORE'))); assert x.startswith('faint stripes') and says in x, x
+
 OLD = [(b' 38 4 29\r\nMORE', b' 38 4 25\r\nMORE')]                # neither rule had a place at that look
 def test_the_counts_were_not_good_when_the_shares_were_old():
     """The stripes go by the shares, not by the last count."""

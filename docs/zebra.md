@@ -2,16 +2,9 @@
 
 **[R]** read in the code, **[E]** seen in the emulated camera, **[U]** run in Unicorn, **[C]** seen or measured on one X-T2, **[I]** inferred. Built in `mods/zebra/`, together with `mods/highlight/` ([highlight-warning.md](highlight-warning.md)), which counts for it. **Not in the ordinary build: it has to be named**, see "Build".
 
-**State:** tried on **one** X-T2 on 28 December 2026. Strong and faint stripes appeared there, on the screen and in the viewfinder. What follows says what was only seen in the emulator.
+**State:** tried on **one** X-T2 on 28 December 2026. Strong and faint stripes appeared there, on the screen and in the viewfinder. What follows says what was only seen in the emulator. **In bright light**, where live view stops the lens down, Fujifilm's blinking came in place of the stripes until 29 December 2026. That was a fault of ours, and it is corrected: the stripes come there on the camera, too [C] ([highlight-warning.md](highlight-warning.md), "Live view stopped down").
 
 **Thanks to [FujiMod](https://fujimod.com):** their work first pointed us to the place where the stripes are drawn. The code is our own.
-
-> **Known fault: the stripes can be missing or wrong whenever live view has another aperture than the photo will have**, as in bright light, where live view stops the lens down. The lens's aperture table is in 1/1000 stop, and `mods/highlight/` takes it for 1/100 [R]. With RAW and RAW + JPEG:
-> - **Live view two or more places of the lens's list more closed:** usually Fujifilm's blinking in place of the stripes. Seen on the camera, with a lamp in the picture and the lens set to f/2 [C].
-> - **One place more closed:** the limit is about 3 stops too low, so strong stripes on too much, also on what the raw file still holds [I].
-> - **Live view more open:** faint stripes where strong ones could be; many places apart blinking [I].
->
-> A correction is being made. JPEG only is not affected.
 
 ## What you see
 LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SETTING). In place of its blinking there are dark, see-through stripes at 45 degrees that stand still.
@@ -20,7 +13,7 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 |---|---|
 | JPEG only | **strong:** this is white in the JPEG |
 | RAW, or RAW + JPEG | **strong:** this will be full in the raw file, by the sensor's own counts |
-| RAW, or RAW + JPEG, while a half press or AF-ON is held, and where live view is brighter than the raw file will be (often at DR200 and DR400) | **faint:** nobody can say what will be full in the raw file just now; this is white in the JPEG |
+| RAW, or RAW + JPEG, while a half press or AF-ON is held, and where live view is brighter than the raw file will be (often at DR200 and DR400) or its aperture can't be compared with the photo's | **faint:** nobody can say what will be full in the raw file just now; this is white in the JPEG |
 | RAW, or RAW + JPEG, and nothing can be said for another reason | no stripes, and **Fujifilm's own blinking**, so that silence is not taken for "safe" |
 
 - With the setting OFF there is neither, as always. If our part stays away for half a second, Fujifilm's blinking is back in full.
@@ -57,10 +50,10 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 | JPEG only, held or not | not asked | strong, by brightness: the shown picture from 253 of 255 on, not any more below 250 | off |
 | RAW, RAW + JPEG | at most 2 s old, and from after the last press | strong, in each of 8 x 8 zones as many blocks as were counted and a tenth more, the brightest first (`FM_Zebra_full`) | off |
 | RAW, RAW + JPEG, while a press is held, and after it until there is a count, at most 2 s | not asked | faint, by brightness | off |
-| RAW, RAW + JPEG | older; live view was the brighter one in the last 2 s (`brighter`) | faint, by brightness | off |
+| RAW, RAW + JPEG | older; in the last 2 s live view was the brighter one, or its aperture could not be compared with the photo's (`brighter`) | faint, by brightness | off |
 | RAW, RAW + JPEG | older, or nothing can be said | none | on |
 
-- **When nothing can be said:** DR AUTO, ISO outside 200-12800, a fault, a limit without effect: at once. No count (too dark, live view more than 5 stops darker, an aperture that isn't known or doesn't fit, light or exposure that keeps moving): when the last count is 2 s old. So a turn of a dial changes nothing.
+- **When nothing can be said:** DR AUTO, ISO outside 200-12800, a fault, a limit without effect: at once. No count (too dark, live view more than 5 stops darker, light or exposure that keeps moving): when the last count is 2 s old. So a turn of a dial changes nothing.
 - **A press is held:** `0x1cfb164` is 5 or 6 in AF-C, 7 or 8 in AF-S, 15 to 105 ms after the press. The same for half press, AF-ON and both, screen and viewfinder, with SHUTTER AF off for AF-C and with UltraTrack [E]; only read. The zones of the statistics are 8 x 8 points then and nothing can be counted.
 - **A photo or a series:** no stripes while live view is away, then the JPEG's, faint, until there is a count [U]. After a menu or playback the alert blinks until there is a count.
 - **At the limit where live view becomes the brighter one** a count is kept for its 2 s, and a new count is taken at once, so strong stripes stay for at least 2 s. If the exposure jumps by more than one step (0.14 stop) from each few results to the next, nothing is counted: it blinks after 2 s.
@@ -109,7 +102,7 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 
 ## How it was shown
 - `mods/zebra/test.c`, `tests/test_zebra.py`: the logic, and the built code with the camera's memory rights: every point of the layer against a second reckoning, bad pointers and sizes, a layer drawn anew in the middle of a look, messages at any pace, HDMI beside the screen, random runs. It writes to its own memory and the layer, nowhere else.
-- `emulator/zebra.py SCREEN|FINDER|WIDE|FILM|MENU|RGB|RAW|RAWFINDER|HELD|HELDFINDER|SCENE`: the whole camera from the card files; each ends with the flash as it was. The emulated sensor counts nothing, so its counts are made up there.
+- `emulator/zebra.py SCREEN|FINDER|WIDE|FILM|MENU|RGB|RAW|RAWFINDER|RAWLENS|HELD|HELDFINDER|SCENE`: the whole camera from the card files; each ends with the flash as it was. The emulated sensor counts nothing, so its counts are made up there.
 - The emulator's exposure hunts between two values for ever, so white and stripes come and go in idle there. Half pressed it stands still, and so do the stripes.
 
 ## Not proven

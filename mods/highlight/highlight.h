@@ -31,7 +31,7 @@ enum {
     FM_Highlight_BRIGHTER,          /* live view is brighter than the photo, and has full points */
     FM_Highlight_NO_EFFECT,         /* our limit does nothing, or too late */
     FM_Highlight_RANGE,             /* the camera chooses the dynamic range itself */
-    FM_Highlight_APERTURE,          /* the aperture is not known */
+    FM_Highlight_APERTURE,          /* the aperture of the photo can't be compared with live view's */
     FM_Highlight_FAULT,             /* something was not as it has to be */
     FM_Highlight_DARKER,            /* live view is more than FM_Highlight_DARKEST darker than the photo */
     FM_Highlight_SENSITIVITY,       /* one at which we don't know how the raw file is exposed */
@@ -123,7 +123,7 @@ struct FM_Highlight_Given {
     uint32_t number;                /* odd while it is written; a reader takes what has the same even number before and after */
     uint32_t ms;                    /* when it was counted; 0: nothing can be said */
     uint16_t share[FM_Highlight_COLOURS][FM_Highlight_ZONES];
-    uint32_t brighter;              /* when it was seen last that live view is brighter than the photo, and has full points (FM_Highlight_BRIGHTER); 0: not, or nothing can be said. One word, it needs no number */
+    uint32_t brighter;              /* when it was seen last that live view is brighter than the photo, and has full points (FM_Highlight_BRIGHTER), or that its aperture can't be compared (FM_Highlight_APERTURE): the raw file can't be judged; 0: not, or nothing can be said. One word, it needs no number */
 };
 void FM_Highlight_shares(uint16_t share[FM_Highlight_COLOURS][FM_Highlight_ZONES], const struct FM_Highlight_Full *f, const uint32_t count[FM_Highlight_COLOURS][FM_Highlight_ZONES], const uint32_t all[FM_Highlight_COLOURS]);
 #endif

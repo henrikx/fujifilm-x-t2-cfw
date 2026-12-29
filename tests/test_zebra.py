@@ -61,6 +61,8 @@ class Camera:
         s.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM); uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A7)
         uc.mem_map(0, 0x3c00000); uc.mem_map(V['PICTURES'] & ~0xffff, 0xb00000); uc.reg_write(UC_ARM_REG_CPSR, 0x13)
         uc.mem_write(SYM['CODE'], open(os.path.join(BUILT, 'mod-zebra.bin'), 'rb').read())
+        if os.path.exists(os.path.join(BUILT, 'mod-log.bin')):              # it waits through mods/log/ then; that is off here, as before the settings are loaded
+            uc.mem_write(next(int(l.split()[0], 16) for l in open(os.path.join(BUILT, 'mod-log.sym')) if l.split()[2] == 'CODE'), open(os.path.join(BUILT, 'mod-log.bin'), 'rb').read())
         s.ms, s.paint, s.most_stack, s.shown, s.random, s.counting, s.until = 5000, 1, 0, 1, random.Random(1), False, None
         for at in F['CLOCK_MS'], RECEIVE, BLINK: s.put(at, RETURN)
         def back(v): uc.reg_write(UC_ARM_REG_R0, v & 0xffffffff)

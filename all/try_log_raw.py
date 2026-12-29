@@ -6,9 +6,8 @@ brighter than the photo to come, so none; and the photo. What the text says is c
 import json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', 'emulator')); sys.argv = [sys.argv[0], 'RAW']
 with open(os.path.join(HERE, '..', 'emulator', 'zebra.py')) as f: source = f.read()
-begin, _ = source.split("    if CASE.startswith('HELD'):\n        import af_on"); begin = begin.replace('600 - 45)', '600 - DARKER)')
-assert '600 - DARKER)' in begin
-DARKER = 45
+begin, _ = source.split("    if CASE.startswith('HELD'):\n        import af_on")
+assert '- darker)' in begin and 'darker, full, register = 45,' in begin
 __file__ = os.path.join(HERE, '..', 'emulator', 'zebra.py')
 exec(compile(begin, 'emulator/zebra.py', 'exec'))
 import camera, files

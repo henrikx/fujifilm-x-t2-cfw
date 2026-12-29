@@ -15,11 +15,11 @@ enum { EVERY = 40,              /* ms between two looks: the automatic exposure 
        AT_ONCE = 8, FAR = 64 /* files: taken in one look; more in one look are none, the firmware has set its ring back */, SILENT = 5000 /* ms */, AGAIN = 3 };
 
 /* Of the other mods: all/build.sh says where. Only read. The first two are as in mods/highlight/ours.c, by words, as they are its own (tests/test_log.py compares them) */
-extern const volatile uint32_t H_plan[5], H_fresh[198], H_kept[2][FM_Highlight_COLOURS][FM_Highlight_ZONES], Z_able_then, Z_ours, Z_want_by, Z_held_ms, U_shared[7], BUILD_SUM;
+extern const volatile uint32_t H_plan[8], H_fresh[198], H_kept[2][FM_Highlight_COLOURS][FM_Highlight_ZONES], Z_able_then, Z_ours, Z_want_by, Z_held_ms, U_shared[7], BUILD_SUM;
 extern const volatile struct FM_Highlight_Given H_given;
 extern const volatile struct FM_Highlight_Turns H_turns;
 extern const volatile struct FM_Highlight_Marks H_marks;
-enum { GOOD, OWN, PLAN_APERTURE, PLAN_MS, PHOTO };                                          /* of H_plan */
+enum { GOOD, OWN, PLAN_APERTURE, PLAN_MS, PHOTO, SENSITIVITY, SHUTTER, PLACE };                                          /* of H_plan */
 enum { COUNT = 1, ALL = COUNT + FM_Highlight_COLOURS * FM_Highlight_ZONES, COUNTED = ALL + FM_Highlight_COLOURS, BRIGHTER };      /* of H_fresh */
 
 static struct FM_CardLog all;
@@ -123,9 +123,9 @@ static void look(uint32_t ms)
     for (uint32_t n = 0; rest && !H_plan[GOOD] && n < WAIT; n++)
         BARRIER();
     const uint32_t good = H_plan[GOOD];
-    k.photo_sensitivity = AT(int16_t, READING + 12) + AT(int16_t, READING + 14) + AT(int16_t, READING + 16) + AT(int16_t, READING + 18);
-    k.photo_shutter = AT(int16_t, READING + 2);
-    k.photo_aperture = AT(uint8_t, READING + 4);
+    k.photo_sensitivity = H_plan[SENSITIVITY];                  /* as mods/highlight/ got it: the reading's own place, 0x1c21ac4, has other messages in it most of the time */
+    k.photo_shutter = H_plan[SHUTTER];
+    k.photo_aperture = H_plan[PLACE];
     k.live_sensitivity = AT(int16_t, LIVE_SENSITIVITY);
     k.live_shutter = AT(int16_t, LIVE_SHUTTER);
     k.live_aperture = AT(uint8_t, LIVE_APERTURE);
@@ -197,6 +197,24 @@ static int disturbing(void)
 
 /* ---- the text */
 
+/* The lens's list, 1/1000 stop, and what the automatic exposure makes of it, 1/100 stop, for the zoom of now: what mods/highlight/ compares two apertures with. Only read. */
+static void lens(void)
+{
+    const uint32_t places = CALL(PLACES, uint32_t, void)(), zoom = CALL(ZOOM, uint32_t, void)();
+    const struct FM_CardLog_Value values[] = {
+        { "PLACES", places }, { "ZOOMS", CALL(ZOOMS, uint32_t, void)() }, { "ZOOM", zoom }, { "PHOTO", all.last.photo_aperture }, { "LIVE", all.last.live_aperture },
+        { "AVPHOTO", CALL(APERTURE, int, uint32_t, uint32_t)(all.last.photo_aperture, zoom) }, { "AVLIVE", CALL(APERTURE, int, uint32_t, uint32_t)(all.last.live_aperture, zoom) } };
+    FM_CardLog_values(&text, "LENS", values, sizeof values / sizeof *values);
+    for (uint32_t own = 0; own < 2; own++) {
+        FM_CardLog_text(&text, own ? "EFFECT" : "TABLE");
+        for (uint32_t k = 0; k < places && k < 31; k++) {
+            FM_CardLog_text(&text, " ");
+            FM_CardLog_number(&text, CALL(own ? APERTURE : TABLE, int, uint32_t, uint32_t)(k, zoom));
+        }
+        FM_CardLog_text(&text, "\r\n");
+    }
+}
+
 static void make(uint32_t ms)
 {
     const uint32_t which = AT(uint32_t, SETTINGS_WHICH) & 1, rec = SETTINGS + which * SETTINGS_COPY;
@@ -225,6 +243,7 @@ static void make(uint32_t ms)
     VALUES("ULTRA", ultra);
     VALUES("COUNT", high);
     VALUES("ZEBRA", stripes);
+    lens();
     char *const shares = text.at;
     for (uint32_t n = 0, before = 1; n < AGAIN && ((before & 1) || H_given.number != before); n++) {        /* odd or another one: core 0 has written in between */
         text.at = shares;

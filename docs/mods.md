@@ -37,4 +37,4 @@ For `iso`, and in the same way for others:
 5. It works on a camera, on ordinary days of use.
 6. A list of what was not tried goes with it.
 
-1 to 4 before the first camera, all six before it goes elsewhere. `iso` has 1 to 4 and 6, and has just begun with 5. `highlight`, `zebra` and `log` have had one day on one camera, with a fault found there that is not corrected yet ([zebra.md](zebra.md)).
+1 to 4 before the first camera, all six before it goes elsewhere. `iso` has 1 to 4 and 6, and has just begun with 5. `highlight`, `zebra` and `log` have had two days on one camera.
