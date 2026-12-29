@@ -2,6 +2,8 @@
 
 # Xt2+
 
+**Ready to install:** download `xt2-helper.zip` from [Releases](https://github.com/henrikx/fujifilm-x-t2-cfw/releases/latest), and it makes the memory card for you.
+
 Extra features for the Fujifilm X-T2: our own additions to its firmware 4.41, and everything needed to build them into one file that starts from a memory card. The biggest of them is **UltraTrack**, a subject tracking written from scratch.
 
 <p align="center"><img src="docs/ultratrack.gif" alt="The back of an X-T2 by the sea. The camera is turned, and the green square stays on the same stone in the picture" width="480"><br><em>UltraTrack on the camera, in AF-S: focus on a stone, turn the camera, and the square stays on it.</em></p>
