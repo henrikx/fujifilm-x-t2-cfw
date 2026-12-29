@@ -2,7 +2,7 @@
 
 **[R]** read in the code, **[E]** seen in the emulated camera, **[U]** run in Unicorn, **[C]** seen or measured on one X-T2, **[I]** inferred. Built in `mods/zebra/`, together with `mods/highlight/` ([highlight-warning.md](highlight-warning.md)), which counts for it. **Not in the ordinary build: it has to be named**, see "Build".
 
-**State:** tried on **one** X-T2 on 28 December 2026. Strong and faint stripes appeared there, on the screen and in the viewfinder. What follows says what was only seen in the emulator. **In bright light**, where live view stops the lens down, Fujifilm's blinking came in place of the stripes until 29 December 2026. That was a fault of ours, and it is corrected: the stripes come there on the camera, too [C] ([highlight-warning.md](highlight-warning.md), "Live view stopped down").
+**State:** tried on **one** X-T2 on 28 December 2026. Strong and faint stripes appeared there, on the screen and in the viewfinder. What follows says what was only seen in the emulator. **In bright light**, where live view stops the lens down, Fujifilm's blinking came in place of the stripes until 29 December 2026. That was a fault of ours, and it is corrected: the stripes come there on the camera, too, and stay at f/8 [C] ([highlight-warning.md](highlight-warning.md), "Live view stopped down").
 
 **Thanks to [FujiMod](https://fujimod.com):** their work first pointed us to the place where the stripes are drawn. The code is our own.
 
@@ -56,7 +56,7 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 - **When nothing can be said:** DR AUTO, ISO outside 200-12800: at once. A fault or a limit without effect passes ([highlight-warning.md](highlight-warning.md), "When it fails"), so it is faint stripes until then. No count (too dark, live view more than 5 stops darker, light or exposure that keeps moving): when the last count is 2 s old. So a turn of a dial changes nothing.
 - **A press is held:** `0x1cfb164` is 5 or 6 in AF-C, 7 or 8 in AF-S, 15 to 105 ms after the press. The same for half press, AF-ON and both, screen and viewfinder, with SHUTTER AF off for AF-C and with UltraTrack [E]; only read. The zones of the statistics are 8 x 8 points then and nothing can be counted.
 - **A photo or a series:** no stripes while live view is away, then the JPEG's, faint, until there is a count [U]. After a menu or playback the alert blinks until there is a count.
-- **While live view changes** Fujifilm's paint flashed at each press [C]: it was let through for the 80 to 100 ms of the change, and until the next look came. **Now it stays off for at most 0.5 s after the last look at a picture**; the longest change that was measured, at a photo, is 280 ms. After that it is as without us. Only if there were stripes, or it was known that none are needed, before it: with DR AUTO it goes on blinking. At a press our stripes stay where they are, for a photo they go. After a photo or a series, however long, the 0.5 s begin when live view is back. Shown in the emulator (`emulator/zebra.py HELDFLASH`: before, the paint was in 38 to 97 of some 420 pictures, now in none) and by the tests; **not reported back from a camera yet.**
+- **While live view changes** Fujifilm's paint flashed at each press [C]: it was let through for the 80 to 100 ms of the change, and until the next look came. **Now it stays off for at most 0.5 s after the last look at a picture**; the longest change that was measured, at a photo, is 280 ms. After that it is as without us. Only if there were stripes, or it was known that none are needed, before it: with DR AUTO it goes on blinking. At a press our stripes stay where they are, for a photo they go. After a photo or a series, however long, the 0.5 s begin when live view is back. Shown in the emulator (`emulator/zebra.py HELDFLASH`: before, the paint was in 38 to 97 of some 420 pictures, now in none) and by the tests, and **on the camera the user says that it is gone (29 December 2026) [C].**
 - **At the limit where live view becomes the brighter one** a count is kept for its 2 s, and a new count is taken at once, so strong stripes stay for at least 2 s. If the exposure jumps by more than one step (0.14 stop) from each few results to the next, nothing is counted: it blinks after 2 s.
 - **Two cases with neither stripe nor blinking.** From dark to bright at DR200 or DR400, if the last count said "nothing full": up to 2 s. And one colour full alone (a red lamp at DR400, or while a press is held): the faint stripes only look at the brightness, and red alone never comes to 253.
 - From one strength or rule to the other the new stripes take the place of the old, so there always are some. To another size or shape, or to none, all are taken away first.
@@ -107,8 +107,7 @@ LIVE VIEW HIGHLIGHT ALERT has to be ON (SET UP, SCREEN SET-UP, DISPLAY CUSTOM SE
 - The emulator's exposure hunts between two values for ever, so white and stripes come and go in idle there. Half pressed it stands still, and so do the stripes.
 
 ## Not proven
-1. On a camera: that Fujifilm's paint no longer flashes at a press of AF-ON, and stripes over a long time at f/8.
-2. The times above, next to UltraTrack, in Boost.
-3. That the display mixes our cover exactly as it does Fujifilm's 86 of 255.
-4. That the live picture's brightness picks the right points in a zone.
-5. That the picture is not read while it is half filled: the edge of a stripe may then be one picture old. It harms nothing.
+1. The times above, next to UltraTrack, in Boost.
+2. That the display mixes our cover exactly as it does Fujifilm's 86 of 255.
+3. That the live picture's brightness picks the right points in a zone.
+4. That the picture is not read while it is half filled: the edge of a stripe may then be one picture old. It harms nothing.
