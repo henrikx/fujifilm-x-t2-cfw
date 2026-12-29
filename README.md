@@ -23,11 +23,11 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video, the ISO in use, the zebra stripes and the log on the card run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video, the ISO in use, the zebra stripes, the log on the card and the warning at start run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
-| 🎯 **[UltraTrack](ultratrack/docs/ultratrack.md)** | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | 🟢 works on the camera |
+| 🎯 **[UltraTrack](ultratrack/docs/ultratrack.md)** | ULTRATRACK, a new entry in the AF MODE list in AF-C: our own subject tracking, with one square on the screen and short focus searches at the sides | 🟢 works on the camera. New, and shown in the simulator only: it keeps [birds that turn, and birds in flocks](ultratrack/docs/birds.md), much better. Only in the long file, the ordinary build |
 | 📌 **[UltraTrack in AF-S](ultratrack/docs/ultratrack-af-s.md)** | focus with a half press or AF-ON, recompose, and the square stays on the subject while the focus stays locked. A half press while AF-ON is held leaves it there too. When you let go, the focus point is moved there. Only in the long file, the ordinary build; off until chosen | 🟢 on the camera, after a short try |
 | ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
 | 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
@@ -36,8 +36,9 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 | 🎬 **[Longer recording](docs/recording-limit.md)** | 4K up to 15 minutes without the battery grip, in place of 10. It was 29:59 until a user's camera overheated after about 20 minutes. **Stop at the temperature warning** | 🔵 the new limit was run in Unicorn only |
 | ✨ **[Bad pixels in video](pixels/README.md)** | the pixels that the camera's own PIXEL MAPPING has found are repaired in videos too, not only in photos. Run PIXEL MAPPING without our card. Only in the long file, the ordinary build | 🟢 on the camera, in 4K and Full HD with the lens cap on. In 4K a few weak spots were new, cause not known; high speed not tried |
 | 🔢 **[ISO in use](docs/iso-in-use.md)** | with AUTO ISO the number on the screen is the sensitivity the camera would use now, not the upper limit. Only in the long file, the ordinary build | 🟢 works on the camera. Not tried: bursts, flash, HDMI |
-| 🦓 **[Zebra stripes](docs/zebra.md)** | dark, see-through stripes on what will be blown, in place of the blinking of LIVE VIEW HIGHLIGHT ALERT. With RAW they go by [the sensor's own counts](docs/highlight-warning.md): strong where the raw file will be full, faint where only the JPEG's white is known. **Only when named in the build** | 🟡 on the camera since 28 December 2026. In bright light Fujifilm's blinking came in place of the stripes with RAW; that is corrected, and works there. Bursts and film were only tried in the emulator |
+| 🦓 **[Zebra stripes](docs/zebra.md)** | dark, see-through stripes on what will be blown, in place of the blinking of LIVE VIEW HIGHLIGHT ALERT. With RAW they go by [the sensor's own counts](docs/highlight-warning.md): strong where the raw file will be full, faint where only the JPEG's white is known. **Only when named in the build** | 🟡 on the camera since 28 December 2026. In bright light Fujifilm's blinking came in place of the stripes with RAW; that is corrected, and works there. New, and not reported back from it yet: no flash of that blinking at a press of AF-ON, and stripes over a long time at f/8. Bursts and film were only tried in the emulator |
 | 📝 **[SAVE LOG TO CARD](docs/card-log.md)** | a box in the menu, off until you tick it. Then a text file on your card gets settings, exposures and photo numbers (no serial number) for each photo, to find out why the stripes did what they did. **Look at the file before you share it.** Only when named in the build | 🟢 on the camera, after a short try |
+| 🔔 **[Warning at start](docs/start-warning.md)** | when you switch on, what is not on auto stands over the picture for four seconds, each near its dial, in yellow or red. It blocks nothing, goes at a press, and can be switched off in the menu. **Only when named in the build** | 🟢 on the camera, with two seconds. Four seconds, and red from f/9, ran in the emulator only |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
 | 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
@@ -72,7 +73,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 
 ## State
 
-**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. The repair of bad pixels in video was looked at there in films made with the lens cap on (28 December 2026): Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)). The ISO in use is on that camera since the same day, and works. So are the zebra stripes and the log, in a build of their own. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
+**Experimental.** Both builds, with the write lock and without, work on **one** X-T2 with firmware **4.41**, and have been tried on nothing else. The one without the lock is new there (27 December 2026): the choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before. The present version of the tracking works there too: the user has used it and says that it focuses much better and faster. UltraTrack in AF-S has had a short try there, and works. The repair of bad pixels in video was looked at there in films made with the lens cap on (28 December 2026): Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)). The ISO in use is on that camera since the same day, and works. So are the zebra stripes and the log, in a build of their own, and since 29 December 2026 the warning at start. Nothing else will work: the build and the start both check for exactly that version. Most results in the documents come from a simulator and an emulator, not from a camera, and say so.
 
 ## What you need
 
@@ -95,16 +96,16 @@ all/build.sh locked                     # with the write lock, for the first tri
 all/build.sh                            # without it, for normal use: work/all-long/
 ```
 
-Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, no repair of bad pixels in videos, no ISO in use, and not the newest change to the tracking ([docs/room.md](docs/room.md)). In the long file `PIXELS=0` before `all/build.sh` leaves that repair out, and `MODS=` the ISO in use (then into `work/all-plain-long/`).
+Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in `work/all-locked/` and `work/all/`. It has no UltraTrack in AF-S, no repair of bad pixels in videos, no ISO in use, and not the newest changes to the tracking ([docs/room.md](docs/room.md)). In the long file `PIXELS=0` before `all/build.sh` leaves that repair out, and `MODS=` the ISO in use (then into `work/all-plain-long/`).
 
-**With zebra stripes and the log**, neither of them in the ordinary build (what they do: [docs/zebra.md](docs/zebra.md), [docs/card-log.md](docs/card-log.md)):
+**With zebra stripes, the log and the warning at start**, none of them in the ordinary build (what they do: [docs/zebra.md](docs/zebra.md), [docs/card-log.md](docs/card-log.md), [docs/start-warning.md](docs/start-warning.md)):
 
 ```sh
-MODS="iso highlight zebra log" LONG_FILE=1 all/build.sh locked      # work/all-locked-highlight-zebra-log-long/
-MODS="iso highlight zebra log" LONG_FILE=1 all/build.sh             # work/all-highlight-zebra-log-long/
+MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh locked      # work/all-locked-highlight-zebra-log-warn-long/
+MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh             # work/all-highlight-zebra-log-warn-long/
 ```
 
-The card gets the files of that folder then. `MODS="iso highlight zebra"` is the same without the log. The helper makes the ordinary card, without them.
+The card gets the files of that folder then. `MODS="iso highlight zebra log"` is the same without the warning, `MODS="iso highlight zebra"` without the log too. The helper makes the ordinary card, without them.
 
 ### Which build
 
@@ -168,7 +169,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
 | `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
-| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use; `highlight/`, what will be full in the raw file; `zebra/`, the stripes; `log/`, the log on the card |
+| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use; `highlight/`, what will be full in the raw file; `zebra/`, the stripes; `log/`, the log on the card; `startwarn/`, the warning at start |
 | `log/` | `read_state.py`: what the log on the card says, in plain words |
 | `pixels/` | the bad pixels in videos: the code, its tests and the study |
 | `measure/`, `face-detection/`, `boot-rom/` | the measuring build and the other studies, see the top |

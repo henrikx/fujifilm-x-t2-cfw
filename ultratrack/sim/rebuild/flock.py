@@ -137,7 +137,7 @@ class World:
         s.up = rad(rng.uniform(10, 40))                                 # how high they stand
         s.scale = span / s.metres                                       # pixels a metre at that distance
         s.wind = rng.uniform(0, 4) * np.array([rng.choice((-1, 1)), 0, 0]) + rng.normal(0, .5, 3) * (1, 0, 1)
-        # the followed one crosses the picture more often than it flies at him or away
+        # the followed one crosses the picture more often than it flies towards the camera or away
         heading = rng.choice((0, np.pi)) + rng.uniform(-.7, .7)
         s.birds = [Bird(rng, kind, s.metres, length, heading, home=lambda t: np.zeros(3))]
         if kind == 'flock':

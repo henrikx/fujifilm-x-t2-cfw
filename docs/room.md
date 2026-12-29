@@ -26,7 +26,7 @@
 | `0x23b00`-`0x23d80` | `afmode/` | 640 | 542 |
 | `0x23d80`-`0x24000` | `ultratrack/square/`; its first word is written while the camera runs | 640 | 504 |
 | `0x24000`-`0x24200` | `card/starter.S`, not a byte changed | 512 | 512 |
-| `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,712: **16 free** (without the look to both sides 51,824) |
+| `0x24200`-`0x30ff8` | **the follower, `ultratrack/follow/`, one region** | 52,728 | with the subject's size, the look to both sides and the light measured by samples 52,712: **16 free** |
 | `0x30ff8`, `0x30ffc` | empty, sum of the file | 8 | 8 |
 
 With `LONG_FILE=1` the sums are at `0x3fff8`, and the follower's region ends at `0x3ec00`: 109,056 bytes. It also has UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)): follower 59,532, **49,524 free** (without the mods); `menu/` 744 bytes and up to `0x23b60` (864), so `afmode/` begins there and has 544 for its 542; `ultratrack/square/` 616 of 640; table 1,488 of 1,792, locked. Nothing else moves.
@@ -53,7 +53,7 @@ It is in the build for use.
 - **Out:** `IMPROVED_WIDE=0 all/build.sh [locked]`: WIDE/TRACKING in the menu is Fuji's untouched tracking then, and the follower 10 KB shorter.
 
 ## The longer file, `LONG_FILE=1`
-**The ordinary build since 27 December 2026: it works on the camera tried,** and starts about 0.2 s later by feel. It has 61,440 bytes more for the follower. Four things are only in this file: UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)), the repair of bad pixels in videos ([pixels/README.md](../pixels/README.md); `PIXELS=0` leaves it out), the ISO in use ([iso-in-use.md](iso-in-use.md); `MODS=` leaves it out) and the cure for a square that stays white after going to and fro (`AFTER_BLUR`, 872 bytes, [going-nearer.md](../ultratrack/docs/study/going-nearer.md); `AFTER_BLUR=0` leaves it out). Built with `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
+**The ordinary build since 27 December 2026: it works on the camera tried,** and starts about 0.2 s later by feel. It has 61,440 bytes more for the follower. Five things are only in this file: following birds that turn and flocks ([birds.md](../ultratrack/docs/birds.md)), UltraTrack in AF-S ([ultratrack-af-s.md](../ultratrack/docs/ultratrack-af-s.md)), the repair of bad pixels in videos ([pixels/README.md](../pixels/README.md); `PIXELS=0` leaves it out), the ISO in use ([iso-in-use.md](iso-in-use.md); `MODS=` leaves it out) and the cure for a square that stays white after going to and fro (`AFTER_BLUR`, 872 bytes, [going-nearer.md](../ultratrack/docs/study/going-nearer.md); `AFTER_BLUR=0` leaves it out). Built with `LONG_FILE=1 card/build.sh`, then `LONG_FILE=1 all/build.sh ...`, into `work/card-long/` and folders with `-long` behind the name.
 - 262,144 bytes is the most: the loader puts the kernel at `0x40000`. The ROM takes what the directory says, without a limit ([boot-rom.md](../boot-rom/boot-rom.md)). The starter in flash ([sd-start.md](sd-start.md)) takes 131,072 to 1,048,576 bytes, a multiple of 4.
 - One instruction of the starter differs, the low half of the sum's address (`0x24030`). `ffsys.bin` is the same file: it holds memory settings, no length.
 - The follower now goes to about `0x318c0`, behind the end of the short file.

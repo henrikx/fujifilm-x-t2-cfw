@@ -34,7 +34,7 @@ In `Blob` (`ultratrack/sim/rebuild/blob.py`, `ultratrack/follow/ultra_blob.c`) a
 
 With a scene's detail in the picture (`scene.rich`: leaves, people, most photographs) the old rules count, and beside something that is no bird (`odd`) the size stays: the first version lost birds in front of leaves (60 to 30 %), and took a textured subject that grows for one.
 
-**Only in the long file** (`LONG_FILE=1`, the ordinary build): `FLOCK` in `ultratrack/follow/link.sh`, as with `AFTER_BLUR`. The short file has 120 bytes left; there, and in the test builds `plain` and `neon`, everything is as before (`blob.FLOCK = False`). `near` and `near-plain` are the test builds with it.
+**Only in the long file** (`LONG_FILE=1`, the ordinary build): `FLOCK` in `ultratrack/follow/link.sh`, as with `AFTER_BLUR`. The short file has 16 bytes left; there, and in the test builds `plain` and `neon`, everything is as before (`blob.FLOCK = False`). `near` and `near-plain` are the test builds with it.
 
 ## Numbers
 Seeds 9100 to 9109 (Fujifilm's: 9100 to 9103), used once, after the last change of a rule. The rules were made on seeds 0 to 13; there they do better (flocks 85, swarms 91 %). Seeds 9000 to 9009, used once before the last change, gave 92, 81 and 79 % (before: 65, 53, 69). on + wing / waiting / another bird / sky, %; whole: runs never lost for more than 200 ms.
@@ -73,7 +73,7 @@ Seeds 9100 to 9109 (Fujifilm's: 9100 to 9103), used once, after the last change 
 | bird in the sky | 129 of 132, 100 | 131, 100 | photographs | 85 of 114, 87 | 85, 87 |
 | the same, pressed beside | 128 of 132, 100 | 130, 100 | the same, pressed beside | 46 of 114, 49 | 46, 49 |
 
-**Cost:** million instructions a frame, counted in the camera code: at most 9.3 in four whole runs (the dearest three gulls and the dearest flock by `cost.py`), 2.6 to 3.9 on average. `cost.py`, which counts too much, says 14.0 at most over the new scenes. Inputs made to be dear reach 13.9, 1.4 more than the same frame before. One made frame costs 16.2, over the 16 that `ultra.c` names, but the same without this change: the search for the spot fails, then tones, looks and `grow()` all run in one frame. A flock is cheaper than before (its looks aren't searched). **Room:** 3,016 bytes of code and 244 of memory in the long file (code up to 0x32484).
+**Cost:** million instructions a frame, counted in the camera code: at most 9.3 in four whole runs (the dearest three gulls and the dearest flock by `cost.py`), 2.6 to 3.9 on average. `cost.py`, which counts too much, says 14.0 at most over the new scenes. Inputs made to be dear reach 13.9, 1.4 more than the same frame before. One made frame costs 16.2, over the 16 that `ultra.c` names, but the same without this change: the search for the spot fails, then tones, looks and `grow()` all run in one frame. A flock is cheaper than before (its looks aren't searched). **Room:** 3,016 bytes of code and 244 of memory in the long file (code up to 0x32a8c).
 
 **The C gives the same answers:** 50 runs of 5 s and 28 of the old scenes compared block by block (`ultratrack/sim/rebuild/ultra_arm.py --kind near`), no difference; the short build on the old ones too.
 
