@@ -8,10 +8,14 @@ Our own additions to the X-T2's firmware 4.41, and everything needed to build th
 
 Started with the buttons, **no firmware is written to the camera**. One addition is different: [the start by itself](docs/sd-start.md) writes to the camera's flash, once, and stays there. It is not needed for anything else here, and **the version in this repository has never run on a camera**, only in a model and an emulator.
 
-> **Warning. Use this at your own risk.**
-> This changes how the firmware of a camera runs. It may freeze the camera, reset its settings, lose pictures, or damage the camera or a lens for good. Fujifilm may refuse to service a camera that has run changed firmware. There is **no warranty** of any kind. This project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
+> **Good to know before you start.**
+> **Started with the buttons, everything here runs from the memory card and in memory.** Battery and card out, and the camera starts Fujifilm's firmware again. We have found no way in which that could damage the camera for good, and there is a write-locked build to begin with. What can happen: a freeze, settings that are reset, a picture that is lost, or a hot camera in long 4K recordings, so stop at the temperature warning.
 >
-> **Some data exist only once.** The factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`) are unique to it, and nobody can give them back to you. Never run anything that writes there. Nothing here does on purpose, also not the start by itself, which writes to other places of the flash. But if that goes wrong, the last way back is Fujifilm's update, and that does go through them. Start with the write-locked build below, which blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build"). **Don't use PIXEL MAPPING, and don't start a firmware update, with this card in the camera.** Neither has been tried, and both may write to the data that exist only once. PIXEL MAPPING belongs to a start without our card; what it finds is then used with ours, too.
+> **The optional [start by itself](docs/sd-start.md) is different:** it writes a little to the camera's flash. A backup, a rescue card and a check come first, and an earlier version is in use on one X-T2. If it goes wrong, the camera may not start without the rescue card, and this version has not been proven on a camera. Read its page first.
+>
+> This is unofficial and tried on few cameras. It comes with **no warranty**, so you use it at your own risk, and Fujifilm may refuse to service a camera that has run changed firmware. The project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
+>
+> **With this card in the camera: no PIXEL MAPPING and no firmware update.** Neither has been tried, and both may write to the factory adjustments of your camera (flash `0x3840000`-`0x3a3ffff`), which exist only there. Nothing here writes to them on purpose. Run PIXEL MAPPING without our card; what it finds is then used with ours, too. The write-locked build blocks the four functions of the firmware that erase and write its flash (not an absolute lock, see "Which build").
 
 ## Install with the helper
 

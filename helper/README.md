@@ -32,7 +32,7 @@ Back to Fujifilm: switch off, battery out, card out.
 
 ## The start without buttons (optional)
 
-> **This writes to the camera's flash, and it stays there.** A mistake can leave a camera that does not start, and nobody may be able to repair it. **This version has never run on a real camera**, only in a model, an emulator and against a pretend camera. An earlier version was installed on one X-T2. The buttons do the same and write nothing.
+> **This writes to the camera's flash, and it stays there.** The helper makes a backup and a rescue card first, and checks the camera. If something goes wrong, the camera may not start without the rescue card. An earlier version is in use on one X-T2, but **this version has never run on a real camera**, so a repair is not proven either. The buttons do the same and write nothing.
 
 With it the camera starts our card by itself when the card is in, and Fujifilm's firmware when it is out. The choice *Start without buttons* comes in the menu when you have said that the everyday card works with the buttons. Read [docs/sd-start.md](https://github.com/henrikx/fujifilm-x-t2-cfw/blob/main/docs/sd-start.md) first.
 

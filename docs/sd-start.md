@@ -2,7 +2,7 @@
 
 > **Thanks to [FujiMod](https://fujimod.com) for the work they have put into SD boot.** This builds on it: the idea, the way through block 0 of the flash, the reading of the card before any firmware runs, and the form of `FFAUTO.BIN` are theirs. Their public tools: [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools).
 
-> **Warning. This is the only part of this repository that writes to the camera's flash.** Everything else is gone when the battery and the card are out; this stays. An earlier version has been installed on **one** X-T2 with firmware 4.41, and on nothing else; this version on none. A mistake here can leave a camera that does not start, and nobody may be able to repair it. Read "Before installing" to the end. You do it at your own risk.
+> **This part writes to the camera's flash, and it stays there.** It is the only part of this repository that does; everything else is gone when the battery and the card are out. An earlier version is in use on **one** X-T2 with firmware 4.41. This version has not run on a camera yet. The backup, the rescue card and the check below are there so that a camera that does not start can be brought back, but on a camera that has not been proven: it may fail, and the factory adjustments can't be written back from the backup. Read "Before installing" to the end. You do it at your own risk.
 
 **What it is for:** with our card in, the camera starts our file when it is switched on, without the dial and Fn1. Without the card, or with any doubt about it, it starts Fujifilm's firmware as before. It is a convenience: the start with the buttons does the same and writes nothing.
 
