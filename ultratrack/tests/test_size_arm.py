@@ -1,5 +1,5 @@
 """UltraTrack's size signal as ARM code (ultratrack/follow/ultra_size.c) against the Python (ultratrack/sim/rebuild/size_signal.py). Needs ultratrack/follow/build.sh. On whole runs: ultratrack/sim/rebuild/size_arm.py."""
-import os, sys
+import os, struct, sys
 import numpy as np
 import pytest
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -39,6 +39,31 @@ def test_asks_when_the_size_has_changed(kind, size, sign):
 def test_smaller_is_asked_too_by_the_same_rules(kind, size, lens, sign):
     s = size_arm.Size(kind)
     assert [x for x in follow(s, [1] * 12 + [size] * 60, **lens) if x] == ([sign] if sign else [])
+
+@pytest.mark.parametrize('size', (1.25, 1.12, .86, .8))
+def test_says_by_how_much(size):
+    """With STRAIGHT the search goes where this says (ultratrack/docs/study/focus-pulse.md)."""
+    s = size_arm.Size('straight')
+    assert sum(map(abs, follow(s, [1] * 12 + [size] * 45))) == 1
+    changed, = struct.unpack('<i', s.arm.uc.mem_read(s.arm.sym['shared'] + size_arm.CHANGED, 4))
+    assert changed == s.python.change and abs(1 + changed * 3 / 512 - size) < .02
+
+@pytest.mark.parametrize('size, zoom, asks', ((1.25, 4, 0), (.8, 2, 0), (1.25, 3, 1)))
+def test_the_zoom_was_turned(size, zoom, asks):
+    """Larger or smaller in the picture, and nothing has moved: the size is taken anew. After that a change of size counts again."""
+    s = size_arm.Size('straight')
+    follow(s, [1] * 12)
+    assert sum(map(abs, follow(s, [size] * 60, start=5000 + 12 * 33, zoom=zoom))) == asks
+    if not asks:
+        assert sum(map(abs, follow(s, [size * 1.25] * 60, start=5000 + 72 * 33, zoom=zoom))) == 1
+
+def test_while_the_zoom_is_turning():
+    """Step by step, some frames each, and the step is told a little late."""
+    s, out = size_arm.Size('straight'), 0
+    for k in range(200):
+        n = min(max(k - 12, 0) // 6, 9)
+        out += abs(s.frame(picture(1.06 ** n), 5000 + 33 * k, SIDE, zoom=3 + min(max(k - 15, 0) // 6, 9)))
+    assert out == 0
 
 @pytest.mark.parametrize('kind', KINDS)
 @pytest.mark.parametrize('size, lens, asks', (((1.25, 1), {}, 0), ((1.25, 1), dict(way=2849, depth=40), 0), (1.075, dict(way=2849, depth=40), 1), (1.075, dict(way=1424, depth=40), 0), (1.075, dict(way=2849, depth=80), 0),

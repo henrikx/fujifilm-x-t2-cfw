@@ -16,6 +16,9 @@ static struct size {
     uint8_t cost[ALL];                          /* of no change, and of five sizes around k */
     int8_t height, before;                      /* the change, 3/512, that the last reading has in its height alone; the one in the last measurement, 0: nothing fitted */
     uint8_t look[STRIP];                        /* with REACH samples on each side of it that do not count */
+#if STRAIGHT
+    int16_t zoom;                               /* its step then */
+#endif
 } size_kept;
 
 #if MEASURE
@@ -86,7 +89,13 @@ void size_signal(uint32_t time)
     struct size *size = &size_kept;
     __asm__("" : "+r" (size));                  /* as above */
     const uint32_t pressed = shared.pressed, key = pressed + 2 * shared.searched;               /* only grows */
+#if STRAIGHT
+    const int zoom = ZOOM;                      /* turned: larger or smaller, and nothing has moved */
+    if (shared.held != pressed || size->key != key || size->zoom != zoom) {
+        size->zoom = zoom;
+#else
     if (shared.held != pressed || size->key != key) {
+#endif
         size->key = key;
         size->detail = 0;
         goto usual;
@@ -131,6 +140,9 @@ void size_signal(uint32_t time)
         size->asked_at = time;
         size->next = time + WAIT;
         shared.asked = pressed;
+#if STRAIGHT
+        shared.changed = size->before;
+#endif
         __asm__ volatile("dmb ish" ::: "memory");       /* the other core sees the word before the count */
         shared.asked_count++;
 #if MEASURE

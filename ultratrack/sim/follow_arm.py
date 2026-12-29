@@ -39,7 +39,7 @@ def symbols(kind=KIND):
 
 def check_build():
     made = {n: h for h, n in map(str.split, read('follow.sha256').decode().splitlines())}
-    paths = [os.path.join(BUILT, f'{k}.{e}') for k in ('plain', 'neon', 'neon-0', 'neon-1', 'measure', 'near', 'near-plain', 'near-measure') for e in ('bin', 'sym')] + [os.path.join(SOURCE, n) for n in os.listdir(SOURCE)] + glob.glob(os.path.join(tracker.W, '..', 'measure', '*.c'))
+    paths = [os.path.join(BUILT, f'{k}.{e}') for k in ('plain', 'neon', 'neon-0', 'neon-1', 'measure', 'near', 'near-plain', 'near-measure', 'straight') for e in ('bin', 'sym')] + [os.path.join(SOURCE, n) for n in os.listdir(SOURCE)] + glob.glob(os.path.join(tracker.W, '..', 'measure', '*.c'))
     now = {os.path.basename(p): arm_movement.hashlib.sha256(open(p, 'rb').read()).hexdigest() for p in paths}
     if made != now:
         raise ValueError('the built code does not belong to the sources, run ultratrack/follow/build.sh')
@@ -73,6 +73,7 @@ READS = 32
 MEASURE = ('marked', 'count', 'ticks', 'is_frame', 'is_start', 'press', 'frames', 'most', 'sum', 'ours', 'began', 'start', 'dropped_before', 'dropped', 'missed',
            'half', 'records', 'first', 'last', 'refused', 'held')                                                                   # words of m in measure/measure.c, before its texts
 SEARCHES = ('held', 'searched', 'asked', 'asked_count', 'clock', 'size')        # the words behind the readings
+SEARCHES = ('held', 'searched', 'asked', 'asked_count', 'clock', 'size', 'changed')        # the words behind the readings; `changed` in kind straight only
 OURS = {'look', 'distance', 'restart', 'movement', 'near', 'take', 'unseen', 'speed', 'centre', 'peak'}      # the parts of guard that are in the C code
 
 def patches(kind=KIND):

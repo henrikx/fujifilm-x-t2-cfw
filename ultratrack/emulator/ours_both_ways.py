@@ -103,6 +103,51 @@ def burst_in_look(s):
     s.pick = S - 25 * D
     broken(s, 1, lambda: full(s))
 
+# A build with STRAIGHT: the size says how far, and the lens goes there at once (ultratrack/docs/study/focus-pulse.md)
+def ahead(s, there, by_size, ms=900):
+    o.held(s); s.where = there if there is None else S + there * D; s.ask(1, by_size); s.run(ms)
+def at_once(s): ahead(s, 5, 5)
+def at_once_farther(s): ahead(s, -5, -5)
+def at_once_narrow(s):
+    s.wide = 2; ahead(s, 5, 5)
+def at_once_farther_narrow(s):
+    s.wide = 2; ahead(s, -5, -5)
+def at_once_far(s):
+    """More than the 10 depths of a search after the look."""
+    ahead(s, 13, 13)
+def at_once_far_farther(s): ahead(s, -13, -13)
+def too_far(s): ahead(s, 28, 28)
+def far_behind(s):
+    """The same, but what is behind it is where it was: not on the way."""
+    s.back = S - 6 * D; ahead(s, 13, 13)
+def narrow_behind(s):
+    s.back, s.wide = S - 6 * D, 2; ahead(s, 5, 5)
+def behind(s):
+    s.back = S - 6 * D; ahead(s, 5, 5)
+def wrong(s):
+    """The size says nearer, and it has gone away."""
+    ahead(s, -5, 5, 1200)
+def wrong_farther(s): ahead(s, 5, -5, 1200)
+def needless(s):
+    """It has not moved at all; then the size says so again."""
+    ahead(s, 0, 5, 1200)
+def needless_farther(s): ahead(s, 0, -5, 1200)
+def flat_again(s):
+    """Nothing to see: asked every 3 s, as the follower does as long as it keeps its look."""
+    o.held(s); s.where = None
+    for _ in range(4):
+        s.ask(1, 5); s.run(3400)
+def off_ahead(s):
+    """Let go in the middle of it."""
+    o.held(s); s.where = S + 5 * D; s.ask(1, 5); s.until_plan(); s.run(45); off(s)
+def ahead_then_burst(s):
+    s.drive(6); at_once(s)
+    s.stops[o.TAKEN] = lambda core: s.say('A PICTURE OF THE BURST, status', s.c.word(o.STATUS, 'B'))
+    s.pick = S - 25 * D
+    s.say('FULL PRESS'); s.c.pin(camera.S2, False); s.run(1000); s.c.pin(camera.S2, True); s.run(400)
+def full_ahead(s):
+    o.held(s); s.where = S + 5 * D; s.ask(1, 5); s.until_plan(); s.run(45); full(s)
+
 if __name__ == '__main__':
     s = Run()
     try:

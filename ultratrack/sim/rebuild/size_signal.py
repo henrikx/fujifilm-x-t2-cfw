@@ -36,6 +36,8 @@ class Rule:
     wait: int = 1500            # ms after a try until a new look, if nobody says that the search has ended
     renew: int = 5              # times that nothing fits: a new look
     both: bool = False          # smaller is asked for too: ultratrack/follow/ with BOTH_SIDES
+    settle: int = 0             # 3/512 from one measurement to the next: with so much it is still coming or going, and nothing is asked yet ... Tried only, not in ultratrack/follow/ (ultratrack/docs/study/focus-pulse.md): 3
+    longest: int = 8            # ... until so many times in a row
     search: int = 500           # for tests: ms that a search takes
     depth: int = 40             # for tests: the depth of field, in the lens's units: f/2; 0: nothing is known
     unit: int = 43              # for tests: how far a unit of the lens goes in the picture, 1/100 um (UNIT); another one for each lens
@@ -54,6 +56,7 @@ class Signal:
         s.r = rule or Rule()
         s.key = s.next = s.asked_at = s.mean = s.k = s.index = s.patience = s.alike = 0
         s.detail = 0                                    # 0: no look
+        s.zoom = 0                                      # its step then
         s.cost = [0] * ALL
         s.height = s.before = 0                         # the change, 3/512, that the last reading has in its height alone; and the one in the last measurement, 0 if nothing fitted
         s.sizes = s.measures = s.unfit = s.change = 0
@@ -65,13 +68,13 @@ class Signal:
         d = d.reshape(*d.shape[:2], H // 4, 4, W // 8, 8).sum((3, 5))
         return int(np.minimum(d, 2 * level).sum((2, 3)).min()) * 8 // level
 
-    def step(s, img, time, dt, state, shift, held, searched=0, pressed=1, way=0, depth=0, focal=350, unit=UNIT):
+    def step(s, img, time, dt, state, shift, held, searched=0, pressed=1, way=0, depth=0, focal=350, unit=UNIT, zoom=0):
         """img: brightness around the square, square, 160 wide picture. dt: ms since the last frame. held: `pressed` while the focus is held on a subject at the side; that is
         another number at each press. searched: how many short searches are over.
-        way: of the lens from infinity, depth: of field, both in the lens's units, 0: not known; focal: length, 1/10 mm; unit: 1/100 um in the picture, what the lens says of itself, 16 bits."""
+        way: of the lens from infinity, depth: of field, both in the lens's units, 0: not known; focal: length, 1/10 mm; unit: 1/100 um in the picture, what the lens says of itself, 16 bits. zoom: its step."""
         r, key = s.r, pressed + 2 * searched
-        if held != pressed or s.key != key:
-            s.key, s.detail = key, 0
+        if held != pressed or s.key != key or s.zoom != zoom:       # another focal length: larger or smaller, and nothing has moved
+            s.key, s.zoom, s.detail = key, zoom, 0
             return s.usual(time)
         if max(map(abs, shift)) > r.calm * dt:
             s.index = 0
@@ -121,6 +124,8 @@ class Signal:
         s.index = 0
         s.alike = (s.alike + 1) & 255
         if s.alike < r.times or time - s.next < r.alike or time - s.asked_at < r.pause:
+            return 0
+        if r.settle and abs(s.before - s.height) >= r.settle and s.alike < r.longest:
             return 0
         s.alike, s.asked_at, s.next = 0, time, time + r.wait           # the look stays until the search is over, and if there is none it is asked again
         return 1 if s.change > 0 else -1

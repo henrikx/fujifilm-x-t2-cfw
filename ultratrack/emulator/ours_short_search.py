@@ -16,7 +16,7 @@ if build:
 sys.argv = sys.argv[:1]
 sys.path[:0] = [os.path.join(HERE, '..', '..', d) for d in ('all', 'menu', 'card', 'emulator')]
 import camera, chart, files, try_card, watch
-from lens import DEPTH, FASTEST, Lens, units
+from lens import DEPTH, FASTEST, INFINITY, Lens, units
 
 RECORDS, INDEX, RECORD = 0x1b569b4, 0x1b569aa, 0x159c
 PLAN, SCAN, STATUS, PRIORITY, CHOICE, REASON = 0x1b31870, 0x1c27840, 0x10c7600, 0x10c8900, 0x119357c, 0x1be11a1
@@ -33,7 +33,7 @@ STOPPING = 0x1cfb1b8                                             # live view is 
 SIDE, MIDDLE = (108, 240), (320, 240)                            # columns 1 or 2, and 6
 FOLLOWED = 0x118bbe8                                             # the follower's point, column and row
 SUBJECT, CLOSE = units(3000), units(10)                           # CLOSE: so far off a pick may be
-SHARED = ['pressed', 'rescanned', 'missed', 'sure', 'active', 'choice', 'followed', 'told_count'] + ['told'] * 64 + ['read_count'] + ['read'] * 96 + ['held', 'searched', 'asked', 'asked_count']
+SHARED = ['pressed', 'rescanned', 'missed', 'sure', 'active', 'choice', 'followed', 'told_count'] + ['told'] * 64 + ['read_count'] + ['read'] * 96 + ['held', 'searched', 'asked', 'asked_count', 'clock', 'size', 'changed']         # the last one only in builds with STRAIGHT
 
 class Run:
     def __init__(s, priority=1, stock=False):
@@ -74,8 +74,12 @@ class Run:
         at = s.sym['shared'] + 4 * SHARED.index(name)
         return s.c.word(at) if value is None else s.c.write(at, struct.pack('<I', value))
 
-    def ask(s, way):
+    def ask(s, way, depths=0):
+        """depths: how far the subject has moved by its size, larger is nearer; 0: it doesn't say (and a build without STRAIGHT is not told)."""
         press = s.shared('pressed')
+        at = s.sym['shared']
+        if depths and min(a for a in s.sym.values() if a & ~1 > at) - at >= 4 * len(SHARED):          # that build has the word
+            s.shared('changed', round(depths * DEPTH * 512 / 3 / (round(s.lens.now()) - INFINITY)) & 0xffffffff)
         s.shared('asked', press if way > 0 else press ^ 1)
         s.shared('asked_count', s.shared('asked_count') + 1)
         s.say('ASKED', 'nearer' if way > 0 else 'farther')

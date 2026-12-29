@@ -13,7 +13,7 @@ import anchor, chase, follow_arm, size_signal, tracker, ultra_arm
 KEPT, LOOK = '<IIII5B6B2b', 29           # what it keeps, struct size in ultra_size.c, and behind it the look
 WORDS = 'key', 'next', 'asked_at', 'detail', 'mean', 'k', 'index', 'patience', 'alike'
 CHANGES = 'height', 'before'
-PRESSED, HELD, SEARCHED, ASKED, ASKED_COUNT = 0, 676, 680, 684, 688         # struct shared, follow.h
+PRESSED, HELD, SEARCHED, ASKED, ASKED_COUNT, CHANGED = 0, 676, 680, 684, 688, 700        # struct shared, follow.h; the last one in kind straight only
 STATE, AT, SHIFT = (4 * ultra_arm.TRACKER.index(n) for n in ('state', 'px', 'shift_x'))
 DT = 4 * ultra_arm.TRACKER.index('dt')
 READ_COUNT, READ = 288, 292                                                 # and its readings: time, distance, depth of field
@@ -27,6 +27,7 @@ class Size:
     def __init__(s, kind='neon', count=False, band=chase.BAND, side=0, rule=None):
         s.arm, s.python = ultra_arm.Ultra(kind, count), size_signal.Signal(rule or size_signal.Rule(both=not kind.startswith('near')))
         s.arm.uc.mem_write(s.arm.sym['size_kept'], bytes(LOOK + 560))                  # as the camera clears it at the start
+        s.straight = kind == 'straight'                 # only that one sees the zoom turned
         s.open(band, side)
         s.asks, s.spent = 0, []
 
@@ -35,7 +36,7 @@ class Size:
         s.arm.open(p)
         s.rows, s.cols = p.rows[160], p.cols[160]
 
-    def frame(s, picture, time, at, dt=33, state=0, shift=(0, 0), held=1, searched=0, pressed=1, way=0, depth=0, focal=350, infinity=INFINITY, reads=1, unit=size_signal.UNIT):
+    def frame(s, picture, time, at, dt=33, state=0, shift=(0, 0), held=1, searched=0, pressed=1, way=0, depth=0, focal=350, infinity=INFINITY, reads=1, unit=size_signal.UNIT, zoom=STEP):
         """picture: brightness, 120 x 160; at, shift: 1/16 pixel of 640; way: of the lens from infinity. The Python's answer."""
         a = np.full((120, 80, 4), 128, np.uint8)
         a[..., 0], a[..., 1] = picture[:, ::2], picture[:, 1::2]
@@ -43,14 +44,14 @@ class Size:
         arm.uc.mem_write(PICTURE, a.tobytes())
         arm.put(t + STATE, state); arm.put(t + AT, *at); arm.put(t + SHIFT, *shift); arm.put(t + DT, dt)
         arm.put(shared + PRESSED, pressed); arm.put(shared + HELD, held, searched)
-        s.lens(way, depth, focal, infinity, reads, unit)
+        s.lens(way, depth, focal, infinity, reads, unit, zoom)
         crop = anchor.cut(np.asarray(picture), 160, 64, *at, s.rows, s.cols).astype(np.int32)
-        return s.beside(crop, time, dt, state, shift, held, searched, pressed, way, depth, focal, unit)
+        return s.beside(crop, time, dt, state, shift, held, searched, pressed, way, depth, focal, unit, zoom if s.straight else 0)
 
-    def lens(s, way, depth, focal, infinity, reads, unit=size_signal.UNIT):
+    def lens(s, way, depth, focal, infinity, reads, unit=size_signal.UNIT, zoom=STEP):
         uc, shared = s.arm.uc, s.arm.sym['shared']
         table = struct.unpack('<I', uc.mem_read(tracker.CFG_PTR, 4))[0]
-        for at, v in (LENS, infinity + way), (ZOOM, STEP), (table + INFINITIES + 2 * STEP, infinity), (table + FOCAL_LENGTHS + 2 * STEP, focal), (table + STEPS, STEP + 1), (table + SCALE, 1000), *((table + UNITS + 22 * STEP + 2 * k, unit) for k in range(11)):
+        for at, v in (LENS, infinity + way), (ZOOM, zoom), (table + INFINITIES + 2 * zoom, infinity), (table + FOCAL_LENGTHS + 2 * zoom, focal), (table + STEPS, zoom + 1), (table + SCALE, 1000), *((table + UNITS + 22 * zoom + 2 * k, unit) for k in range(11)):
             uc.mem_write(at, struct.pack('<H', v & 0xffff))
         s.arm.put(shared + READ_COUNT, reads)
         s.arm.put(shared + READ + 12 * ((reads - 1) % 32) + 8, depth)

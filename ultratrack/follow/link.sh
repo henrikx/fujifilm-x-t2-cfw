@@ -3,10 +3,11 @@
 set -eo pipefail
 cd "$(dirname "$0")"; . ./flags
 own=$(mktemp -d); [ $1 = neon ] && n=1 || n=0; general=-mgeneral-regs-only
-measure=${4:-0}; drop=; [ "${3:--1}" = 0 ] && { common="$common -ffunction-sections -fdata-sections"; drop=--gc-sections,; }; common="$common -DMEASURE=$measure -DBOTH_SIDES=${BOTH_SIDES:-1} -DAFTER_BLUR=${AFTER_BLUR:-${LONG_FILE:-0}} -DFLOCK=${FLOCK:-${LONG_FILE:-0}}"; single=0; [ "${LONG_FILE:-0}" = 0 ] || single=1; common="$common -DSINGLE=$single"; files="choose follow look picture vote wait"; [ $single = 0 ] || files="$files single"; [ $measure = 0 ] || files="$files measure focus_log card_log"
+measure=${4:-0}; straight=${STRAIGHT:-${LONG_FILE:-0}}; [ "${BOTH_SIDES:-1}" = 1 ] || straight=0; drop=; [ "${3:--1}" = 0 ] && { common="$common -ffunction-sections -fdata-sections"; drop=--gc-sections,; }; common="$common -DMEASURE=$measure -DBOTH_SIDES=${BOTH_SIDES:-1} -DAFTER_BLUR=${AFTER_BLUR:-${LONG_FILE:-0}} -DFLOCK=${FLOCK:-${LONG_FILE:-0}} -DSTRAIGHT=$straight"; single=0; [ "${LONG_FILE:-0}" = 0 ] || single=1; common="$common -DSINGLE=$single"; files="choose follow look picture vote wait"; [ $single = 0 ] || files="$files single"; [ $measure = 0 ] || files="$files measure focus_log card_log"
 files="$files $(ls ultra*.c | grep -v pixels | sed "s/\.c//" | tr "\n" " ")"; pixels="pixels ultra_pixels"
 # AFTER_BLUR=1: green again after a change of size behind a blur (ultratrack/docs/study/going-nearer.md, "White after to and fro"); no room for it in the usual file, so without being told only with LONG_FILE=1
 # FLOCK=1: UltraTrack follows birds that turn, and birds in flocks (ultratrack/docs/birds.md); likewise only with LONG_FILE=1
+# STRAIGHT=1: a search at the side goes where the size says at once, and a look to both sides comes only if it finds nothing (ultratrack/docs/study/focus-pulse.md); likewise only with LONG_FILE=1, and not with BOTH_SIDES=0
 # These parts of -Os make this code longer, 1,800 bytes together (tried one by one and together, GCC 15.2)
 less="-fno-tree-loop-im -fno-tree-sra -fno-schedule-insns2 -fipa-pta -fno-tree-dominator-opts -fno-move-loop-invariants -fno-if-conversion -fno-reorder-blocks -fno-tree-scev-cprop -fno-caller-saves -fno-tree-ter -fno-shrink-wrap"
 # And these for one file each: 270 bytes together, and 114 for wait and vote. Such a choice for the other files would save about 900 more

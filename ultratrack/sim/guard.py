@@ -799,6 +799,7 @@ class Wait:
         s.rest, s.still = float('inf'), None            # then: where it is, and since when it stands there with the goal as its target
         s.real = s.read = False                         # this record's choice is from readings at the subject; the goal was read in it
         s.says = None                                   # is it in focus? None: as the original says
+        s.grown = False                                 # in this record the goal was moved by the size, at the side
         s.between = False                               # the present request is one between the pictures of a quick burst (kind 9); its record has mode 0
         s.size = s.usual = s.goal_size = 4096          # of the subject in the picture against the press (ultratrack/sim/rebuild/grown.py), told by the follower; its mean lately; what it was when `goal` was read
         s.mine, s.pick = False, None                    # the last record was one of these, or of another request at which something was held; the distance that takes the place of the sensor stage's own pick
@@ -900,6 +901,7 @@ class Wait:
         """The original must not start its scan now. Asked after every record, also those in which nothing was measured and nothing chosen.
         Of the record: ok: it has a distance, so the camera says "in focus"; output: that distance; lens: where the lens was; phase: the original goes on with phase detection. Sets `steer` and `says`."""
         s.steer = s.says = s.pick = None
+        s.grown = False
         by_subject, real, read, s.real, s.read = s.real, s.real and ok, s.read, False, False    # nothing is chosen when nothing at all was measured
         # In a quick burst the lens goes where the sensor stage's own pick says, which at the side can only be the background. Only right after a record of ours: a request in
         # single AF is none, and what is measured in the middle in the burst may be the subject somewhere else. Everything else of it is as in a burst.
@@ -920,7 +922,7 @@ class Wait:
             if s.goal is not None:
                 side = s.at_side(follower, s.sure_of_it)
                 if side and time - s.beside > s.HELD and s.grew():
-                    s.goal, s.goal_size = s.by_size(), s.size           # it has grown since it was read, and out here nothing will be
+                    s.goal, s.goal_size, s.grown = s.by_size(), s.size, True        # it has grown since it was read, and out here nothing will be
                 away = abs(lens - s.goal)
                 there = away <= s.NEAR * s.depth
                 real = real and abs(output - s.goal) <= s.NEAR * s.depth

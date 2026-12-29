@@ -139,6 +139,9 @@ struct shared {
     volatile uint32_t asked, asked_count;       /* follower: the value of `pressed` when the subject seemed to have come nearer; how often. The count is written after it */
     volatile uint32_t clock;                    /* follower: ms, its own time, in which a silence is GAP long at most (in a burst it gets no pictures) */
     volatile uint32_t size;                     /* follower: how large the subject is against the press (ultra_grown.c); AS_PRESSED with another tracking than UltraTrack */
+#if STRAIGHT
+    volatile int32_t changed;                   /* follower: by how much it has become larger since the focus was last found at the side, 3/512. Written before `asked_count` */
+#endif
 };
 extern struct shared shared;
 
@@ -147,6 +150,8 @@ extern struct shared shared;
 void single_result(const uint8_t *result);
 void single_press(void);
 int single(void);
+void colour_measured(int32_t off, uint32_t depth, int searching);      /* AF task: the square's colour in AF-C */
+int square_orange(void);
 void single_start(volatile struct message *m);
 void single_started(int ours);
 void single_frame(void);

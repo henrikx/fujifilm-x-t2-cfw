@@ -201,3 +201,86 @@ class BothSides(Search):
             b -= 1
         s.kept = dataclasses.replace(plan, start=a, end=b, step=step if b > a else -step)
         return s.kept
+
+AHEAD = 'ahead'
+
+def clearly(a, b):
+    """Sharper by a tenth."""
+    return a > b and a - b > b // 10
+
+def rises(contrast):
+    """The own point in the first two pictures of a scan, the second one is taken a step farther on: 1 clearly sharper in it, -1 clearly less so."""
+    return clearly(contrast[1], contrast[0]) - clearly(contrast[0], contrast[1]) if len(contrast) > 2 else 0
+
+class Straight(BothSides):
+    """ultratrack/follow/ with STRAIGHT (ultratrack/docs/study/focus-pulse.md). The ask also says by how much the size has changed (`changed`, 3/512), and with it how far the subject has moved and which way. If the lens's
+    way from infinity is known the first scan goes there at once, PAST depths farther than that. Its place counts as after a look, and only if the own point got sharper from the first picture to the
+    second. Otherwise the look to both sides follows in the same request, and a search only to the side that was not tried. But if the own point did not get sharper on that way and the look
+    says that very side, the peak is between: the scan began beyond it. Then a search there after all, from a step before the old place on, so that the peak has a picture before it.
+    A search that finds nothing is not over: the follower keeps its look at the size and asks again after PAUSE, TRIES times in all. Unless the look says that it is sharpest where it was, or near:
+    clearly sharper there than on both sides; or than on one, neither side better, if it clearly got less sharp on that way; or that search has been. When the size has moved the goal, or the
+    follower's look is gone as the subject is not held at the side any more, all of this begins anew."""
+    FAR, PAST, TRIES = 3, 5, 3                  # depths: less than that says no way; so much farther than the size says; searches without a result until the size is taken anew
+    def __init__(s, asked=0):
+        super().__init__(asked)
+        s.changed = s.straight = s.tries = s.went = 0       # went: rises() of the scan that way
+        s.needless = False
+
+    def done(s, *a, **kw):
+        if s.grown:                             # what the size says is in the goal now, and the look at it was taken for the old one
+            s.away, s.held = True, False
+        super().done(*a, **kw)
+        if s.grown or not s.held:
+            s.tries = 0
+        if s.wish:
+            way = s.changed * max(s.goal - s.INFINITY, 0) * 3
+            way = abs(way) // 512 * (1 if way > 0 else -1)
+            go = min(max(abs(way) + s.PAST * s.depth, s.wish), 2 * s.wish)
+            s.straight = 0 if abs(way) < s.FAR * s.depth else go if way > 0 else -go
+
+    def by_contrast(s, time, follower, lens):
+        scan, away = s.scan, s.away
+        if scan not in (AHEAD, LOOK, SEARCH):
+            return super().by_contrast(time, follower, lens)
+        s.away, goal = False, s.goal
+        if scan == AHEAD:                       # broken off
+            s.scan = LOOK
+        super().by_contrast(time, follower, lens)
+        if s.away and not s.grown:              # a scan was run, and it counts
+            found = scan == SEARCH and s.peak is not None and s.sure_of_it and not s.lost
+            s.tries += 1
+            s.away = found or s.needless or s.tries >= s.TRIES
+            if s.away or not s.held:
+                s.tries = 0
+        if s.goal != goal:
+            s.steer = s.goal
+        s.away |= away
+
+    def found_ahead(s):
+        return s.went > 0 and front(s.points, s.own_point, s.depth, s.columns(), [falls(c, s.places, s.depth) for c in s.contrasts]) is not None
+
+    def on_plan(s, before, plan, lens, place, slowest, limits):
+        if before == NEW:
+            s.needless, s.went = False, 0
+            look = super().on_plan(before, plan, lens, place, slowest, limits)
+            if s.scan != LOOK or not s.straight:
+                return look
+            s.look, s.scan = look, AHEAD
+            a, b = (min(max(v, limits[0]), limits[1]) for v in (lens, min(max(lens + s.straight, -1 << 15), (1 << 15) - 1)))
+            b -= a == b
+            return dataclasses.replace(look, start=a, end=b, step=abs(look.step) * (1 if b > a else -1))
+        if s.scan == AHEAD:
+            s.went = rises(s.contrasts[s.own_point])
+            s.scan = SEARCH if s.found_ahead() else LOOK
+            return dataclasses.replace(plan, kind=NO_MORE) if s.scan == SEARCH else s.look
+        if s.scan == LOOK and s.reach:
+            side, c = sharper_side(s.contrast), s.contrast
+            if side * s.straight > 0:
+                if s.went > 0:
+                    s.reach = 0                 # there it has been
+                else:
+                    step, s.needless = side * abs(s.kept.step), True
+                    s.start, s.reach = s.start - step, s.reach + abs(step)
+            elif not side and len(c) > 2:
+                s.needless = clearly(c[1], c[0]) + clearly(c[1], c[2]) > (s.went >= 0)
+        return super().on_plan(before, plan, lens, place, slowest, limits)

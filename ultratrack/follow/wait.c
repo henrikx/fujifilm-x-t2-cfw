@@ -31,6 +31,10 @@ enum { NEAR = 3, MOST = 4,              /* depths of field that fit; the subject
        STAY = 2, SEARCH = 3,            /* what the running scan is, if it is ours; also for w.says: not in focus */
 #if BOTH_SIDES
        LOOK = 10,                       /* the same: to both sides, before the search */
+#if STRAIGHT
+       DIRECT = 11,                     /* the same: where the size says, before the look */
+       PAST = 5, TRIES = 3,             /* depths of field farther than it says: three it may be wrong, and the peak has to be passed; searches without a result until the size is taken anew */
+#endif
 #endif
 };
 
@@ -89,6 +93,7 @@ struct plan {
 _Static_assert(__builtin_offsetof(struct record, clock) == 0x38 && __builtin_offsetof(struct plan, step) == 0xe && __builtin_offsetof(struct plan, speeds) == 0x1c && __builtin_offsetof(struct plan, goes_on) == 0x5a
                && __builtin_offsetof(struct plan, result) == 0x8c && __builtin_offsetof(struct plan, inside) == 0x160 && __builtin_offsetof(struct plan, not_before) == 0x170, "plan");
 #define SCAN (*(const struct plan *const volatile *)0x1c27840)      /* the running one. 0 in a request without a scan: the picture is as sharp as before. To read there stops the camera */
+#define TOLD_FOCUS (*(const volatile uint8_t *)0x10c7600)           /* what the shutter goes by: 2 in focus, 1 not. Stays until the next result */
 #define FOCAL (*(const volatile int16_t *)0x1b47b9e)                /* of a scan: the zoom's step */
 #define PHASE_NEXT (*(volatile uint8_t *)0x1c27830)                 /* 1 at the end of a contrast request: the next one asks for phase detection first */
 uint32_t request_kind(void);            /* of the present one */
@@ -156,8 +161,17 @@ static struct {
     int32_t reach;                      /* of a look: how far the search is to go, 0: the range did not let it look to both sides */
     int32_t column, row;                /* the follower's own point in the window of the search, 0 to SIDE - 1 */
     uint16_t pictures;                  /* of the last scan */
+#if STRAIGHT
+    int32_t straight;                   /* of a search: how far to go at once, larger is nearer; 0: the size does not say which way */
+    int32_t depth, focal;               /* of the last record: when a scan ends the present one doesn't have them yet */
+    uint32_t tries, needless;           /* searches in a row that found nothing; the last look says that the subject is where it was, or near: it is not worth another one */
+    int32_t went;                       /* rises() of the scan where the size says */
+#endif
 #endif
     uint32_t mine;                      /* the last record was one of these, or of a request in a quick burst at which the focus was held */
+#if SINGLE
+    uint32_t planned;                   /* the press in which the present request made a plan by contrast, 0: it is one by phase detection */
+#endif
     uint32_t started, start;            /* there was a record with the follower on the subject; the time of the first */
     uint32_t settling;                  /* when the subject's distance was begun with */
     uint32_t nearer;                    /* these are nearer than the subject was */
@@ -583,11 +597,23 @@ static int sharper_side(void)
     return best > other && best - other > other / 10 ? side : 0;
 }
 
+#if STRAIGHT
+/* Sharper by a tenth? */
+static int clearly(uint32_t a, uint32_t b) { return a > b && a - b > b / 10; }
+
+/* The scan went where the size says. As after a look: was the own point clearly sharper in the second picture than in the first, a step before it (1), or clearly less so (-1)? */
+static int rises(void)
+{
+    const uint32_t *const c = contrast(BLOCKS * w.row + w.column);
+    return w.pictures > 2 && !NO_LOG(c) ? clearly(c[1], c[0]) - clearly(c[0], c[1]) : 0;
+}
+#endif
+
 /* Block k of the scan had its best picture between worse ones: not the first, nor the last or one taken where the lens stood then, as it stands still for some at the end of its way. A contrast
    that only rises has its place at that end, by the original's reckoning, and nothing in the record tells it from a peak. */
 static int falls(int k, int depth)
 {
-    const uint32_t *const c = contrast(k);              /* not 0: sharper_side() has just let this search go on */
+    const uint32_t *const c = contrast(k);              /* not 0: sharper_side() or rises() has just let this search go on */
     const int last = w.pictures - 1;
     int best = last;
     for (int i = last; --i >= 0;)
@@ -601,9 +627,13 @@ static int falls(int k, int depth)
 static int find_front(const struct record *r)
 {
     const struct candidate *c = CANDIDATES(r);
-    const int depth = r->depth;
+#if STRAIGHT
+    const int depth = w.depth, focal = w.focal;
+#else
+    const int depth = r->depth, focal = r->focal;
+#endif
     struct lens lens;
-    const int32_t way = way_in_picture(&lens, w.goal, r->focal);       /* 1/100 um. Half of its width in points: way / (100 focal length in 1/10 mm). Not known, 0: no point shows it alone */
+    const int32_t way = way_in_picture(&lens, w.goal, focal);       /* 1/100 um. Half of its width in points: way / (100 focal length in 1/10 mm). Not known, 0: no point shows it alone */
     int32_t about[9], beside[POINTS], group[9], best = INT32_MIN;
     uint8_t block[9];
     int n = 0, others = 0, b = 0;
@@ -661,7 +691,37 @@ void on_plan(const struct plan *before, struct plan *p)
         if (!scan)
             return;
         count_pictures(&w.pictures);
+#if STRAIGHT
+        if (scan == DIRECT) {
+            const int32_t goal = w.goal;
+            w.went = rises();
+            const int found = w.went > 0 && find_front(record_at(INDEX));
+            w.goal = goal;              /* on_track() takes it, with the record */
+            if (found) {
+                w.scan = SEARCH;
+                p->kind = NO_MORE;
+                return;
+            }
+            copy_bytes(p, w.look, PLAN_BYTES);
+            w.scan = LOOK;
+            from = p->start;
+            goto look;
+        }
+        int side = 0, before = 0;
+        if (scan == LOOK && w.reach) {
+            const uint32_t *const c = contrast(BLOCKS * w.row + w.column);
+            side = sharper_side();
+            if (side * w.straight > 0) {
+                if (w.went > 0)
+                    side = 0;           /* there it has been */
+                else
+                    before = side, w.needless = 1;      /* near: that scan began beyond it. Again, from a step before the old place, for a picture on both sides of it */
+            } else if (!side && w.pictures > 2 && !NO_LOG(c))
+                w.needless = clearly(c[1], c[0]) + clearly(c[1], c[2]) > (w.went >= 0);     /* noise is not enough. Against one side if that way it only got less sharp: it is between */
+        }
+#else
         const int side = scan == LOOK && w.reach ? sharper_side() : 0;
+#endif
         if (!side) {
             p->kind = NO_MORE;
             return;
@@ -674,6 +734,9 @@ void on_plan(const struct plan *before, struct plan *p)
         step = p->step;
         from = p->start;
         to = from + side * w.reach;
+#if STRAIGHT
+        from -= before * step;
+#endif
 #if MEASURE
         focus_logged('S', side > 0);
 #endif
@@ -687,7 +750,15 @@ void on_plan(const struct plan *before, struct plan *p)
     }
 #endif
     const int32_t way = w.wish, after = w.scan;
+#if SINGLE
+    w.planned = shared.pressed;
+    if (way || TOLD_FOCUS != 2)         /* the original scans again and again, and the shutter has "in focus" all along: that is not shown */
+        colour_measured(0, 0, 1);
+#endif
     w.wish = w.scan = 0;
+#if STRAIGHT
+    w.needless = w.went = 0;
+#endif
     if (!(way | after) || !searches() || p->kind == NO_MORE)
         return;
     uint32_t slower = (p->step_depths + STEP - 1) / STEP;
@@ -712,10 +783,26 @@ void on_plan(const struct plan *before, struct plan *p)
         w.scan = LOOK;
         p->start = from;                /* kept with it: where the lens was */
         w.reach = way;
-        to = from + 3 * step / 2;       /* a picture is taken half a step on */
-        from -= 3 * step / 2;
+#if STRAIGHT
         p->step = step;
         copy_bytes(w.look, p, PLAN_BYTES);
+        if (w.straight) {
+            w.scan = DIRECT;
+            to = from + w.straight;
+#if MEASURE
+            focus_logged('S', w.straight > 0);
+#endif
+            goto go;
+        }
+    look:
+        step = p->step;
+#endif
+        to = from + 3 * step / 2;       /* a picture is taken half a step on */
+        from -= 3 * step / 2;
+#if !STRAIGHT
+        p->step = step;
+        copy_bytes(w.look, p, PLAN_BYTES);
+#endif
     }
 go:
     p->from = from;
@@ -768,6 +855,8 @@ void on_result(uint8_t *result)
     w.place = *(const int16_t *)(result + 4);
     give_result(result);
 #if SINGLE
+    if (w.planned == shared.pressed)    /* never a word from the press before */
+        colour_measured(0, 0, result[2] > 1);
     single_result(result);
 #endif
 }
@@ -813,6 +902,10 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
     const uint32_t by_subject = v->real, heard = v->heard, scan = r->request > AF_C ? v->scan : 0;
     const int sure = is_sure(r);
     const uint32_t time = scan ? r->clock : r->time, asked = shared.asked_count;
+#if SINGLE
+    if (r->request <= AF_C)
+        v->planned = 0;
+#endif
     int side = at_side(r, sure);
     const int between = side && !r->request && v->mine && request_kind() == BETWEEN;
     int32_t wish = 0;
@@ -824,6 +917,9 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
         v->mine = 1;
         hear_size();
         const int32_t depth = r->depth, near = NEAR * depth;
+#if STRAIGHT
+        v->depth = depth, v->focal = r->focal;
+#endif
         const int burst = r->request < AF_C;
         const uint32_t clock = shared.clock, passed = time - v->last_time;
         v->last_time = time;
@@ -834,7 +930,9 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
         if (sure)
             v->known = clock;
         if (SCANNED(scan)) {
+#if !STRAIGHT
             v->away = 1;
+#endif
 #if !BOTH_SIDES
             const struct plan *const s = SCAN;
             const int found = sure && s && !s->result && s->inside == 1;
@@ -844,6 +942,10 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 #endif
 #if BOTH_SIDES
             const int found = sure && scan == SEARCH && find_front(r);
+#endif
+#if STRAIGHT
+            if (found || v->needless || ++v->tries >= TRIES)
+                v->away = 1, v->tries = 0;       /* else the follower keeps the size from before, and asks again */
 #endif
             if (found) {
 #if !BOTH_SIDES
@@ -861,8 +963,13 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
         if (scan)
             o->output = v->goal;         /* also if the subject is lost: without a peak the original sends the lens to its place for "nothing found" */
         if (v->has_goal) {
-            if (side && (!v->has_beside || time - v->beside > HELD) && grew())
+            if (side && (!v->has_beside || time - v->beside > HELD) && grew()) {
                 v->goal = by_size(), v->goal_size = v->size;    /* it has grown since it was read, and out here nothing will be */
+#if STRAIGHT
+                v->away = 1, v->tries = 0;       /* the change is in the goal now, also after a slow search without a result: it is not to be asked for again, */
+                shared.held = 0;                 /* and the follower looks at the size anew, but only once the lens is there */
+#endif
+            }
             const int32_t away = away_from_zero(r->lens - v->goal);
             int there = away <= near;
             const int real = by_subject && o->has_focus == 1 && away_from_zero(o->output - v->goal) <= near;
@@ -897,6 +1004,12 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
                     __asm__ volatile("dmb ish" ::: "memory");
                     if (shared.asked == v->press) {
                         wish = REACH * depth;
+#if STRAIGHT
+                        const int32_t from_infinity = v->goal > v->infinity ? v->goal - v->infinity : 0;
+                        const int32_t moved = shared.changed * 3 * from_infinity / 512, far = away_from_zero(moved);
+                        const int32_t reach = clamp(far + PAST * depth, wish, 2 * wish);
+                        v->straight = far < near ? 0 : moved > 0 ? reach : -reach;
+#endif
                         v->last = time;
                     }
                 }
@@ -926,6 +1039,10 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
             if (!o->uses_phase && !r->status && !outside(r))
                 v->has_goal = 0;         /* the scan finds the subject, or whatever is there */
         }
+#if SINGLE
+        colour_measured(r->status ? NOT_KNOWN : side && v->says ? (int32_t)(v->says & 2) << 20 : o->has_focus == 1 ? o->output - r->lens : v->has_goal ? v->goal - r->lens : NOT_KNOWN,
+                        depth, !o->uses_phase && o->has_focus != 1);
+#endif
     } else {
         v->scan = 0;
         if (is_our_kind(r->request))
@@ -934,6 +1051,10 @@ uint32_t on_track(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
             v->rest = NOWHERE;           /* another request moves the lens */
     }
     shared.held = held;
+#if STRAIGHT
+    if (!held)
+        v->tries = 0;                    /* the follower's look at the size is gone, and what is asked for next is another change */
+#endif
     v->wish = wish;                      /* only the very next request begins it */
     v->asks = asked;                     /* taken now or never */
 #if MEASURE

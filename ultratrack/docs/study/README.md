@@ -72,3 +72,5 @@ A document says so where it uses a mark differently. No mark is a proof for a re
 ## What to keep in mind
 - **Colours:** the scripts for the scenes with drawn persons and photographs behind [size-signal.md](size-signal.md), [subject-sharpness.md](subject-sharpness.md) and [own-point.md](own-point.md), and the row "photographs, 60 deg/s" in [square.md](square.md), handed the tracker red, green and blue where it expects brightness, Cb and Cr. The scripts (`photos.py`, `nearer.py`, `size_scenes.py` in `ultratrack/sim/rebuild/`) are corrected since, and `ultratrack/tests/test_scene_colours.py` checks it, but the studies were not repeated. In [going-nearer.md](going-nearer.md), where that was done, the gain became smaller but stayed.
 - Scenes, saved runs, recordings and firmware are not in this repository. Some older scripts are missing too; the documents name only those that are here, or say so.
+
+- [focus-pulse.md](focus-pulse.md): why the focus moved back and forth on a subject at rest at the side, and the search that goes straight.
