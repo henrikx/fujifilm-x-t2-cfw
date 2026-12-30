@@ -1,4 +1,4 @@
-/* In front of menu/menu.ld's long-file place (all/build.sh), in the 7,424 bytes proven free (docs/room.md): 4 KB to the loader's stacks stay empty. */
+/* In front of menu/menu.ld's long-file place (all/build.sh), in the 7,424 bytes proven free (docs/room.md): 4 KB to the loader's stacks stay empty, or mods/formatguard/ has the last 1,088 bytes of them. */
 CODE = 0x22100;     CODE_END = 0x22a00;
 
 list_go_on = 0xbf6018;

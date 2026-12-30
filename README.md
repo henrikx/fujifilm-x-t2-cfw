@@ -45,6 +45,7 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 | 🦓 **[Zebra stripes](docs/zebra.md)** | dark, see-through stripes on what will be blown, in place of the blinking of LIVE VIEW HIGHLIGHT ALERT. With RAW they go by [the sensor's own counts](docs/highlight-warning.md): strong where the raw file will be full, faint where only the JPEG's white is known. **In the helper's cards; by hand only when named in the build** | 🟢 on the camera since 28 December 2026, and works there. Fujifilm's blinking, which came in place of the stripes in bright light, at a press of AF-ON and after a while at f/8, is gone (29 December 2026). Bursts and film were only tried in the emulator |
 | 📝 **[SAVE LOG TO CARD](docs/card-log.md)** | made for testing: a box in the menu, off until you tick it. Then a text file on your card gets settings, exposures and photo numbers (no serial number) for each photo, for finding faults. **Look at the file before you share it.** In the helper's cards; by hand only when named in the build | 🟢 on the camera, after a short try |
 | 🔔 **[Warning at start](docs/start-warning.md)** | when you switch on, what is not on auto stands over the picture for ten seconds, each near its dial, in yellow or red. It blocks nothing, goes at a press, and can be switched off in the menu. **In the helper's cards; by hand only when named in the build** | 🟢 on the camera, with two seconds. Ten seconds, and red from f/9, ran in the emulator only |
+| 🛑 **[Stop at FORMAT](docs/format-guard.md)** | FORMAT of the card the camera was started from stops once and says that the card starts our program; a second press goes on to the camera's own question. Other cards and slot 2 as ever. **By hand only, when named in the build** | 🟢 on the camera, on one camera (30 December 2026) |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
 | 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
@@ -124,7 +125,7 @@ MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh locked      # 
 MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh             # work/all-highlight-zebra-log-warn-long/
 ```
 
-The card gets the files of that folder then. `MODS="iso highlight zebra log"` is the same without the warning, `MODS="iso highlight zebra"` without the log too. The installation helper makes its cards from this build, with all of them.
+The card gets the files of that folder then. `MODS="iso highlight zebra log"` is the same without the warning, `MODS="iso highlight zebra"` without the log too. The installation helper makes its cards from this build, with all of them. `formatguard` behind them adds the [stop at FORMAT](docs/format-guard.md) (`-format` in the folder's name); the helper doesn't have it.
 
 ### Which build
 
@@ -188,7 +189,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
 | `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
-| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use; `highlight/`, what will be full in the raw file; `zebra/`, the stripes; `log/`, the log on the card; `startwarn/`, the warning at start |
+| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use; `highlight/`, what will be full in the raw file; `zebra/`, the stripes; `log/`, the log on the card; `startwarn/`, the warning at start; `formatguard/`, the stop at FORMAT |
 | `log/` | `read_state.py`: what the log on the card says, in plain words |
 | `pixels/` | the bad pixels in videos: the code, its tests and the study |
 | `measure/`, `face-detection/`, `boot-rom/` | the measuring build and the other studies, see the top |

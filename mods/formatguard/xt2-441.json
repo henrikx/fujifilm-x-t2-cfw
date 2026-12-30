@@ -1,0 +1,113 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "order": {
+      "at": "0xced7e8",
+      "stock": [
+        "0xe92d4800",
+        "0xe28db004"
+      ],
+      "kind": "entry",
+      "goes_on": "0xced7f0",
+      "what": "(then(error), drive): formats the card in drive 'A' or 'B'; the only place that calls the driver's function for it (+0xb8 of its table). Three functions come here: 0x16f43d0, for the menu and for a program that steers the camera (its property 0xd17f, 0x14c6ea4), 0x1587124, for a computer's FormatStore, and 0x15d5788, a service command. The driver itself calls then(error) at once in the same way if it can't begin (0x966124)"
+    },
+    "drawn": {
+      "at": "0x24c66b4",
+      "stock": [
+        "0xe92d4800",
+        "0xe28db004"
+      ],
+      "kind": "entry",
+      "goes_on": "0x24c66bc",
+      "what": "the hook of mods/startwarn/, called when all of a screen is drawn: ours calls its function first. The ui's task, core 0"
+    }
+  },
+  "words": [
+    {
+      "at": "0x1954af0",
+      "stock": "0x14a8edc",
+      "new": "on_question",
+      "what": "what the menus do at the event 0x31, which only the list of FORMAT sends, at RIGHT (0x147a5dc) and at MENU/OK (0x147e990): open the question. -1 is that a new screen comes; with 0 all stays as it is. The menus' task, core 0"
+    }
+  ],
+  "instead": {
+    "of": "startwarn",
+    "at": [
+      "0x24c66b4",
+      "0x24c66b8"
+    ]
+  },
+  "functions": {
+    "QUESTION": {
+      "at": "0x14a8edc",
+      "what": "opens the question"
+    },
+    "CLOCK_MS": {
+      "at": "0xd19570",
+      "what": "ms since the start"
+    },
+    "SCREEN": {
+      "at": "0x152ce24",
+      "what": "(number): what the menus want drawn next. The firmware's own at CANCEL in the question (0x1480cfc) is LIST_SCREEN or LIST_SCREEN_3. A mere request for a new drawing (0x24bbf4c) does nothing in the menus"
+    },
+    "DEPTH": {
+      "at": "0xb5213c",
+      "what": "how deep in the lists the menus are; 3 has LIST_SCREEN_3"
+    },
+    "ELEMENT": {
+      "at": "0x24b9ffc",
+      "what": "draws one element of 84 bytes (docs/start-warning.md)"
+    }
+  },
+  "values": {
+    "LIST_SCREEN": {
+      "is": "0x407",
+      "what": "the list again"
+    },
+    "LIST_SCREEN_3": {
+      "is": "0x457",
+      "what": ""
+    },
+    "CARD": {
+      "is": "0xff9140",
+      "what": "16 bytes, the number each card has from its maker (CID), as the controller gives it at CMD2 (0xc68750), each time the card in slot 1 is taken into use; the next slot is 0x200 further. It stays when the card is taken out"
+    },
+    "DRIVE": {
+      "is": "0x41",
+      "what": "'A', slot 1"
+    },
+    "LIST": {
+      "is": "0x11802c0",
+      "what": "pointer to the list the menus are in; stays after they are closed"
+    },
+    "ROW_NOW": {
+      "is": "0x11802c8",
+      "what": "the row the cursor is on in it, from 0"
+    },
+    "FORMAT_LIST": {
+      "is": "0xebbf60",
+      "what": "the list of FORMAT, its rows are SLOT 1 and SLOT 2; the buttons delete and dial open the same one"
+    },
+    "MENU_STATE": {
+      "is": "0x1c2c4b0",
+      "what": "u16, what the menus are at"
+    },
+    "IN_LIST": {
+      "is": "0x3",
+      "what": "in a list"
+    },
+    "IN_QUESTION": {
+      "is": "0xa",
+      "what": "with FORMAT_LIST: its question"
+    },
+    "AT_WORK": {
+      "is": "0xb",
+      "what": "and OK was chosen; the order comes 1.4 s later"
+    },
+    "MENU_OPEN": {
+      "is": "0x1180b20",
+      "what": "byte: a menu or playback is on the screen"
+    }
+  }
+}

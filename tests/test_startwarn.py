@@ -242,7 +242,7 @@ def changed():
 def test_the_changes():
     new = changed(); old = files_of(os.environ['WITHOUT']) if os.environ.get('WITHOUT') else None
     assert new[0xe9d5b4][1] == SYM['VALUES'] and new[0xe9d5b8] == (0xea53c4, SYM['ROWS']) and 0xea5904 not in new and new[0x1541910][1] == FILES.jump(0x1541910, SYM['on_ticked'], 0xeb)
-    assert new[0x1650710][1] == FILES.jump(0x1650710, SYM['on_tick'], 0xeb) and new[0xc10f34][1] == SYM['entry_mode'] and new[0x24c66b8][1] == SYM['entry_drawn']
+    assert new[0x1650710][1] == FILES.jump(0x1650710, SYM['on_tick'], 0xeb) and new[0xc10f34][1] == SYM['entry_mode'] and new[0x24c66b8][1] == (FILES.symbols('mod-formatguard')['entry_drawn'] if os.path.exists(os.path.join(BUILT, 'mod-formatguard.sym')) else SYM['entry_drawn'])     # it stands in front of ours, and calls it
     assert len(FILES.table()) <= FILES.symbols('early')['TABLE_END'] - FILES.symbols('early')['TABLE']
     if old:
         before = {}

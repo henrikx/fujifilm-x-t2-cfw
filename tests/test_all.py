@@ -68,10 +68,11 @@ def test_every_place_is_its_owners_alone():
     """The places that the scripts of the linker give, not only the bytes in them: none touches another, the loader's stacks or the kernel. Every part ends within its own."""
     r = files.regions()
     low = ['menu', 'early', 'table'] if files.card.LONG else ['early', 'table', 'menu']          # docs/room.md
-    assert [x[2] for x in r] == [*['page'] * PAGE, *low, 'af_mode', 'square', 'starter', 'follower', *(f'mod-{m}' for m in files.MODS), *['pixels'] * PIXELS, 'sums']
+    front = [m for m in files.MODS if m == 'formatguard']                                    # the only mod in front of us all
+    assert [x[2] for x in r] == [*(f'mod-{m}' for m in front), *['page'] * PAGE, *low, 'af_mode', 'square', 'starter', 'follower', *(f'mod-{m}' for m in files.MODS if m not in front), *['pixels'] * PIXELS, 'sums']
     assert all(a[0] < a[1] <= b[0] for a, b in zip(r, r[1:])) and r[-1][0] < r[-1][1]
     stacks = struct.unpack_from('<5I', files.card.flash(), files.card.LOADER + 0x378)       # the loader's list of them: they grow down from these
-    assert max(stacks) == files.STACKS_END == 0x210a0 and r[0][0] - files.STACKS_END >= 0x1000
+    assert max(stacks) == files.STACKS_END == 0x210a0 and r[0][0] - files.STACKS_END >= (0xc00 if front else 0x1000)
     assert r[-1][1] == len(IMAGE) == files.card.SIZE <= 0x40000                             # there the kernel is loaded
     place = {name: (a, b) for a, b, name in r}
     for name, (at, data) in (files.parts() | {'table': (SYM['TABLE'], files.table())}).items():
@@ -94,7 +95,7 @@ def test_a_part_in_a_wrong_place_is_not_built(monkeypatch, name, to):
 def test_only_the_follower_gives_way_to_a_mod(monkeypatch, name):
     """Its place ends where the first mod begins, as long as its code does not. A mod in any other place that is taken, also in the empty end of one, stops the build."""
     real, read, parts, mod, follower = files.symbols, files.read, files.parts, f'mod-{name}', files.parts()['follower']
-    first = min(files.symbols(f'mod-{m}')['CODE'] for m in files.MODS)
+    first = min(a for m in files.MODS if (a := files.symbols(f'mod-{m}')['CODE']) > follower[0])
     assert [r[1] for r in files.regions() if r[2] == 'follower'] == [first]
     end, taken = follower[0] + len(follower[1]), [(files.symbols(n)['CODE'], files.symbols(n)['CODE_END']) for n in files.PARTS if n != 'follower'] + [(SYM['TABLE'], SYM['TABLE_END'])]
     monkeypatch.setattr(files, 'read', lambda n: bytes(8) if n == mod + '.bin' else read(n))
