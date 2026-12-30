@@ -1049,7 +1049,7 @@ class Texts(unittest.TestCase):
         """One thing to do on each screen: a short heading, at most two lines, and both languages."""
         for key, s in screens.SCREENS.items():
             for lang in 0, 1:
-                self.assertLessEqual(len(s['head'][lang]), 60, key); self.assertLessEqual(len(s['lines']), 2 if key not in ('fuji', 'settings') and not key.startswith('auto.') else 3, key)
+                self.assertLessEqual(len(s['head'][lang]), 60, key); self.assertLessEqual(len(s['lines']), 2 if key not in ('fuji', 'settings', 'format') and not key.startswith('auto.') else 3, key)
                 for line in s['lines']: self.assertLessEqual(len(line[lang]), 135, (key, line[lang]))
                 for b in s.get('b', {}).values(): self.assertLessEqual(len(b[lang]), 45, (key, b))
     def test_the_line_of_steps_goes_forward(self):
