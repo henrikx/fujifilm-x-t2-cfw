@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Makes the zip for a release: work/helper/xt2-helper.zip. For the maker only; it is not in the zip, and the zip is never committed.
-  export MODS="iso highlight zebra log startwarn"
+  export MODS="iso highlight zebra log startwarn formatguard wifi"
   LONG_FILE=1 card/build.sh; LONG_FILE=1 all/build.sh locked; LONG_FILE=1 all/build.sh        the two builds, see the README at the top
-  LONG_FILE=0 card/build.sh; BUILD=all-highlight-zebra-log-warn-long sdstart/build.sh         the cards of the automatic start (docs/sd-start.md)
+  LONG_FILE=0 card/build.sh; BUILD=all-highlight-zebra-log-warn-format-wifi-long sdstart/build.sh         the cards of the automatic start (docs/sd-start.md)
   python3 helper/make_helper.py [--update firmware/4.41/FWUP0010.DAT]
 Beside it, in xt2-helper.zip.sha256, its sum. The builds go in as recipes: our own bytes, and where the rest stands in Fujifilm's file. No 8 bytes in a row of Fujifilm's are in them; it stops if there are."""
 import argparse, json, os, struct, subprocess, sys, zipfile, zlib
@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 import pack
 from xt2helper import recipe
-FOLDERS = {'trial': 'work/all-locked-highlight-zebra-log-warn-long', 'everyday': 'work/all-highlight-zebra-log-warn-long'}       # all mods (docs/mods.md)
+FOLDERS = {'trial': 'work/all-locked-highlight-zebra-log-warn-format-wifi-long', 'everyday': 'work/all-highlight-zebra-log-warn-format-wifi-long'}       # all mods (docs/mods.md)
 AUTO = {'backup': '1-backup', 'rescue': '2-rescue', 'check': '3-check', 'install': '4-install', 'daily': '6-daily', 'remove': '7-remove'}        # work/sdstart/<folder>
 SOURCE = 'https://github.com/henrikx/fujifilm-x-t2-cfw'
 NOT_CODE = (':!helper', ':!docs', ':!README.md')                         # of the repository: nothing of it is in the card files
@@ -55,7 +55,7 @@ Their complete source, with the scripts that build them, is the commit
 of {source}:
   {source}/tree/{commit}/sdstart
   {source}/archive/{commit}.zip
-How to build them is in docs/sd-start.md there: LONG_FILE=0 card/build.sh; BUILD=all-highlight-zebra-log-warn-long sdstart/build.sh, after the build it names (MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh)
+How to build them is in docs/sd-start.md there: LONG_FILE=0 card/build.sh; BUILD=all-highlight-zebra-log-warn-format-wifi-long sdstart/build.sh, after the build it names (MODS="iso highlight zebra log startwarn formatguard wifi" LONG_FILE=1 all/build.sh)
 """
 
 def main(argv=None):

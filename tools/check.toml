@@ -98,8 +98,8 @@ out = "all-highlight-zebra-log-long"
 run = 'MODS="iso highlight zebra log" LONG_FILE=1 all/build.sh'
 after = ["card-long", "follow"]
 [[build]]
-out = "all-highlight-zebra-log-warn-long"
-run = 'MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh'
+out = "all-highlight-zebra-log-warn-format-wifi-long"
+run = 'MODS="iso highlight zebra log startwarn formatguard wifi" LONG_FILE=1 all/build.sh'
 after = ["card-long", "follow"]
 
 # A test file runs once without anything, or as often as it is named here.
@@ -121,7 +121,19 @@ file = "tests/test_all.py"
 env = {ALL_BUILT = "work/all-highlight-zebra-log-long", LONG_FILE = "1"}
 [[tests]]
 file = "tests/test_all.py"
-env = {ALL_BUILT = "work/all-highlight-zebra-log-warn-long", LONG_FILE = "1"}
+env = {ALL_BUILT = "work/all-highlight-zebra-log-warn-format-wifi-long", LONG_FILE = "1"}
+[[tests]]
+file = "tests/test_startwarn.py"
+env = {ALL_BUILT = "work/all-highlight-zebra-log-warn-format-wifi-long"}
+[[tests]]
+file = "tests/test_formatguard.py"
+env = {ALL_BUILT = "work/all-highlight-zebra-log-warn-format-wifi-long"}
+[[tests]]
+file = "tests/test_wifi.py"
+env = {ALL_BUILT = "work/all-highlight-zebra-log-warn-format-wifi-long"}
+[[tests]]
+file = "tests/test_wifi_speed.py"
+env = {ALL_BUILT = "work/all-highlight-zebra-log-warn-format-wifi-long"}
 [[tests]]
 file = "tests/test_card.py"
 [[tests]]

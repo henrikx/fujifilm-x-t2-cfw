@@ -45,8 +45,8 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 | 🦓 **[Zebra stripes](docs/zebra.md)** | dark, see-through stripes on what will be blown, in place of the blinking of LIVE VIEW HIGHLIGHT ALERT. With RAW they go by [the sensor's own counts](docs/highlight-warning.md): strong where the raw file will be full, faint where only the JPEG's white is known. **In the helper's cards; by hand only when named in the build** | 🟢 on the camera since 28 December 2026, and works there. Fujifilm's blinking, which came in place of the stripes in bright light, at a press of AF-ON and after a while at f/8, is gone (29 December 2026). Bursts and film were only tried in the emulator |
 | 📝 **[SAVE LOG TO CARD](docs/card-log.md)** | made for testing: a box in the menu, off until you tick it. Then a text file on your card gets settings, exposures and photo numbers (no serial number) for each photo, for finding faults. **Look at the file before you share it.** In the helper's cards; by hand only when named in the build | 🟢 on the camera, after a short try |
 | 🔔 **[Warning at start](docs/start-warning.md)** | when you switch on, what is not on auto stands over the picture for ten seconds, each near its dial, in yellow or red. It blocks nothing, goes at a press, and can be switched off in the menu. **In the helper's cards; by hand only when named in the build** | 🟢 on the camera, with two seconds. Ten seconds, and red from f/9, ran in the emulator only |
-| 🛑 **[Stop at FORMAT](docs/format-guard.md)** | FORMAT of the card the camera was started from stops once and says that the card starts our program; a second press goes on to the camera's own question. Other cards and slot 2 as ever. **By hand only, when named in the build** | 🟢 on the camera, on one camera (30 December 2026) |
-| 📶 **[Freeze over Wi-Fi](docs/wifi-freeze.md)** | Fujifilm's own fault: when a phone asks for another picture before it has read one to its end, the camera stops answering and the buttons are dead. This answers it. **By hand only, when named in the build** | 🟢 no freeze seen on one X-T2 since the fix (30 December 2026), after a short time of use |
+| 🛑 **[Stop at FORMAT](docs/format-guard.md)** | FORMAT of the card the camera was started from stops once and says that the card starts our program; a second press goes on to the camera's own question. Other cards and slot 2 as ever. **In the helper's cards; by hand only when named in the build** | 🟢 on the camera, on one camera (30 December 2026) |
+| 📶 **[Freeze over Wi-Fi](docs/wifi-freeze.md)** | Fujifilm's own fault: when a phone asks for another picture before it has read one to its end, the camera stops answering and the buttons are dead. This answers it. **In the helper's cards; by hand only when named in the build** | 🟢 no freeze seen on one X-T2 since the fix (30 December 2026), after a short time of use |
 | 🐢 **[Sending again sooner](docs/wifi-speed.md)** | comes with the above: a lost packet of a picture is sent again after about 0.2 s in place of 0.6 s. **It did not by itself solve the slow transfer to a phone. Tip: switch Bluetooth off on the phone while transferring**, it is much faster then | 🟠 on one X-T2: with the phone's Bluetooth off much faster, slow spells rarer and shorter; with it on still about 3, at times 16 Mbit/s. What the wait does by itself is not known |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
@@ -93,7 +93,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 - UltraTrack: the user says that it focuses much better and faster. In AF-S the square stays on the subject while the camera is turned.
 - The choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before.
 - Bad pixels in video, filmed with the lens cap on: Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)).
-- The ISO in use, the zebra stripes, the log and the warning at start work; the last three are in the installation helper's cards, and in a build by hand only when named.
+- The ISO in use, the zebra stripes, the log, the warning at start and the stop at FORMAT work; all but the first are in the installation helper's cards, and in a build by hand only when named.
 
 **What is still an experiment:** another X-T2 than that one, as it has been tried on no other so far; the [start by itself](docs/sd-start.md) in the form it has here, which no camera has run; and what the table above marks as emulator only. The build and the start both check for exactly firmware 4.41. The documents say for each result whether it was seen on the camera, in the emulator or in a simulator.
 
@@ -123,11 +123,11 @@ Without `LONG_FILE=1` the file is 196 KB, as it was before 27 December 2026, in 
 **With zebra stripes, the log and the warning at start**, none of them in the ordinary build (what they do: [docs/zebra.md](docs/zebra.md), [docs/card-log.md](docs/card-log.md), [docs/start-warning.md](docs/start-warning.md)):
 
 ```sh
-MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh locked      # work/all-locked-highlight-zebra-log-warn-long/
-MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh             # work/all-highlight-zebra-log-warn-long/
+MODS="iso highlight zebra log startwarn formatguard wifi" LONG_FILE=1 all/build.sh locked      # work/all-locked-highlight-zebra-log-warn-format-wifi-long/
+MODS="iso highlight zebra log startwarn formatguard wifi" LONG_FILE=1 all/build.sh             # work/all-highlight-zebra-log-warn-format-wifi-long/
 ```
 
-The card gets the files of that folder then. `MODS="iso highlight zebra log"` is the same without the warning, `MODS="iso highlight zebra"` without the log too. The installation helper makes its cards from this build, with all of them. `formatguard` behind them adds the [stop at FORMAT](docs/format-guard.md) (`-format` in the folder's name), and `wifi` last adds the [answer to the freeze over Wi-Fi](docs/wifi-freeze.md) with [the shorter wait](docs/wifi-speed.md) (`-wifi`; `WIFI_SPEED=0` leaves the wait out); the helper has neither.
+The card gets the files of that folder then. Leave words out from the end for less: without `wifi` there is no [answer to the freeze over Wi-Fi](docs/wifi-freeze.md) and no [shorter wait](docs/wifi-speed.md) (`WIFI_SPEED=0` leaves out the wait alone), without `formatguard` no [stop at FORMAT](docs/format-guard.md), then the warning at start, the log and the stripes. The installation helper makes its cards from this build, with all of them.
 
 ### Which build
 
