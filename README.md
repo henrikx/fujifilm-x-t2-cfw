@@ -90,7 +90,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 - UltraTrack: the user says that it focuses much better and faster. In AF-S the square stays on the subject while the camera is turned.
 - The choices are remembered after switching off, and Fujifilm's own firmware starts with the settings as before.
 - Bad pixels in video, filmed with the lens cap on: Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)).
-- The ISO in use, the zebra stripes, the log and the warning at start work; the last three are in a build of their own.
+- The ISO in use, the zebra stripes, the log and the warning at start work; the last three are in the installation helper's cards, and in a build by hand only when named.
 
 **What is still an experiment:** another X-T2 than that one, as it has been tried on no other so far; the [start by itself](docs/sd-start.md) in the form it has here, which no camera has run; and what the table above marks as emulator only. The build and the start both check for exactly firmware 4.41. The documents say for each result whether it was seen on the camera, in the emulator or in a simulator.
 
