@@ -36,10 +36,10 @@ enum { AF_S_SINGLE = 2, FOR_HALF_PRESS = 0, FOR_AF_ON = 10,     /* kinds of requ
        LEVER = 0x33, MARK = 0x5afe, FOCUS_MARK, LET_GO_MARK, LEVER_SETTING = 0x31b, LEVER_ON = 2, MOVE_NOW = 0x5afe, POINTS_SETTING = 0x34d,
        STEP = 57344,                                            /* from point to point: 22.4 pixels, 1/2560 */
        MOVE_AND_FOCUS = 2, FOCUS_AND_RETURN = 4,                                       /* ON_RELEASE */
-       SEARCHING_AF = 0x2000, ORANGE = 0x0096ff, RED = 0x0000e6, NO_ANSWER = 0xc3c3c3,       /* UI_STATE; colours from red in the low byte, NO_ANSWER is the firmware's own of a frame that says nothing */
+       SEARCHING_AF = 0x2000, ORANGE = 0x0096ff, RED = 0x0000e6, GREEN = 0x00c300, NO_ANSWER = 0xc3c3c3,       /* UI_STATE; colours from red in the low byte, GREEN and NO_ANSWER are the firmware's own, of a frame in focus and of one that says nothing */
        NOT_MOVED = 11 * 256, REPEAT = 100, TRIES = 10, LATE = 5000, AGAIN = 300, FOLLOWS = 2, STOP_AGAIN = 200, SLIPS_IN = 50,
        PRESSED = 2, HALF_PRESS = 0xa4, NOTHING_HELD = 0x15, OUR_PRESS = 0x20a0000, OUR_LET_GO = 0x20b0000, HOW = 0x38,
-       SETTLED = 100, TAKEN = 10, ROOM = 2000, FROM_WITHIN = 0x8000, TICK = 0x8033, ASKED_FOR = 0x803e, A_PICTURE = 0x8042, PICTURES_OVER = 0x8046, NOT_ASKED_FOR = 0x803f, THROUGH = 0x801b, ONE_KEY = 0x1d, OTHER_KEY = 0x2011, STILL = 500, SOON = 4, ROOM_FOR = 40, EVENT_WORDS = 0x50 / 4, NOT_WORTH_IT = 2000, LONGEST = 4000, REFUSED = 500, LOST = 500, SHOWN = 1000 };
+       SETTLED = 100, TAKEN = 10, ROOM = 2000, FROM_WITHIN = 0x8000, TICK = 0x8033, ASKED_FOR = 0x803e, A_PICTURE = 0x8042, PICTURES_OVER = 0x8046, NOT_ASKED_FOR = 0x803f, THROUGH = 0x801b, ONE_KEY = 0x1d, OTHER_KEY = 0x2011, STILL = 500, SOON = 4, ROOM_FOR = 40, EVENT_WORDS = 0x50 / 4, NOT_WORTH_IT = 2000, LONGEST = 4000, REFUSED = 500, SHOWN = 1000, SHOWN_GREEN = 500 };
 
 /* the original's */
 void give_result(uint8_t *result);
@@ -87,13 +87,13 @@ static struct {
     volatile int32_t from[2], origin[2], first[2], last[2];     /* the point at the start; where that is, and the square at first and now, 1/256 pixel */
     volatile int32_t was[2];                    /* the menus' point at the start: another one than from[] after a press that came before the move (ultratrack/docs/ultratrack-af-s.md) */
     volatile int8_t to[2];                      /* our place at the recording side */
-    volatile uint32_t by_button, sure;          /* AF-ON began the lock; the clock when the subject was last seen, | 1: a frame or some without it in a swing are no loss */
+    volatile uint32_t by_button;                /* AF-ON began the lock */
     /* MOVE + FOCUS: a half press of our own, which the menus know nothing of. Not an AF-ON: one that searches can't be let go before it is through, and a picture would wait for it */
     volatile uint32_t wanted;                   /* once the move is through */
     volatile uint32_t ours;                     /* from the press until the recording side is through with it: results of a half press are ours, not his */
     volatile uint32_t going;                    /* the clock when it was pressed, | 1, until let go. Written by the menus' task, so that ours is let go before what he presses is asked for */
-    volatile uint32_t got, dropped;             /* the clock at its result, whatever that is, and when it was let go, | 1 */
-    volatile uint32_t failed;                   /* it found nothing, and he has done nothing since */
+    volatile uint32_t got, dropped;             /* the clock at its result, whatever that is, | 1, 0 once he has done something since; when it was let go, | 1 */
+    volatile uint32_t failed;                   /* it found nothing. Only with got */
     volatile uint32_t only_meters;              /* the last half press of his asked for no focus: SHUTTER AF off */
     uint32_t enough;                            /* the ui: when it was first to be let go, | 1 */
     /* FOCUS + RETURN: the menus' point is his own all the time. The place at the subject is only the recording side's, as before a move (from[] and was[] differ), and only for our own focus */
@@ -111,9 +111,6 @@ static struct {
 static struct { uint32_t at, event[EVENT_WORDS]; } later[ROOM_FOR + 1] __attribute__((section(".bss.later")));
 
 static int held(void) { return HALF == 1 || AF_ON == 2; }
-
-/* One button for both, or the two together. No point is moved then (0x14dc4c0): with INTERLOCK SPOT AE it would be the exposure's too. */
-static int all_locked(void) { return AF_LOCK == 2 && AE_LOCK == 2; }
 
 /* The point is still to be moved for an earlier lock. */
 static int ahead(void) { return s.from[0] != s.was[0] || s.from[1] != s.was[1]; }
@@ -213,16 +210,16 @@ static void grid(void)
     s.room[1] = rows;
 }
 
-/* The subject was surely there when AF-ON was let go. With MOVE + FOCUS a half press alone will do, without a picture. */
-static int found(uint32_t since) { return (s.by_button || (ON_RELEASE == MOVE_AND_FOCUS && !s.done)) && s.known && s.sure && (int32_t)(since - s.sure) < LOST && !s.magnified; }
+/* Our square stood somewhere when AF-ON was let go, also a white one: then the camera tries where the subject was last seen. With MOVE + FOCUS a half press alone will do, without a picture. */
+static int found(void) { return (s.by_button || (ON_RELEASE == MOVE_AND_FOCUS && !s.done)) && s.known && !s.magnified; }
 
-/* May the point be moved to the subject? since: when it was let go. FOCUS + RETURN: only after AF-ON, and not when a picture was taken in it. */
-static int movable(uint32_t since)
+/* May the point be moved to the subject? FOCUS + RETURN: only after AF-ON, and not when a picture was taken in it. */
+static int movable(void)
 {
     if (!ours())
         return 0;
     if (returns())
-        return !s.done && recomposed() && found(since);
+        return !s.done && recomposed() && found();
     return recomposed() || ahead();
 }
 
@@ -235,7 +232,7 @@ static int may_focus(void)
 static void press_ours(void)
 {
     uint32_t request[3] = { HALF_PRESS, half_press_how(HOW), OUR_PRESS };
-    s.got = s.dropped = s.failed = s.taken = 0;
+    s.got = s.dropped = s.taken = 0;
     if (s.holds)
         s.put = 1;
     s.ours = 1;                                 /* the result may come before we are back */
@@ -258,15 +255,16 @@ static void let_go_ours(void)
    don't know of ours. A lost press is no picture, and a lost change to playback would be waited for until the battery is taken out. Fuji's own menus sleep in this task too (0x14f5858). */
 static void make_room(void)
 {
-    s.wanted = s.failed = 0;
+    s.wanted = 0;
     let_go_ours();
+    s.got = 0;                                  /* what is shown of ours ends */
     if (!s.ours)
         return;
     if ((int32_t)(clock_ms() - s.dropped) < ROOM)
         do
             sleep_ms(TAKEN);
         while (RECORDER && (int32_t)(clock_ms() - s.dropped) < ROOM);
-    s.ours = 0;
+    s.ours = s.got = 0;                         /* its answer may have come meanwhile */
 }
 
 /* The ui, whatever it draws. In the views for shooting it only sends word to the menus' task; elsewhere the event would be a key, and he can't ask for a focus. */
@@ -309,7 +307,7 @@ void single_result(const uint8_t *result)
 {
     const uint32_t kind = request_kind();
     if (kind == FOR_HALF_PRESS && s.ours) {
-        s.failed = result[2];                   /* before got: the ui may look in between */
+        s.failed = result[2];                   /* before got: the ui may look in between. Nothing found, or not in focus */
         s.got = clock_ms() | 1;
         return;
     }
@@ -319,7 +317,7 @@ void single_result(const uint8_t *result)
     s.on = s.pending = s.wanted = 0;
     if (follower_runs() == 1)                   /* focused anew, on the point: so is what is followed */
         stop_follower(0);
-    s.ended = s.resume = s.known = s.magnified = s.sure = 0;
+    s.ended = s.resume = s.known = s.magnified = 0;
     s.by_button = kind == FOR_AF_ON;
     const int there = s.changed && !FACES && FOCUSED_AT[0] == 12 + s.to[0] && FOCUSED_AT[1] == 6 - s.to[1];
     for (int k = 0; k < 2; k++) {
@@ -397,7 +395,7 @@ uint32_t on_shutter_af(const uint8_t *settings) { return s.ours || SHUTTER_AF(se
 uint32_t on_end(void)
 {
     const uint32_t now = clock_ms();
-    if (s.on && AF_ON != 2 && !all_locked() && movable(now)) {      /* the live view measures there from now on: a press that comes before the move needs no measurement of its own (before_asking()) */
+    if (s.on && AF_ON != 2 && movable()) {      /* the live view measures there from now on: a press that comes before the move needs no measurement of its own (before_asking()) */
         uint8_t stopped;
         place(&stopped);
         record();
@@ -453,8 +451,11 @@ static uint32_t frame_colour(void)
         return 0;
     if (s.wanted || (s.going && !s.got))        /* MOVE + FOCUS */
         return ORANGE;
-    if (s.failed && !held() && (s.going || clock_ms() - s.dropped < SHOWN))
-        return RED;
+    if (s.got && !s.closing && !held()) {       /* the answer of ours, until he does something. FOCUS + RETURN: green at his own point too, as he would hardly see it at the subject */
+        const int32_t since = s.going ? 0 : clock_ms() - s.dropped;      /* | 1: may be 1 ms from now */
+        if (since < (s.failed ? SHOWN : SHOWN_GREEN) && (s.failed || returns()))
+            return s.failed ? RED : GREEN;
+    }
     uint32_t answered;
     if (AF_ON == 2) {
         if (AF_ON_DONE == 1)
@@ -502,9 +503,6 @@ void single_frame(void)
         return;
     s.last[0] = square.x;
     s.last[1] = square.y;
-    const uint32_t side = square_side;
-    if (side && !(side >> 8 & 1))
-        s.sure = clock_ms() | 1;
     if (!s.known) {
         s.first[0] = square.x;
         s.first[1] = square.y;
@@ -540,7 +538,7 @@ static void end_ours(uint32_t now)
 static void stand(void)
 {
     uint8_t stopped;
-    if (!s.wanted || !movable(s.since)) {
+    if (!s.wanted || !movable()) {
         s.known = 0;
         stay();
         return;
@@ -553,11 +551,11 @@ static void stand(void)
     record();
 }
 
-/* The square on the point where it stands: orange while the camera searches there, green in focus. */
-static void show_place(void)
+/* The square on the point where our focus is asked for: orange while the camera searches there, green in focus, red when nothing was found. */
+static void show_place(uint32_t tint)
 {
-    const uint32_t tint = frame_colour(), colour = tint == ORANGE ? 1 << 9 : tint || !s.going ? 1 << 8 : 0;
-    square_side = square.wide >> 5 | colour | (640 + s.from[0] * 224 / 5) << 10 | (480 - s.from[1] * 224 / 5) << 21;
+    const uint32_t colour = tint == ORANGE ? 1 << 9 : tint == RED ? 1u << 31 : tint == GREEN ? 0 : 1 << 8;      /* square/square.S */
+    square_side = square.wide >> 5 | colour | (640 + s.to[0] * 224 / 5) << 10 | (480 - s.to[1] * 224 / 5) << 21;
 }
 
 /* The ui, some 13 times a second in the shooting view, and again when it draws the frame of the focus point. 1: our square is drawn instead; 0: the frame as it is; else the frame in this colour. */
@@ -584,7 +582,7 @@ int single_tick(void)
     }
     if (over) {
         s.since = s.ended ? s.ended : now;
-        s.wanted = found(s.since) && !(returns() && s.done) && may_focus() && (int32_t)(s.asked - s.since) < 0;       /* no new press yet */
+        s.wanted = found() && !(returns() && s.done) && may_focus() && (int32_t)(s.asked - s.since) < 0;       /* no new press yet */
         if (returns())
             stand();
         else if (s.magnified || !(recomposed() || ahead()))
@@ -595,7 +593,7 @@ int single_tick(void)
             s.pending = 1;
         }
     }
-    if (s.pending && (held() || all_locked()))
+    if (s.pending && held())
         s.since = now;                          /* a press that has not found the focus */
     else if (s.pending) {
         if (late(now) || s.starting || FOCUS_MODE != AF_S_SINGLE || by_him())
@@ -613,12 +611,12 @@ int single_tick(void)
     if (s.holds && !s.wanted && (!s.ours || s.dropped))
         go_home();                              /* ours is let go, found or not, or nothing came of it */
     our_focus(now, 1);
-    if (returns() && ours() && ahead() && s.on != FOLLOWS) {
-        show_place();
-        return 1;
-    }
     if (s.on != FOLLOWS) {
         const uint32_t tint = frame_colour();
+        if (returns() && ours() && (ahead() || (tint == RED && !held()))) {      /* the point is back already when nothing was found, and it is told where that was */
+            show_place(tint);
+            return 1;
+        }
         if (tint && !(s.pending && s.wanted))
             return tint;                        /* at the point, where the camera is at it */
     }
@@ -657,9 +655,9 @@ uint32_t lever_is_on(uint32_t number, uint32_t a)
     if (EVENT_VALUE == MARK) {
         if (!s.pending || MAGNIFIED || by_him() || held() || clock_ms() - s.asked < REPEAT)
             return 0;
-        if (AF_LOCK != 2)
+        if (AF_LOCK != 2 && AE_LOCK != 2)
             return LEVER_ON;
-        return AE_LOCK != 2 && !MENUS_BUSY && one_point() == 1 && may_move_point() == 1 ? MOVE_NOW : 0;     /* what 0x14dfa70 asks, but for AF-L: the focus stays locked, and only the point is another */
+        return !MENUS_BUSY && one_point() == 1 && may_move_point() == 1 ? MOVE_NOW : 0;     /* what 0x14dfa70 asks, but for AF-L and AE-L: the focus and the exposure stay locked, and only the point is another */
     }
     return setting(number, a);
 }
@@ -740,7 +738,6 @@ void on_event(void)
             make_room();
     } else if (his) {
         if (s.ours && !s.closing) {
-            s.failed = 0;
             let_go_ours();
             s.closing = 1;
             s.began = now;
@@ -752,8 +749,10 @@ void on_event(void)
             free = EVENT == TICK;
         }
     }
+    if (his)
+        s.got = 0;                              /* what is shown of ours ends */
     if (s.closing && through(now)) {
-        s.closing = s.ours = 0;
+        s.closing = s.ours = s.got = 0;         /* its answer may have come meanwhile */
         s.late = now - s.began;
     }
     if (s.count) {
@@ -799,7 +798,7 @@ static void before_asking(int another)
     if (FOCUS_MODE != AF_S_SINGLE || CHOSEN != 1)
         return;
     grid();
-    if (another || all_locked() || !(s.pending || s.on || s.starting) || returns() || late(now) || !movable(s.ended ? s.ended : now))
+    if (another || !(s.pending || s.on || s.starting) || returns() || late(now) || !movable())
         return;
     place(&stopped);
     s.put = 1;

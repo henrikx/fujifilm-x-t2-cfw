@@ -226,7 +226,12 @@ def test_the_colour_of_the_box(bits, colour):
     box((304, 224, 336, 256), kind=3, frame=1, side=40, place=(640, 480), unsure=bits, colour=colour)
 
 @in_af_s
-@pytest.mark.parametrize('value, colour', [(0x0096ff, ORANGE), (0x0000e6, (230, 0, 0))])
+def test_our_square_is_red_where_our_search_found_nothing():
+    """Bit 31, only of single_tick(): the place is as without it."""
+    for place in (640, 480), (900, 300), (300, 748): assert box(None, 3, frame=1, side=40, place=place, unsure=1 << 23 | 2, colour=(230, 0, 0)) == box(None, 3, frame=1, side=40, place=place)
+
+@in_af_s
+@pytest.mark.parametrize('value, colour', [(0x0096ff, ORANGE), (0x0000e6, (230, 0, 0)), (0x00c300, GREEN)])
 def test_the_firmware_s_frame_in_our_colours(value, colour):
     """AF-S searching or gave up, with no square of ours: the frame stays where and as large as the firmware has it."""
     assert box((304, 224, 336, 256), kind=3, frame=value, side=40, place=(640, 480), colour=colour) == (344, 224, 33, 33)

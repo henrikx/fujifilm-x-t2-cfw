@@ -13,7 +13,7 @@ sys.path[:0] = [os.path.join(HERE, '..', '..', d) for d in ('all', 'menu', 'card
 import camera
 from follow import RUNNING
 
-AF_L, STEP = (6, 4), 22.4
+AF_L, AE_L, STEP = (6, 4), (6, 2), 22.4
 CHOSEN, POINT, AREA_SIZE = (0x119357e, 0x1194ca2, 0x122134e), 0x119f2e8, 0x119f2ea
 REQUEST, RESULT, SEND_EVENT, SETTINGS_SENT, PLACE = 0x1769fc8, 0x1769a44, 0xbf9df4, 0x14e5510, 0x154f9d8
 LENS = 0xd49634, 0xd493f4, 0xd49324                       # lens.py: the original's orders to the lens
@@ -304,6 +304,45 @@ def af_s_af_l(s):
     s.look(*s.place()); s.press('L', asks=0); s.turn(400, 200); s.go(200); s.still(None); s.let_go(None)
     s.round(*PLACES[0]); s.round(320, 240)
 
+def af_s_ae_l(s):
+    """AE-L on: the point and our focus follow the subject all the same, and the locked exposure stays, that of live view and of the picture. SPOT with INTERLOCK SPOT AE (on from the start), where the meter goes
+    with the point: the light he meters is made up here, twelve times as strong at the right as at the left. Without AE-L the exposure follows the point: that shows that this would be seen. Then the light goes down
+    to a tenth. The other ways to meter: docs/ultratrack-af-s.md."""
+    READING, LIVE, SPOT, DIAL = 0x1c21ac4, 0x1d6fa6e, 0x1360, 2; light, before, seen = [1.], [0], []
+    def shorts(at, n): return struct.unpack(f'<{n}h', s.c.read(at, 2 * n))
+    def exposure(): r, (shutter, sensitivity) = shorts(READING, 18), shorts(LIVE, 2); return sensitivity - shutter, sum(r[6:10]) - r[1]
+    def reading(core): r = shorts(READING, 10); seen.append(sum(r[6:10]) - r[1])            # of the coming photo
+    def meter(core):
+        """One result: the sums of the spot's window, as they would be with the exposure of the result before."""
+        e, before[0] = before[0], exposure()[0]
+        if s.c.reg(core, 'r0'): return
+        at = s.c.reg(core, 'r1') + SPOT; k = light[0] * 1200 * 2 ** (3.6 * (12 + s.recorded()[0]) / 24 + e / 100) / 400
+        s.c.write(at, struct.pack('<8I', *(min(int(v * k), 2 ** 32 - 1) for v in struct.unpack('<8I', s.c.read(at, 32)))))
+    s.stops[0x1836ee0] = meter; s.stops[0x16058e8] = reading
+    for dial in (5, 1010), (6, 1010), (7, 542), (DIAL, 300): s.c.b.xpp_adc_input('adc', *dial)          # all on A, no compensation, SPOT
+    def lock(on, both=False): s.c.pin(AE_L, not on); s.c.pin(AF_L, not (on and both)); s.go(400)
+    def round(q, value, k, what, ae, both=False):
+        release(s, value); s.look(*s.place()); s.go(3000); home = s.point()
+        if ae: lock(True)
+        s.press(what, subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still(); want = s.nearest(); seen.clear(); s.go(100); was = exposure()[0], seen[-1]
+        if both: s.c.pin(AF_L, False); s.go(300); q.t = s.c.ms; q.ours.clear(); q.requests.clear(); s.c.half_press(False); s.go(1500)
+        else: q.let_go()
+        seen_ = set(seen); s.say(f'value {value}, {what}, AE-L {ae}, both {both}: ours {q.ours} at {q.requests}, point {s.point()}, recorded {s.recorded()}; exposure {was} to {exposure()[0], seen[-1]}')
+        if s.point() != (home if value == 4 else want) or s.recorded() != s.point() or (q.requests != [want]) == (value != 0 and not both): s.bad('not moved, or not focused there')
+        if not ae: return was[1], seen[-1]
+        if s.c.word(0x121ac57, 'B') != 2: s.bad('AE-L is not on')
+        light[0] = .1; s.go(1500); n = s.count['exposures']; s.c.half_press(); s.c.pin(camera.S2, False); s.go(150); s.c.half_press(False); s.c.pin(camera.S2, True); s.go(2500); light[0] = 1.
+        if seen_ | set(seen) != {was[1]}: s.bad('the locked exposure is another', was, sorted(seen_ | set(seen)))
+        if s.count['exposures'] == n: s.bad('no picture')
+        lock(False); s.go(2500)
+    s.go(1500); at = camera.SETTINGS + s.c.word(0x10c2fe0) * camera.SETTINGS_LEN; used = s.c.word(at + 0xa1, 'B'), s.c.word(at + 0xde, 'B'); s.say('metering', used[0], 'interlock', used[1])
+    if used != (1, 1): return s.bad('not SPOT with INTERLOCK')
+    q = Focusing(s, 0); round(q, 0, 0, 'S', True, True); round(q, 0, 1, 'S', True); round(q, 2, 0, 'S', True, True)
+    back_button(s); s.good = True
+    a, b = round(q, 2, 1, 'B', False), round(q, 2, 0, 'B', False)
+    if min(abs(x - y) for x, y in (a, b)) < 50: s.bad('the exposure does not follow the point without AE-L:', a, b)
+    for value, k, what in (2, 1, 'B'), (2, 0, 'B'), (2, 1, 'S'), (0, 0, 'B'), (4, 1, 'B'): round(q, value, k, what, True)
+
 def af_s_af_l_switch(s):
     """AF-L as a switch (AE/AF-LOCK MODE, setting 0x20, here answered with 1 wherever it is asked for): on while he holds, then let go: as in af_s_af_l, and the next press of AF-L ends the lock."""
     AF_L_ON, n = 0x121ac56, 0
@@ -479,7 +518,6 @@ class Focusing(Quick):
         s.say(f'  ours {q.ours}, focus at {q.requests}, point {s.point()}, held {held}')
         if held != [0, 1, 1] or s.c.word(0x1cf9b48, 'B') or s.running() or acts not in ([], [2, 1]): s.bad('something is left')
         if want is not None and (s.point() != (want if home is None else home) or s.recorded() != want): s.bad(f'the point is at {s.point()}, recorded {s.recorded()}, not {want}')
-        if ours and not acts and q.white: return s.say('  the subject was not seen')               # for so long, or not: one of the two is right
         if ours is not None and (acts != [2, 1] * ours or q.requests != [want] * ours or q.starts): s.bad('ours not as it should be' if ours else 'ours asks')
 
 def af_s_focus(s):
@@ -499,6 +537,74 @@ def af_s_focus(s):
     s.press('SF', 120, asks=None); s.buttons('S'); s.go(2500); s.turn(*PLACES[1]); s.go(300); want = s.nearest(); q.let_go(2500); s.say('a picture, held on and turned', 'white' * q.white); q.rest(want, 0)
     s.press('B'); s.turn(*PLACES[0]); s.go(200); s.buttons('BS'); s.go(400); s.buttons('S'); s.go(400); want = s.nearest(); q.let_go(); q.rest(want, 1)       # AF-ON first, the half press held on
     s.press('B'); s.turn(*PLACES[1]); s.go(200); n = s.count['exposures']; s.buttons('BSF'); s.go(300); s.buttons('B'); s.go(2500); want = s.nearest(); q.let_go(2000); s.say(s.count['exposures'] - n, 'exposures'); q.rest(want, 1)
+
+def shown_frames(s):
+    """Each drawing of the frame or our square from now on: (time, colour, where: None is the firmware's own at the menus' point)."""
+    import files; out, names = [], {0: 'own', 0x0096ff: 'orange', 0x0000e6: 'red', 0x00c300: 'green'}
+    def drawn(core):                                                # single_tick() has answered
+        tint, word = s.c.reg(core, 'r0'), s.c.word(s.sym['square_side'])
+        out.append((s.c.ms, names.get(tint, hex(tint)), None) if tint != 1 else (s.c.ms, 'red' if word >> 31 else 'white' if word >> 8 & 1 else 'orange' if word >> 9 & 1 else 'green', ((word >> 10 & 2047) / 2, (word >> 21 & 1023) / 2)))
+    s.stops[files.symbols('square')['hook_frame'] + 24] = drawn
+    return out
+
+def runs(drawn, since):
+    """[colour, where, from, to] in ms after that."""
+    out = []
+    for ms, colour, at in drawn:
+        if ms < since: continue
+        if out and out[-1][:2] == [colour, at]: out[-1][3] = round(ms - since)
+        else: out.append([colour, at, round(ms - since), round(ms - since)])
+    return out
+
+def af_s_focus_shown(s):
+    """FOCUS + RETURN, what is shown after ours: found, the frame at his own point is green for half a second; not found, our square is red where it searched for a second, and nothing is red at his point. A press in that time
+    ends it at the next drawing, focuses or takes its picture as soon as one long after it."""
+    back_button(s); q = Focusing(s, 4); home, drawn, begun = s.point(), shown_frames(s), []
+    s.stops[0xc3c340] = lambda core: (s.count.update(['exposures']), begun.append(s.c.ms))
+    s.stops[0x14e2d24] = s.stops[0x14fca00] = lambda core: begun.append(s.c.ms)                    # the menus ask for his half press, or AF-ON
+    def after(k, good, press=None, wait=250):
+        for _ in range(4):
+            s.good = True; s.look(*s.place()); s.go(1500); s.press('B', subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still(); want = s.nearest(); s.good = good; q.let_go(0)
+            while (not q.ours or q.ours[-1][0] != 1) and s.c.ms - q.t < 2000: s.go(1)
+            if q.ours: break
+            s.say('the subject was not seen: once more')
+        since = q.t + q.ours[-1][1]; there = 320 + STEP * want[0], 240 - STEP * want[1]; near = lambda at: at and max(abs(at[0] - there[0]), abs(at[1] - there[1])) <= 2
+        s.good = True; s.go(wait); name = 'found' if good else 'not found'
+        if press:
+            begun.clear(); n = s.count['exposures']; t = s.c.ms; s.buttons(press); s.go(120); s.buttons(''); s.go(1500); showing = runs(drawn, since); late = [round(b - t) for b in begun]
+            s.say(f'{name}, {press} {wait} ms after: {showing[:6]}, asked and exposed after {late} ms, {s.count["exposures"] - n} exposures')
+            old = [r for r in showing if r[3] > t - since + 60 and r[:2] == showing[0][:2] and r[0] != 'own' and r[2] < t - since + 60]
+            if old: s.bad('still shown', old)
+            if ('F' in press) != (s.count['exposures'] > n): s.bad('a picture or none')
+            s.go(2000); return late
+        s.c.screenshot(f'single-shown-{good}'); s.go(2000); seen = runs(drawn, since); s.say(f'{name}: {seen}')
+        red_home = [r for r in runs(drawn, q.t) if r[0] == 'red' and r[1] is None]; green = [r for r in seen if r[0] == 'green' and r[1] is None]; red = [r for r in seen if r[0] == 'red' and near(r[1])]
+        if red_home: s.bad('red at his own point', red_home)
+        if good and (len(green) != 1 or green[0][2] > 150 or not 350 <= green[0][3] <= 510 or red): s.bad('not green for half a second')
+        if not good and (len(red) != 1 or red[0][2] > 150 or not 800 <= red[0][3] <= 1010 or [r for r in seen if r[0] == 'green']): s.bad('not red for a second where it searched')
+        if s.point() != home or s.recorded() != home: s.bad('not back')
+    for good in True, False:
+        for k in 0, 1: after(k, good)
+        for press in 'S', 'SF', 'B':
+            early, usual = after(0, good, press), after(0, good, press, 2500)
+            if len(early) != len(usual) or any(abs(a - b) > 45 for a, b in zip(early, usual)): s.bad('later than long after ours, or another number:', early, usual)
+
+def af_s_focus_lost(s):
+    """The square is white when AF-ON is let go: the camera still focuses once, where the square last stood. MOVE + FOCUS, and FOCUS + RETURN."""
+    back_button(s); q, world = Focusing(s), s.world
+    for value in 2, 4:
+        release(s, value); home = s.point()
+        for k, good in ((0, True), (1, False)):
+            s.world = world; s.good = True; s.look(*s.place()); s.go(300); home = s.point(); s.press('B', subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still()
+            s.world = np.stack([clouds(n) for n in (20, 21, 22)], 2); s.look(*s.at); s.go(1500)
+            x, y, unsure = s.square(); s.say('lost, the square at', x, y, 'white' if unsure else 'green'); s.at = x, y; want = s.nearest(); s.good = good
+            if not unsure: s.bad('the square is not white')
+            q.let_go(2500); s.good = True
+            if value == 2: q.rest(want, 1)
+            else:
+                q.rest(home, None, home)
+                if [a for a, _ in q.ours] != [2, 1] or q.requests != [want]: s.bad('ours not as it should be', q.ours, q.requests, want)
+    s.world = world
 
 def af_s_focus_return(s):
     """FOCUS + RETURN: AF-ON let go, the camera focuses once at the subject, and then the point is back at once, found or not. AF-ON focuses at his own point; the
@@ -774,7 +880,7 @@ SCENES = {name: f for name, f in list(globals().items()) if name.startswith('af_
 def make(scene, build):
     s = Single(build)
     try:
-        if scene.startswith('af_s_focus') and s.values <= (3 if scene == 'af_s_focus_return' else 2): s.say('left out of this build: nothing to try')
+        if scene.startswith('af_s_focus') and s.values <= (3 if scene in ('af_s_focus_return', 'af_s_focus_shown', 'af_s_focus_lost') else 2): s.say('left out of this build: nothing to try')
         else: SCENES[scene](s)
     except Exception as e:
         s.bad('THE EMULATOR STOPS:', type(e).__name__, str(e)[:300])

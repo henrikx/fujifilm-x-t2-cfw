@@ -3,7 +3,7 @@
 @ instructions are replaced: a branch does not reach from the ui to here. The second is a call, so r0-r3, ip, lr and the flags are free;
 @ r5 to r9 are too, the drawing loads them anew before it uses them. Rear screen and every view of the viewfinder: asks the firmware where its own boxes are
 @ and puts the square between them. Mirroring and turning come after the hook. While UltraTrack is not sure of the subject the square is white instead of green;
-@ with the long file it is orange while it is seen but not in focus (ultratrack/docs/ultratrack-af-s.md, "The colours").
+@ with the long file it is orange while it is seen but not in focus, and red where a search of ours has found nothing (ultratrack/docs/ultratrack-af-s.md, "The colours").
         .syntax unified
         .arm
         .text
@@ -22,7 +22,7 @@
         .equ TRACKED, 20                @ kind of box
 
 square_side:                            @ at a fixed place, one word that UltraTrack writes (ultratrack/follow/ultra_square.c), pixels of the working picture. Bits 0 to 7: half of the side, 0: the
-        .word   0                       @ firmware's own; 8: not sure, 9: not in focus; 10 to 20 and 21 to 31: twice the middle, both 0: that of the follower's area
+        .word   0                       @ firmware's own; 8: not sure, 9: not in focus; 10 to 20 and 21 to 30: twice the middle, both 0: that of the follower's area; 31: nothing found, only of single_tick()
 
 hook_square:                            @ right behind that word
         ldrb    r0, [fp, #-0xc0]
@@ -67,11 +67,15 @@ hook_square:                            @ right behind that word
         cmple   r1, #2 * 480
         bgt     out
 #if SINGLE
-placed: tst     ip, #3 << 8             @ neither: green, the firmware's own
+placed: movs    r2, ip, lsr #31         @ the colour of the line, three bytes: red, green, blue
+        movne   r2, #0x0000e6           @ our search found nothing: red
+        bne     colour
+        tst     ip, #3 << 8             @ neither: green, the firmware's own
         beq     coloured
         tst     ip, #1 << 8             @ not seen is white, whatever else
-        mvnne   r2, #0                  @ the colour of the line, three bytes: red, green, blue
+        mvnne   r2, #0
         ldreq   r2, =0x0096ff           @ seen but not in focus: orange
+colour:
         strh    r2, [fp, #-0xb4]
         lsr     r2, #16
         strb    r2, [fp, #-0xb2]
@@ -147,8 +151,8 @@ hook_frame:
         bne     framed
         ldr     ip, square_side
         ubfx    r0, ip, #10, #11
-        lsrs    r1, ip, #21
-        cmpeq   r0, #0
+        ubfx    r1, ip, #21, #10
+        orrs    r2, r0, r1
         bne     placed
 framed: movw    r0, #0x5928
         bl      ASKED

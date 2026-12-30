@@ -191,7 +191,7 @@ function wake_vectors
    0x163fe00: "bl on_ask" instead of "bl 0x15f28b4"; 0x1640004: "bl on_no_focus" instead of "bl 0x1634290";
    0x1730030: "bl on_send" instead of "bl 0x1731234"; 0x14e2d24: "bl on_half" instead of "bl 0x15c69d4"; 0x14fca00: "bl on_button" instead of "bl 0x15c723c"; 0xd322c0: "bl on_shutter_af" instead of "bl 0xd3a398": ordinary calls. */
 
-/* 0x144de5c. MOVE_NOW: go on where the firmware moves the point (0x144de78, 0x18 further on), past its question, which AF-L would answer with no. */
+/* 0x144de5c. MOVE_NOW: go on where the firmware moves the point (0x144de78, 0x18 further on), past its question, which AF-L or AE-L would answer with no. */
 function on_lever
     push    {r4, lr}
     bl      lever_is_on
