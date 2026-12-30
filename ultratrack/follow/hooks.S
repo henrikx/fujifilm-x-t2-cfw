@@ -189,7 +189,7 @@ function wake_vectors
     original send_request, 0x1731234
 /* 0x178dfb0, 0x1754364: "bl on_end" instead of "bl 0x17b059c"; 0x144de5c: "bl on_lever" instead of "bl 0xb510b8"; 0x154f9d8: "bl on_place" instead of "bl 0xc1d8b0";
    0x163fe00: "bl on_ask" instead of "bl 0x15f28b4"; 0x1640004: "bl on_no_focus" instead of "bl 0x1634290";
-   0x1730030: "bl on_send" instead of "bl 0x1731234"; 0x14e2d24: "bl on_half" instead of "bl 0x15c69d4"; 0x14fca00: "bl on_button" instead of "bl 0x15c723c": ordinary calls. */
+   0x1730030: "bl on_send" instead of "bl 0x1731234"; 0x14e2d24: "bl on_half" instead of "bl 0x15c69d4"; 0x14fca00: "bl on_button" instead of "bl 0x15c723c"; 0xd322c0: "bl on_shutter_af" instead of "bl 0xd3a398": ordinary calls. */
 
 /* 0x144de5c. MOVE_NOW: go on where the firmware moves the point (0x144de78, 0x18 further on), past its question, which AF-L would answer with no. */
 function on_lever

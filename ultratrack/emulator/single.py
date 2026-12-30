@@ -483,46 +483,84 @@ class Focusing(Quick):
         if ours is not None and (acts != [2, 1] * ours or q.requests != [want] * ours or q.starts): s.bad('ours not as it should be' if ours else 'ours asks')
 
 def af_s_focus(s):
-    """MOVE + FOCUS: AF-ON let go, the point moves and the camera focuses there once; also where he did not turn, and when it finds nothing. Not after a half press."""
+    """MOVE + FOCUS: AF-ON let go, the point moves and the camera focuses there once; also where he did not turn, and when it finds nothing. After a half press alone too, but not when a picture was taken in it."""
     back_button(s); q = Focusing(s)
     for k, at in enumerate((*PLACES[:3], PLACES[0])):
         s.good = True; s.press('B'); s.turn(*at); s.go(200); s.still(); want = s.nearest(); s.good = k != 2; q.let_go(); q.rest(want, 1); s.c.screenshot(f'single-focus-{k}')
     s.good = True; s.press('B'); s.go(300); q.let_go(); q.rest(s.point(), 1)
-    s.press('S'); s.turn(320, 240); s.go(200); want = s.nearest(); q.let_go(); q.rest(want, 0)
+    def alone(what, ms, then, ours):    # the subject may not be seen just when he lets go: once more then, as nothing would be shown
+        for k in range(5):
+            s.look(*s.place()); s.go(200); n = s.count['exposures']; s.press(what, ms, subject=False, asks=None); then and s.turn(*PLACES[k % 3]); s.go(200); want = s.nearest(); q.let_go(2500); s.say(what, ms, 'ms alone,', s.count['exposures'] - n, 'exposures', 'white' * q.white)
+            if ('F' in what) != (s.count['exposures'] > n): s.bad('a picture or none')
+            q.rest(want, ours)
+            if not q.white: return
+        s.bad('the subject was never seen')
+    alone('S', 600, True, 1); alone('S', 600, False, 1); alone('SF', 100, False, 0)
+    s.press('SF', 120, asks=None); s.buttons('S'); s.go(2500); s.turn(*PLACES[1]); s.go(300); want = s.nearest(); q.let_go(2500); s.say('a picture, held on and turned', 'white' * q.white); q.rest(want, 0)
     s.press('B'); s.turn(*PLACES[0]); s.go(200); s.buttons('BS'); s.go(400); s.buttons('S'); s.go(400); want = s.nearest(); q.let_go(); q.rest(want, 1)       # AF-ON first, the half press held on
     s.press('B'); s.turn(*PLACES[1]); s.go(200); n = s.count['exposures']; s.buttons('BSF'); s.go(300); s.buttons('B'); s.go(2500); want = s.nearest(); q.let_go(2000); s.say(s.count['exposures'] - n, 'exposures'); q.rest(want, 1)
 
 def af_s_focus_return(s):
-    """FOCUS + RETURN: AF-ON let go, the camera focuses at the subject and the point is seen there until a picture, AF-ON again, playback, or a focus that finds nothing. The menus' own point never moves."""
+    """FOCUS + RETURN: AF-ON let go, the camera focuses once at the subject, and then the point is back at once, found or not. AF-ON focuses at his own point; the
+    shutter never focuses, as with SHUTTER AF off, and always takes its picture, also with priority on FOCUS when nothing was found, and while ours searches. The menus' own point never moves."""
     back_button(s); q = Focusing(s, 4); home = s.point(); moves = s.count['moves']
-    def go_there(k, good=True):
-        s.look(*s.place()); s.go(200); s.press('B', subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still(); want = s.nearest(); s.good = good; q.let_go(); s.good = True
-        if q.white and not q.ours: s.say('the subject was not seen: once more'); q.rest(home, 0, home); return go_there(k, good)
-        q.rest(want if good else home, None, home)
-        if [a for a, _ in q.ours] != [2, 1] or q.requests[:1] not in ([], [want]): s.bad('ours not as it should be', q.ours, q.requests)
-        return want
-    def asked(what, ms, at, then=2500, end=None):
-        q.requests.clear(); n = s.count['exposures']; s.buttons(what[:1]); s.go(120 if 'F' in what else ms); s.buttons(what); s.go(ms); s.buttons(''); s.go(then); s.say(f'{what}: focus at {q.requests}, {s.count["exposures"] - n} exposures, point {s.point()}, recorded {s.recorded()}')
-        if q.requests[:1] != [at] or s.recorded() != (at if end is None else end) or s.point() != home: s.bad('not', at, end)
-        if ('F' in what) != (s.count['exposures'] > n): s.bad('a picture or none')
-    for k in 0, 1, 3:
-        want = go_there(k); s.c.screenshot(f'single-return-{k}'); s.go(6000); q.rest(want, None, home)
-        asked('S', 600, want); asked('S', 600, want); asked('SF', 80, want, end=home); s.c.screenshot(f'single-return-{k}-after'); asked('S', 600, home)
-    go_there(0); s.look(*s.place()); q.requests.clear(); s.press('B', subject=False, asks=None); s.say('AF-ON again: focus at', q.requests); s.still()
-    if q.requests[:1] != [home]: s.bad('not at his own point')
-    q.let_go(); q.rest(home, None, home)
-    go_there(1, good=False); s.c.screenshot('single-return-none')
-    go_there(0); s.c.key('play'); s.go(150); s.c.key('play', False); s.go(1500); s.say('playback: recorded', s.recorded()); s.recorded() == home or s.bad('not back'); shooting(s); s.go(3000)
-    for _ in range(3): s.c.half_press(); s.go(300); s.c.half_press(False); s.go(2000)
-    q.rest(home, None, home)
+    def go_there(k, good=True, ms=1500):
+        s.look(*s.place()); s.go(200); s.press('B', subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still(); want = s.nearest(); s.good = good; q.let_go(0)
+        while ms is None and (not q.requests or q.requests[-1] is None) and s.c.ms - q.t < 1500: s.go(1)             # it begins some 80 ms after ours is pressed
+        s.go(ms or 0); s.good = True
+        if q.white and not q.ours: s.say('the subject was not seen: once more'); q.rest(home, 0, home); return go_there(k, good, ms)
+        if ms: q.rest(home, None, home)
+        if [a for a, _ in q.ours] != [2, 1][:2 if ms else 1] or q.requests != [want]: s.bad('ours not as it should be', q.ours, q.requests, want)
+        if not ms: s.say('ours searches at', q.requests, 'since', round(s.c.ms - q.t), 'ms')
+    def asked(what, ms, lens=0):
+        q.requests.clear(); n, m, r = s.count['exposures'], s.count['lens'], s.count['requests']; s.buttons(what); s.go(ms); status = s.c.word(FOCUS, 'B'); s.buttons(''); s.go(2500)
+        n, m, r = s.count['exposures'] - n, s.count['lens'] - m, s.count['requests'] - r; s.say(f'{what} {ms} ms: {r} focused, {m} orders to the lens, {n} exposures, status {status}, ours {q.ours}, point {s.point()}, recorded {s.recorded()}')
+        if (r > 0) != (what == 'B') or what != 'B' and m > lens or s.recorded() != home or s.point() != home or len(q.ours) % 2: s.bad('it focuses, or the point')
+        if ('F' in what) != (n > 0): s.bad('a picture or none')
+        return n
+    asked('S', 600); asked('SF', 120)                                                               # before any AF-ON
+    for k in 0, 1: go_there(k); s.c.screenshot(f'single-return-{k}'); asked('S', 600); asked('S', 200); asked('SF', 120); asked('SF', 600)
+    s.buttons('S'); s.go(600); s.c.screenshot('single-return-half'); s.buttons(''); s.go(1500)
+    go_there(0); s.look(*s.place()); s.go(100); asked('B', 600); q.requests[:1] == [home] or s.bad('not at his own point')         # and ours after it
+    for what, ms in ('S', 600), ('SF', 120): go_there(0, ms=None); asked(what, ms, 1)               # while ours searches: the order to the lens is still ours
+    def none(core): s.count['results'] += 1; s.c.write(s.c.reg(core, 'r0'), bytes((0, 0, 2, 2)))
+    for first in 1, 0:                                                                              # priority on FOCUS, then on RELEASE
+        s.stops[0x14ef7b4] = lambda core: s.c.write(PRIORITY, [first]); s.say('priority on', ('RELEASE', 'FOCUS')[first])
+        go_there(first); asked('SF', 120)
+        for what, ms in ('SF', 120), ('S', 600), ('SF', 600): s.stops[RESULT] = none; s.look(*s.place()); s.press('B', subject=False, asks=None); q.let_go(); s.stops[RESULT] = s.result; s.say('AF-ON found nothing, status', s.c.word(FOCUS, 'B')); asked(what, ms)
+    go_there(1, good=False); s.c.screenshot('single-return-none'); asked('S', 600)
     s.look(*s.place()); s.go(200); s.press('B', subject=False, asks=None); s.turn(*PLACES[0]); s.go(200); n = s.count['exposures']; s.buttons('BSF'); s.go(300); s.buttons('B'); s.go(2500); q.let_go(2000); s.say(s.count['exposures'] - n, 'exposures under AF-ON'); q.rest(home, 0, home)
+    go_there(0); s.drive(6); asked('SF', 900) >= 4 or s.bad('no burst'); asked('SF', 120)
     if s.count['moves'] != moves: s.bad('the point was moved')
-    want = go_there(0); s.lever(); s.go(600); s.say('one step of the lever: from', want, 'to', s.point(), 'recorded', s.recorded())
-    if s.point() != s.recorded() or max(abs(a - b) for a, b in zip(s.point(), want)) > 2 or s.point() == home: s.bad('the lever')
-    s.drive(6); home = s.point(); want = go_there(1); q.requests.clear(); n = s.count['exposures']; s.buttons('S'); s.go(120); s.buttons('SF'); seen = set()
-    for _ in range(20): s.go(50); seen.add(s.recorded())
-    s.buttons(''); s.go(2500); s.say(f'a burst: {s.count["exposures"] - n} exposures, focus at {q.requests}, recorded {seen} during it, then {s.recorded()}')
-    if seen != {want} or q.requests[:1] != [want] or (s.point(), s.recorded()) != (home, home) or s.count['exposures'] - n < 4: s.bad('the burst')
+    release(s, 2); s.look(*s.place()); s.go(200); s.press('S', subject=False); s.buttons(''); s.go(1500)      # MOVE + FOCUS: the shutter focuses again
+
+def shutter_af_off(s):
+    """SHUTTER AF, AF-S: OFF, by the camera's menu. The AF task asks for it at 0xd32280 (ultratrack/docs/ultratrack-af-s.md), and a half press finds nothing then. The measurements here are made up, so they go by that answer."""
+    keys(s, 'menu', 1700); keys(s, 'left', 1300); keys(s, 'down down down down'); keys(s, 'down', 1300); keys(s, 'right', 1500); keys(s, 'down down down'); keys(s, 'right', 1700); keys(s, 'down ' * 9); keys(s, 'right', 1500)
+    keys(s, 'right', 1500); keys(s, 'down', 1200); keys(s, 'menu', 1700); s.c.half_press(); s.go(400); s.c.half_press(False); s.go(5000); s.c.half_press(); s.go(400); s.c.half_press(False); s.go(3000)
+    s.on = 1; answers = s.answers = []
+    def answered(core): s.on = s.c.reg(core, 'r0')
+    def result(core):
+        kind = s.c.word(KIND + 0x2c * s.c.word(INDEX, 'B'), 'B'); finds = s.good and (s.on == 1 or kind not in (0, 9)); answers.append((kind, s.on, finds))
+        if finds: s.result(core)
+        else: s.count['results'] += 1; s.c.write(s.c.reg(core, 'r0'), bytes((0, 0, 2, 2)))
+    s.stops[0xd322c4] = answered; s.stops[RESULT] = result
+    s.say('SHUTTER AF: the menus have', s.c.word(0x119f7cb, 'B'), 'recording side', s.c.word(camera.SETTINGS + s.c.word(0x10c2fe0) * camera.SETTINGS_LEN + 0xe0, 'B'))
+
+def af_s_focus_off(s):
+    """SHUTTER AF OFF: ours focuses all the same, and his half press does not."""
+    back_button(s); shutter_af_off(s)
+    for value in 2, 4:
+        q = Focusing(s, value); home = s.point()
+        for k in 0, 1:
+            for _ in range(4):
+                s.look(*s.place()); s.go(200); s.press('B', subject=False, asks=None); s.turn(*PLACES[k]); s.go(200); s.still(); want = s.nearest(); s.answers.clear(); q.let_go(700); status = s.c.word(FOCUS, 'B'); s.c.screenshot(f'single-off-{value}-{k}'); s.go(1500)
+                if q.ours: break
+            s.say(f'ours {q.ours} at {q.requests}: kind, answer, found {s.answers}, status {status}')
+            if status != 2 or not s.answers or not all(a[2] for a in s.answers) or q.requests != [want]: s.bad('ours did not focus')
+            home = s.point() if value == 2 else home; q.rest(home); s.answers.clear(); n = s.count['exposures']; s.buttons('S'); s.go(600); s.c.screenshot(f'single-off-{value}-{k}-half'); s.buttons(''); s.go(1500); s.say('his half press:', s.answers, 'status', s.c.word(FOCUS, 'B'))
+            if any(a[2] for a in s.answers): s.bad('his press focuses')
+            s.buttons('SF'); s.go(120); s.buttons(''); s.go(2500); s.count['exposures'] > n or s.bad('no picture')
 
 def pressed(s, q, what, gaps):
     for k, gap in enumerate(gaps):
@@ -533,7 +571,7 @@ def pressed(s, q, what, gaps):
             if acts: s.bad('his press is lost')
             s.say('  the press is dropped'); s.buttons(''); s.go(400); s.press(what, 700, subject=False, asks=None)
             if q.starts[-1:] != [want]: s.bad('no lock at the subject', q.starts)
-        s.still(); s.turn(*PLACES[2], 500); s.go(200); s.still(); want = s.nearest(); q.let_go(1500); q.rest(want, what == 'B')
+        s.still(); s.turn(*PLACES[2], 500); s.go(200); s.still(); want = s.nearest(); q.let_go(1500); q.rest(want, 1)
 
 GAPS = 40, 120, 180, 220, 250, 280, 310, 340, 380, 430, 500, 600
 def af_s_focus_half(s):

@@ -124,9 +124,8 @@ def strokes(s, what, cases):
         print('so far', s.steps[-1], flush=True)
         if TRACE: s.say('begun', [(a - t, *map(hex, b)) for a, *b in o.begun], 'and', [(a - t, *b) for a, *b in o.others][:160])
         if held != [0, 1, 1, 0]: s.bad('something is held', held)
-        if value == 4:              # FOCUS + RETURN: his first press focuses at the subject, or with AF-ON at his own point, and that is where it is after a picture
-            first = re.sub(r'[^a-z]|[dx]', '', pressed)[:1]
-            if [x for x in q.requests if x][-1:] != [home if first == 'b' or wanted > 1 or not (q.ours or 'a' in case) else want] or s.point() != home or 'f' in pressed and s.recorded() != home: s.bad(f'the subject was at {want}, his point {home}, focus at {q.requests}, the point is {s.point()}, recorded {s.recorded()}')
+        if value == 4:              # FOCUS + RETURN: every press of his focuses at his own point, and that is where it is
+            if [x for x in q.requests if x][-1:] != [home] or s.point() != home or s.recorded() != home: s.bad(f'the subject was at {want}, his point {home}, focus at {q.requests}, the point is {s.point()}, recorded {s.recorded()}')
         s.buttons('S'); s.go(400); s.buttons(''); s.go(5000); s.look(*s.place()); s.go(100)
         if s.point() != (0, 0): q.round(320, 240)
     s.say(f'TOTAL {what}: {lost} of {len(cases)} lost')
