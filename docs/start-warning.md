@@ -2,10 +2,10 @@
 
 **[R]** read in the code, **[E]** seen in the emulated camera, **[C]** seen on one X-T2. Built in `mods/startwarn/`. **Not in the ordinary build: it has to be named**, together with the stripes and the log.
 
-**State:** the texts appear on **one** X-T2 since 29 December 2026 [C], in a build that showed them for 2 seconds. That they stay for 4 seconds, and that the aperture is red from f/9, ran only in the emulator so far.
+**State:** the texts appear on **one** X-T2 since 29 December 2026 [C], in a build that showed them for 2 seconds. That they stay for 10 seconds, and that the aperture is red from f/9, ran only in the emulator so far.
 
 ## What you see
-When the camera is switched on, each setting that is not on auto stands over live view for 4 seconds, with its value, near the dial or switch that changes it. With all on auto nothing comes. The shutter button or AF-ON takes it away at once. It blocks nothing: buttons, focus and photos work as always. It is meant to come after waking from sleep, too; that is only read.
+When the camera is switched on, each setting that is not on auto stands over live view for 10 seconds, with its value, near the dial or switch that changes it. With all on auto nothing comes. The shutter button or AF-ON takes it away at once. It blocks nothing: buttons, focus and photos work as always. It is meant to come after waking from sleep, too; that is only read.
 
 | | yellow | red |
 |---|---|---|
@@ -66,7 +66,7 @@ The names below are from the firmware's own log texts.
 | Hook | Task | Does |
 |---|---|---|
 | `0xc10f30` entry, `on_mode` | the first task at power-on, then the menus' | a number that is odd after a start (1, 2, 0xd or 0xe to 3), even after any other change |
-| `0x24c66b4` entry, `on_drawn` | the ui's | shows it for 4 s from the first drawing of live view; 10 s after the start at the latest. Reads the settings anew each time |
+| `0x24c66b4` entry, `on_drawn` | the ui's | shows it for 10 s from the first drawing of live view; 10 s after the start at the latest. Reads the settings anew each time |
 | `0x1650710` call, `on_tick` | 3, 14 times a second | a clock: asks for a drawing at the end, at a press and each 250 ms between. Nothing when no warning is shown |
 | `0x1541910` call, `on_ticked` | the menus' | our row; calls the log's function first |
 

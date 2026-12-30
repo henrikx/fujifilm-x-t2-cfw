@@ -15,7 +15,7 @@
 # MODS="iso" with LONG_FILE=1: the mods of mods/ to put in (docs/mods.md); all of them without it, none with MODS= in front, then in folders with -plain in the name. Never in the short file.
 #             "iso highlight zebra log": the zebra stripes by what will be full in the raw file (mods/zebra/, docs/zebra.md; mods/highlight/ counts for them, docs/highlight-warning.md), and SAVE LOG TO CARD, off
 #             until it is ticked in the menu (mods/log/, docs/card-log.md). Only when named; "iso highlight zebra" is the same without the log. In folders with -highlight, -zebra, -log.
-#             "iso highlight zebra log startwarn": all of them, and for four seconds at the start what is not on auto (mods/startwarn/, docs/start-warning.md). Only when named; its row in the menu is behind the log's. In folders with -warn.
+#             "iso highlight zebra log startwarn": all of them, and for ten seconds at the start what is not on auto (mods/startwarn/, docs/start-warning.md). Only when named; its row in the menu is behind the log's. In folders with -warn.
 # INTO=NAME before any of them: the folder of the build comes into work/NAME/ in place of work/.
 # LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower, and with it UltraTrack in AF-S. Works on the camera, and is the ordinary build. In folders with -long behind the name.
 set -euo pipefail

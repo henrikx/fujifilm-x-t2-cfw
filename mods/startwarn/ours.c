@@ -1,4 +1,4 @@
-/* The layer for our own build (docs/mods.md): at power-on and at waking, what is not on auto as text over live view for four seconds (docs/start-warning.md). facts.h and the hooks are made from xt2-441.json.
+/* The layer for our own build (docs/mods.md): at power-on and at waking, what is not on auto as text over live view for ten seconds (docs/start-warning.md). facts.h and the hooks are made from xt2-441.json.
    All of it runs on core 0. on_mode: the first task at power-on, later the menus' task; writes `starts`. on_drawn: the ui's task; writes `warning` and the texts. on_tick: task 3; writes `ticks`. on_ticked and
    warn_text: the menus' task. Nothing waits, and each hook lets the original go on. The choice in the menu is a setting of the firmware's own, changed and stored by it: nothing here writes flash or a register. */
 #include "startwarn.h"

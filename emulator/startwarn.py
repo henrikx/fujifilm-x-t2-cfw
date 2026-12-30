@@ -3,7 +3,7 @@
 
   ALL_BUILT=work/all-highlight-zebra-log-warn-long emulator/python.sh emulator/startwarn.py CASE... [WITHOUT=FOLDER]
   AUTO      all on auto: nothing is drawn, and the screen is that of the build in WITHOUT=FOLDER, the same mods without this one
-  START     power-on with much of it by hand: the texts, their places and colours, gone after four seconds with nothing left; then playback and back: no warning
+  START     power-on with much of it by hand: the texts, their places and colours, gone after ten seconds with nothing left; then playback and back: no warning
   EACH      one setting after the other by its own control; the warning is asked for again by writing its counter, as a start does
   LIMITS    colours at their limits, a zoom that changes while it is shown, settings written into memory
   APERTURE  the aperture ring, OIS, and all at once
@@ -77,10 +77,10 @@ class Camera:
     def shown(s, what, text, ms=900, name=None):
         s.again(); s.run(ms); check(f'{what}: {text or "nothing"}', s.last() == text, s.last() or 'nothing')
         if name: s.picture(name)
-        s.run(max(0, 5000 - ms)); s.gone(what)
-    def gone(s, what, most=4150):
-        """Not drawn again after four seconds from the first one."""
-        if s.texts: check(f'{what}: gone after four seconds', s.texts[-1][0] - s.texts[0][0] < 4000 and s.draws[-1][0] > s.texts[-1][0] and next(d[0] for d in s.draws if d[0] > s.texts[-1][0] + 5) - s.texts[0][0] < most,
+        s.run(max(0, 11000 - ms)); s.gone(what)
+    def gone(s, what, most=10150):
+        """Not drawn again after ten seconds from the first one."""
+        if s.texts: check(f'{what}: gone after ten seconds', s.texts[-1][0] - s.texts[0][0] < 10000 and s.draws[-1][0] > s.texts[-1][0] and next(d[0] for d in s.draws if d[0] > s.texts[-1][0] + 5) - s.texts[0][0] < most,
                           (s.texts[0][0], s.texts[-1][0], [round(d[0]) for d in s.draws[-6:]]))
     def end(s, name): check(f'{name}: the emulator is content', s.c.b.failure() == 'null', s.c.b.failure())
 
@@ -106,7 +106,7 @@ MUCH = 'ISO 400y|DRIVE CLy|SS 1/30r|EV +1.7r|FOCUS Mr'
 def start():
     a = Camera(focus='M', iso=230, shutter=500, ev=300, drive=500)
     a.run(12200); check(f'power-on: {MUCH}', a.last() == MUCH and a.last(0) == MUCH, (a.last(0), a.last())); a.picture('start')
-    a.run(5000); a.gone('power-on'); after = a.view(); a.picture('start-gone')
+    a.run(11000); a.gone('power-on'); after = a.view(); a.picture('start-gone')
     print('    screens before the first text', [(round(m), hex(n)) for m, n in a.draws if m < a.texts[0][0]])
     print(f'    from {a.texts[0][0]:.0f} to {a.texts[-1][0]:.0f} ms, {len({t[1] for t in a.texts})} drawings of ours, {len(a.asked)} asked for; changes of state {a.modes}')
     a.texts.clear(); a.run(3000); check('and nothing is left: later drawings are the same', differ(after, a.view()) == 0, differ(after, a.view()))

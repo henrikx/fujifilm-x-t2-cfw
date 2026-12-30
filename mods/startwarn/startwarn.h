@@ -38,7 +38,7 @@ uint32_t FM_StartWarning_lines(struct FM_StartWarning_Line *out, const struct FM
 
 /* ---- when it is shown */
 
-enum { FM_StartWarning_SHOWN_MS = 4000, FM_StartWarning_LATEST_MS = 10000 /* from the start to the first picture; later it is no start any more */, FM_StartWarning_ASK_MS = 250 };
+enum { FM_StartWarning_SHOWN_MS = 10000, FM_StartWarning_LATEST_MS = 10000 /* from the start to the first picture; later it is no start any more */, FM_StartWarning_ASK_MS = 250 };
 
 /* One number per start: odd while there is one to warn at, even when the camera has gone on to something else. For the task that changes the camera's state, the only one that writes the number. */
 uint32_t FM_StartWarning_next(uint32_t number, int starts);

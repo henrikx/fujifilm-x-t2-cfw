@@ -158,15 +158,15 @@ def test_which_changes_are_a_start(modes, shown):
 
 def test_asleep_in_the_middle():
     c = started(SENSITIVITY=0xe); assert c.draw(); c.ms += 500
-    c.goes(3, 0xd); assert not c.draw() and not c.tick(); c.set(SENSITIVITY=0x17); c.ms += 100; c.goes(0xd, 3); assert c.draw() == 'ISO 3200r'; c.ms += 3999; assert c.draw(); c.ms += 1; assert not c.draw()
+    c.goes(3, 0xd); assert not c.draw() and not c.tick(); c.set(SENSITIVITY=0x17); c.ms += 100; c.goes(0xd, 3); assert c.draw() == 'ISO 3200r'; c.ms += 9999; assert c.draw(); c.ms += 1; assert not c.draw()
 
 @pytest.mark.parametrize('ms', [5000, 0xffffffff - 1000, 0xfffffffe, 0x7ffffff0])
-def test_four_seconds_with_the_clock(ms):
+def test_ten_seconds_with_the_clock(ms):
     c = Camera(SENSITIVITY=0xe); c.ms = ms; c.goes(1, 3); assert c.draw(); gone = 0; start = c.ms; asked = 0
-    for _ in range(120):
+    for _ in range(280):
         c.ms += 73
         if c.tick(): asked += 1; gone = gone or (not c.draw() and c.ms - start)
-    assert 4000 <= gone < 4080 and asked <= 17 and not c.draw()
+    assert 10000 <= gone < 10080 and asked <= 41 and not c.draw()
 
 @pytest.mark.parametrize('button', [dict(HALF=1), dict(AF_ON=2)])
 def test_pressed(button):

@@ -127,8 +127,8 @@ static void when(uint32_t t)
     CHECK(n & 1);
     CHECK(!FM_StartWarning_draw(&s, n, 0, 0, t) && !FM_StartWarning_clock(&c, &s, n, 0, t));        /* the screen isn't there yet */
     CHECK(FM_StartWarning_draw(&s, n, 1, 0, t += 900));
-    CHECK(FM_StartWarning_draw(&s, n, 1, 0, t + 3999) && !FM_StartWarning_draw(&s, n, 1, 0, t + 4000));      /* four seconds from the first picture */
-    CHECK(!FM_StartWarning_draw(&s, n, 1, 0, t + 4001) && !FM_StartWarning_clock(&c, &s, n, 0, t + 4001) && !FM_StartWarning_draw(&s, n, 1, 0, t + 0x80000000));     /* and never again */
+    CHECK(FM_StartWarning_draw(&s, n, 1, 0, t + 9999) && !FM_StartWarning_draw(&s, n, 1, 0, t + 10000));      /* ten seconds from the first picture */
+    CHECK(!FM_StartWarning_draw(&s, n, 1, 0, t + 10001) && !FM_StartWarning_clock(&c, &s, n, 0, t + 10001) && !FM_StartWarning_draw(&s, n, 1, 0, t + 0x80000000));     /* and never again */
 
     n = FM_StartWarning_next(n, 1);                                         /* two starts without anything between */
     CHECK(n & 1 && FM_StartWarning_draw(&s, n, 1, 0, t += 5000));
@@ -139,23 +139,23 @@ static void when(uint32_t t)
     n = FM_StartWarning_next(n, 0);
     CHECK(!(n & 1) && !FM_StartWarning_draw(&s, n, 1, 0, t + 100) && FM_StartWarning_next(n, 0) != n && !(FM_StartWarning_next(n, 0) & 1));
     n = FM_StartWarning_next(n, 1);
-    CHECK(FM_StartWarning_draw(&s, n, 1, 0, t + 200) && FM_StartWarning_draw(&s, n, 1, 0, t + 4199) && !FM_StartWarning_draw(&s, n, 1, 0, t + 4200));
+    CHECK(FM_StartWarning_draw(&s, n, 1, 0, t + 200) && FM_StartWarning_draw(&s, n, 1, 0, t + 10199) && !FM_StartWarning_draw(&s, n, 1, 0, t + 10200));
 
     n = FM_StartWarning_next(n, 1);                                         /* woken with the button: it counts once it was let go */
     CHECK(FM_StartWarning_draw(&s, n, 1, 1, t += 5000) && FM_StartWarning_draw(&s, n, 1, 1, t + 300) && FM_StartWarning_draw(&s, n, 1, 0, t + 400) && !FM_StartWarning_draw(&s, n, 1, 1, t + 500));
     n = FM_StartWarning_next(n, 1);                                         /* held all the time */
-    CHECK(FM_StartWarning_draw(&s, n, 1, 1, t += 5000) && !FM_StartWarning_draw(&s, n, 1, 1, t + 4000));
+    CHECK(FM_StartWarning_draw(&s, n, 1, 1, t += 5000) && !FM_StartWarning_draw(&s, n, 1, 1, t + 10000));
     n = FM_StartWarning_next(n, 1);                                         /* pressed before the first picture, as when a press wakes the camera and is seen late: nothing was shown yet, so nothing ends */
     CHECK(!FM_StartWarning_draw(&s, n, 0, 0, t += 5000) && !FM_StartWarning_draw(&s, n, 0, 1, t + 10) && FM_StartWarning_draw(&s, n, 1, 1, t + 500) && FM_StartWarning_draw(&s, n, 1, 0, t + 600)
           && !FM_StartWarning_draw(&s, n, 1, 1, t + 700));
     n = FM_StartWarning_next(n, 1);                                         /* and let go before it */
     CHECK(!FM_StartWarning_draw(&s, n, 0, 1, t += 5000) && !FM_StartWarning_draw(&s, n, 0, 0, t + 10) && FM_StartWarning_draw(&s, n, 1, 0, t + 500) && !FM_StartWarning_draw(&s, n, 1, 1, t + 600));
     n = FM_StartWarning_next(n, 1);                                         /* seen for the first time with the first picture */
-    CHECK(!FM_StartWarning_draw(&s, n, 0, 0, t += 5000) && FM_StartWarning_draw(&s, n, 1, 1, t + 500) && !FM_StartWarning_draw(&s, n, 1, 1, t + 4500));
+    CHECK(!FM_StartWarning_draw(&s, n, 0, 0, t += 5000) && FM_StartWarning_draw(&s, n, 1, 1, t + 500) && !FM_StartWarning_draw(&s, n, 1, 1, t + 10500));
 
     n = FM_StartWarning_next(n, 1);                                         /* a menu over it: the time goes on */
     CHECK(FM_StartWarning_draw(&s, n, 1, 0, t += 5000) && !FM_StartWarning_draw(&s, n, 0, 0, t + 500) && FM_StartWarning_draw(&s, n, 1, 0, t + 1000) && !FM_StartWarning_draw(&s, n, 0, 0, t + 1500)
-          && !FM_StartWarning_draw(&s, n, 1, 0, t + 4500));
+          && !FM_StartWarning_draw(&s, n, 1, 0, t + 10500));
     n = FM_StartWarning_next(n, 1);                                         /* no live view for long: too late */
     CHECK(!FM_StartWarning_draw(&s, n, 0, 0, t += 5000) && !FM_StartWarning_draw(&s, n, 1, 0, t + 10001) && !FM_StartWarning_draw(&s, n, 1, 0, t + 10002));
     n = FM_StartWarning_next(n, 1);
@@ -171,13 +171,13 @@ static void clock(uint32_t t)
     struct FM_StartWarning_Clock c = { 0 };
     uint32_t n = FM_StartWarning_next(0, 1), start = t, asked = 0, gone = 0;
     CHECK(FM_StartWarning_draw(&s, n, 1, 0, t));
-    for (; t - start < 8000; t += 73)
+    for (; t - start < 20000; t += 73)
         if (FM_StartWarning_clock(&c, &s, n, 0, t)) {
             asked++;
             if (!FM_StartWarning_draw(&s, n, 1, 0, t + 5) && !gone)
                 gone = t + 5 - start;
         }
-    CHECK(gone >= 4000 && gone <= 4000 + 73 + 5 && asked >= 3 && asked <= 17);
+    CHECK(gone >= 10000 && gone <= 10000 + 73 + 5 && asked >= 3 && asked <= 41);
 
     n = FM_StartWarning_next(n, 1);                                         /* pressed: at the next look, whenever the last wish was */
     CHECK(FM_StartWarning_draw(&s, n, 1, 0, t));
@@ -196,7 +196,7 @@ static void clock(uint32_t t)
     asked = 0;
     for (start = t; t - start < 60000; t += 73)
         asked += FM_StartWarning_clock(&c, &s, n, 0, t);
-    CHECK(asked >= 8 && asked <= 33);
+    CHECK(asked >= 8 && asked <= 82);
     n = FM_StartWarning_next(n, 1);                                         /* a new start that was not drawn yet, or another state of the camera */
     CHECK(!FM_StartWarning_clock(&c, &s, n, 0, s.since + 300) && !FM_StartWarning_clock(&c, &s, n, 1, s.since + 600));
 }
