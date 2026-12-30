@@ -29,7 +29,7 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video, the ISO in use, the zebra stripes, the log on the card and the warning at start run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video, the ISO in use, the zebra stripes, the log on the card, the warning at start and the fix of the freeze over Wi-Fi run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
