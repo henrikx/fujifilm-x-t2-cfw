@@ -1,0 +1,15 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {},
+  "words": [
+    {
+      "at": "0x2b60028",
+      "stock": "0xe3a02ffa",
+      "new": "0xe3a02e19",
+      "what": "mov r2, #1000 becomes #400: the least wait before TCP sends again (option 0x4009, +0x144 of the connection), on the sockets that send pictures (0x2b5ff88). In the network code's own time, which goes on 100 for each round of its timer task (0x2baef34); a round is 60 ms: 1000 is 540 to 600 ms, 400 is 180 to 240 ms"
+    }
+  ],
+  "functions": {},
+  "values": {}
+}

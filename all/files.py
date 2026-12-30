@@ -42,9 +42,11 @@ MOVIE = {0x199f570: (0x8e6a, 0x8e86), 0x199f598: (0x8e6c, 0x8e88), 0x199f5c0: (0
 
 SCREEN = 0x24c0378, (0xe12fff30, 0xe3500001)       # where the ui draws a screen: hook_screen of ultratrack/follow/
 
-MODS = [n for n in ('formatguard', 'startwarn', 'log', 'zebra', 'highlight', 'iso') if os.path.exists(os.path.join(BUILT, f'mod-{n}.bin'))]       # docs/mods.md; only in the long file, all/build.sh
+MODS = [n for n in ('formatguard', 'wifi', 'startwarn', 'log', 'zebra', 'highlight', 'iso') if os.path.exists(os.path.join(BUILT, f'mod-{n}.bin'))]       # docs/mods.md; only in the long file, all/build.sh
 
-IN_THE_FILE = 'log', 'startwarn', 'formatguard'          # mods with their memory in their own part of the file
+WORDS_ONLY = [n for n in ('wifispeed',) if os.path.exists(os.path.join(BUILT, f'mod-{n}.json'))]       # mods without code of their own
+
+IN_THE_FILE = 'log', 'startwarn', 'formatguard', 'wifi'          # mods with their memory in their own part of the file
 
 def read(name):
     with open(os.path.join(BUILT, name), 'rb') as f:
@@ -112,13 +114,13 @@ def changes():
     put(BRIDGE, struct.pack('<2I', 0xe51ff004, symbols('follower')['hook_bridge']))     # ldr pc, [pc, #-4]
     follower = symbols('follower')
     left_out = mod_hooks.instead({n: facts(n) for n in MODS})                       # where a mod stands in for another one
-    for n in MODS:
-        for at, (old, w) in mod_hooks.changes(facts(n), symbols(f'mod-{n}'), jump).items():
+    for n in (*MODS, *WORDS_ONLY):
+        for at, (old, w) in mod_hooks.changes(facts(n), symbols(f'mod-{n}') if n in MODS else {}, jump).items():
             if word(at) != old:
                 raise ValueError(f'unexpected word at {at:#x} for {n}')
             if (n, at) not in left_out:
                 put(at, struct.pack('<I', w))
-        if n not in IN_THE_FILE and not follower['ULTRA_LAST'] <= symbols(f'mod-{n}')['STATE'] < symbols(f'mod-{n}')['STATE_END'] <= follower['MARK_3']:
+        if n not in (*IN_THE_FILE, *WORDS_ONLY) and not follower['ULTRA_LAST'] <= symbols(f'mod-{n}')['STATE'] < symbols(f'mod-{n}')['STATE_END'] <= follower['MARK_3']:
             raise ValueError(f'the memory of {n} is not free')
     for n in (n for n in MODS if n in IN_THE_FILE):
         s = symbols(f'mod-{n}')

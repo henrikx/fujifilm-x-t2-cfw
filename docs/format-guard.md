@@ -35,7 +35,7 @@ The camera goes on until it is switched off: a photo on the empty card, and the 
 - `0x24bbf4c`, with which `mods/startwarn/` asks for a new drawing, does nothing in the menus [E]; `0x152ce24`(0x407) does, as after CANCEL.
 - The end of a drawing is `mods/startwarn/`'s hook. Ours stands in for it and calls its function first, so this mod needs that one.
 - **Room:** 1,088 bytes at `0x21cc0`-`0x22100`, in front of `menu/page.S`, 1,020 of code used and 40 of memory; three rows more in the table of changes (1,776 bytes, 1,824 locked, of 2,048). It takes nothing from the follower. 3,104 bytes to the loader's stacks stay empty (`room.md`).
-- **Building:** `LONG_FILE=1 MODS="iso highlight zebra log startwarn formatguard" all/build.sh`. Without the word every byte of the file is as before.
+- **Building:** `LONG_FILE=1 MODS="iso highlight zebra log startwarn formatguard" all/build.sh`, and ` wifi` behind it for the Wi-Fi mod too. Without the word every byte of the file is as before.
 - **Tests:** `tests/test_formatguard.py`; `emulator/formatguard.py` with its cases.
 
 ## Not known

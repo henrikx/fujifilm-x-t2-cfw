@@ -8,7 +8,7 @@ untested = ["docs/", "*.md", ".gitignore", "LICENSE", "*/GPL-2.txt", "ultratrack
 emulator_files = ["firmware/4.41/FWUP0010.DAT"]          # and its module, wherever it was built
 # They write files with fixed names in /tmp and get one of their own, in which podman can't be reached: it would spoil the state of all containers of the user.
 # Only what is named here; never a test that starts podman.
-own_tmp = ["tests/test_iso.py", "tests/test_highlight.py", "tests/test_zebra.py", "tests/test_log.py", "tests/test_startwarn.py", "tests/test_formatguard.py"]
+own_tmp = ["tests/test_iso.py", "tests/test_highlight.py", "tests/test_zebra.py", "tests/test_log.py", "tests/test_startwarn.py", "tests/test_formatguard.py", "tests/test_wifi.py"]
 # their tests start podman: the images count for the result
 with_podman = ["tests/test_check.py"]
 # the tests of one build: these also run with --build

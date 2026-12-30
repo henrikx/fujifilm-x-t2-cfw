@@ -1,0 +1,210 @@
+{
+  "camera": "X-T2",
+  "firmware": "4.41",
+  "hooks": {
+    "work": {
+      "at": "0x2a52a18",
+      "stock": [
+        "0xe92d4800",
+        "0xe28db004"
+      ],
+      "kind": "entry",
+      "goes_on": "0x2a52a20",
+      "what": "works on the message that the task of the menus and screens (0x1d) has just read to MESSAGE; called from its endless loop (0x2a5ceb8) only. No arguments, no result. For ASKED in state OUTER_BUSY it reports a state that can't be (0x2a2f2b0: 0x901b, PLAY:PLAYCONT) and does nothing else"
+    }
+  },
+  "words": [
+    {
+      "at": "0x2c2ea00",
+      "stock": "0x2b7f524",
+      "new": "on_window",
+      "what": "what PTP does with a picture, or a window of it, that has been loaded (0x2c2e9f0, +0x10; called by 0x2b64de4 only)"
+    },
+    {
+      "at": "0x2c2ea34",
+      "stock": "0x2b7f868",
+      "new": "on_piece",
+      "what": "PTP's functions while a phone looks at the pictures (0x2c2ea14), +0x20: gives a part of a picture. Used by PTP's own requests only; the loads of ObjectInfo call it directly"
+    }
+  ],
+  "functions": {
+    "FINISHED": {
+      "at": "0x2b64984",
+      "what": "(result): the picture is no longer needed. Sends a message to PTP's task, which tells the viewer if a picture is held (0x2b64d44), and else does nothing"
+    },
+    "POST": {
+      "at": "0xcef910",
+      "what": "(task, message): puts it at the end of the task's queue; the data is copied. Doesn't wait"
+    },
+    "LOAD": {
+      "at": "0x2b7f868",
+      "what": "(function for the answer, card, picture, from, -, size, kind): kind 0 and 1 load the picture, 2 takes it from memory, 3 only keeps the function and says FINISHED(0): in VIEWER_WINDOWS the next window is loaded and 0x2b7f524 answers with it, else there is no answer"
+    },
+    "READ": {
+      "at": "0x2b79748",
+      "what": "(card, picture): loads the picture with kind 0, takes its information from it, and PTP goes on with its request (message 0x12 to 0x2b73f94). LOAD forgets the information that was remembered. Called by 0x2b7a940 when nothing is"
+    },
+    "HERE": {
+      "at": "0x2b7f524",
+      "what": "(name, data, size of the file, date, from, size of the part, ...): keeps where it lies and calls the function that LOAD kept"
+    },
+    "WORK": {
+      "at": "0x2a52a18",
+      "what": "the same, with our hook in front"
+    }
+  },
+  "values": {
+    "MESSAGE": {
+      "is": "0x2430c98",
+      "what": "u16: the kind of the message"
+    },
+    "ASKED": {
+      "is": "0x97e5",
+      "what": "message: a picture is wanted, from 0x2a9bf18"
+    },
+    "COMMANDS": {
+      "is": "0x8",
+      "what": "high byte of the camera's own commands: 0x803 disconnect, 0x807 end, 0x808 abort"
+    },
+    "WANTED": {
+      "is": "0x247f318",
+      "what": "the name of the wanted picture and two bytes on how, written by 0x2a9bf18"
+    },
+    "WANTED_SIZE": {
+      "is": "0x32",
+      "what": "its size"
+    },
+    "PTP_TASK": {
+      "is": "0x65",
+      "what": ""
+    },
+    "SCREENS_TASK": {
+      "is": "0x1d",
+      "what": ""
+    },
+    "OUTER": {
+      "is": "0x24318c4",
+      "what": "u16: state of machine 0"
+    },
+    "OUTER_IDLE": {
+      "is": "3",
+      "what": ""
+    },
+    "OUTER_BUSY": {
+      "is": "4",
+      "what": "the machine below works on something; its buttons are dead"
+    },
+    "PARENT": {
+      "is": "0x2431976",
+      "what": "u16: state of machine 0x59, wireless"
+    },
+    "PARENT_IDLE": {
+      "is": "2",
+      "what": ""
+    },
+    "PARENT_VIEWER": {
+      "is": "7",
+      "what": "the viewer works on something"
+    },
+    "VIEWER": {
+      "is": "0x243197a",
+      "what": "u16: state of machine 0x5b"
+    },
+    "VIEWER_READY": {
+      "is": "1",
+      "what": ""
+    },
+    "VIEWER_OPENS": {
+      "is": "2",
+      "what": "3 to 9: a picture is loaded"
+    },
+    "VIEWER_HOLDS": {
+      "is": "0xa",
+      "what": "loaded, until FINISHED"
+    },
+    "VIEWER_WINDOWS": {
+      "is": "0xb",
+      "what": "a file above 16 MB or of type 8 (0x2a50d1c), loaded in windows by machine 0x5d; FINISHED(0) means the next window, GIVEN_UP the end, when the card is done with what it reads"
+    },
+    "WINDOW": {
+      "is": "0xc00000",
+      "what": "size of one (0x2a9e8a8), all but the last"
+    },
+    "GIVEN": {
+      "is": "0x2430844",
+      "what": "byte: what PTP holds of the viewer's (0x2b64d44)"
+    },
+    "GIVEN_NOTHING": {
+      "is": "5",
+      "what": "FINISHED does nothing then"
+    },
+    "CANCEL": {
+      "is": "0x247f27e",
+      "what": "byte, 0x2a9d74c: 1 disconnected, 2 the end; looked at when the load has got a step further"
+    },
+    "CANCEL_LOAD": {
+      "is": "2",
+      "what": ""
+    },
+    "CANCEL_ANSWERS": {
+      "is": "0x247f282",
+      "what": "byte, 1: with CANCEL 2 the load ends with an empty picture, which PTP answers with an error (0x2a9dd80), in place of closing the viewer"
+    },
+    "GIVEN_UP": {
+      "is": "-0xb",
+      "what": "the result that PTP itself gives for a picture that was not read to its end (0x2b71e8c); the viewer takes it as no error (0x2a50b8c)"
+    },
+    "LATER_PIECE": {
+      "is": "2",
+      "what": "kinds of LOAD, from 0x2b708e8: 1 the first piece, 2 a later one, 3 one behind all that is loaded"
+    },
+    "NEXT_PIECE": {
+      "is": "3",
+      "what": ""
+    },
+    "SMALL": {
+      "is": "0xffffffff",
+      "what": "in place of a place in the picture: the small picture, which was made when the picture was loaded"
+    },
+    "ASKED_FROM": {
+      "is": "0x242e1fc",
+      "what": "the place in the picture that LOAD was last called for with kind 0, 1 or 3; -1 for the small picture"
+    },
+    "ASKED_SIZE": {
+      "is": "0x242e204",
+      "what": "how much was wanted from there, up to the end of the picture; 0 for its information"
+    },
+    "FILE_SIZE": {
+      "is": "0x242e1c8",
+      "what": "of the whole file that was loaded last, by HERE"
+    },
+    "ASKED_KIND": {
+      "is": "0x242e208",
+      "what": "that kind: LOAD writes a byte, the other three are 0 from the start (0x2b7e2c8)"
+    },
+    "ANSWER": {
+      "is": "0x242e1f0",
+      "what": "the function for the answer to it; 0: none. Read by HERE only"
+    },
+    "LOADED_CARD": {
+      "is": "0x242e1f4",
+      "what": ""
+    },
+    "LOADED_PICTURE": {
+      "is": "0x242e1f8",
+      "what": "number of the picture that was loaded last"
+    },
+    "LOADED_FROM": {
+      "is": "0x242e110",
+      "what": "where in the picture the loaded part begins"
+    },
+    "LOADED_SIZE": {
+      "is": "0x242e114",
+      "what": "and how long it is; read by LOAD only. PTP has its own copy for the kind (0x242c534)"
+    },
+    "NOT_THERE": {
+      "is": "0x80000000",
+      "what": "error for the answer: 0x200f, access denied, for a piece"
+    }
+  }
+}

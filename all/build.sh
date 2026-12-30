@@ -17,6 +17,8 @@
 #             until it is ticked in the menu (mods/log/, docs/card-log.md). Only when named; "iso highlight zebra" is the same without the log. In folders with -highlight, -zebra, -log.
 #             "iso highlight zebra log startwarn": all of them, and for ten seconds at the start what is not on auto (mods/startwarn/, docs/start-warning.md). Only when named; its row in the menu is behind the log's. In folders with -warn.
 #             " formatguard" behind startwarn stops FORMAT once at the card the camera was started from (mods/formatguard/, docs/format-guard.md). Only when named. In folders with -format.
+#             " wifi" at the end of any of them: a picture asked for over Wi-Fi while another one was not read to its end is answered (mods/wifi/, docs/wifi-freeze.md). Only when named. In folders with -wifi.
+#             With it a lost packet is also sent again sooner while pictures go to a phone (mods/wifispeed/, docs/wifi-speed.md): one word, no code. WIFI_SPEED=0 in front leaves it out, in the same folder.
 # INTO=NAME before any of them: the folder of the build comes into work/NAME/ in place of work/.
 # LONG_FILE=1 before any of them, and before card/build.sh: a file of 262,144 bytes, 61,440 more for the follower, and with it UltraTrack in AF-S. Works on the camera, and is the ordinary build. In folders with -long behind the name.
 set -euo pipefail
@@ -27,16 +29,19 @@ case ${1-} in *locked) locked=1;; *) locked=0;; esac
 both=${BOTH_SIDES:-1}; [ $both = 0 ] || both=1
 out=$root/work/${INTO:+$INTO/}all${1:+-$1}; case ${1-}$original in 0|locked0) out=$out-fuji;; esac; [ $both = 1 ] || out=$out-near
 long=${LONG_FILE:-0}; [ $long = 0 ] && card=$root/work/card || { long=1; card=$root/work/card-long; }
-mods=; [ $long = 0 ] || { mods=${MODS-iso}; [ -n "$mods" ] || out=$out-plain
+mods=; wifi=; [ $long = 0 ] || { mods=${MODS-iso}
+  case " $mods" in *" wifi") wifi=wifi; mods=${mods%wifi}; mods=${mods% };; *" wifi "*) echo "wifi goes last in MODS" >&2; exit 1;; esac
+  [ -n "$mods" ] || out=$out-plain
   for m in highlight zebra log; do case " $mods " in *" $m "*) out=$out-$m;; esac; done
   case " $mods " in *" highlight "*) ;; *" zebra "*) echo 'zebra needs highlight: MODS="iso highlight zebra"' >&2; exit 1;; esac
   case " $mods " in *" log "*) m=${mods% formatguard}; [ "${m% startwarn}" = "iso highlight zebra log" ] || { echo 'the log needs MODS="iso highlight zebra log"' >&2; exit 1; };; esac
   case " $mods " in *" startwarn "*) out=$out-warn; [ "${mods% formatguard}" = "iso highlight zebra log startwarn" ] || { echo 'the start warning needs MODS="iso highlight zebra log startwarn"' >&2; exit 1; };; esac
-  case " $mods " in *" formatguard "*) out=$out-format; [ "$mods" = "iso highlight zebra log startwarn formatguard" ] || { echo 'the stop at FORMAT needs MODS="iso highlight zebra log startwarn formatguard"' >&2; exit 1; };; esac; out=$out-long; }
+  case " $mods " in *" formatguard "*) out=$out-format; [ "$mods" = "iso highlight zebra log startwarn formatguard" ] || { echo 'the stop at FORMAT needs MODS="iso highlight zebra log startwarn formatguard"' >&2; exit 1; };; esac; out=$out${wifi:+-wifi}-long; mods="$mods${wifi:+${mods:+ }wifi}"; }
 [ $long = 1 ] || [ -z "${MODS-}" ] || echo "without LONG_FILE=1 there is no room for mods: $MODS left out" >&2
 [ $long = 1 ] && pixels=${PIXELS:-1} || pixels=0
 mkdir -p "$out"; rm -f "$out"/pixels.* "$out"/page.* "$out"/mod-* "$out"/ffboot.bin "$out"/ffsys.bin "$out"/SHA256SUMS "$out"/mod-sources.sha256    # a build that stops leaves no old file to be taken for the new one
-sources=$(cd "$root" && for m in $mods; do find "mods/$m" -type f ! -path '*/__pycache__/*' ! -name '.*' | LC_ALL=C sort | xargs -d '\n' sha256sum mods/hooks.py || exit 1; done)      # what this build is made of: tools/check --camera looks whether it is this checkout
+speed=; [ -z "$wifi" ] || [ "${WIFI_SPEED:-1}" = 0 ] || { speed=wifispeed; cp "$root/mods/wifispeed/xt2-441.json" "$out/mod-wifispeed.json"; }      # for all/files.py
+sources=$(cd "$root" && for m in $mods $speed; do find "mods/$m" -type f ! -path '*/__pycache__/*' ! -name '.*' | LC_ALL=C sort | xargs -d '\n' sha256sum mods/hooks.py || exit 1; done)      # what this build is made of: tools/check --camera looks whether it is this checkout
 loaded=$(awk '$3 == "loaded" { print "0x" $1 }' "$card/starter.sym")
 podman build -q -t localhost/fuji-arm "$root/arm" >/dev/null
 podman run --rm --network none --security-opt label=disable -e MODS="$mods" -e BOTH_SIDES=$both -e LONG_FILE=$long -e AFTER_BLUR=${AFTER_BLUR:-$long} -e PIXELS=$pixels -v "$root:/src:ro" -v "$out:/out" localhost/fuji-arm bash -euc '
@@ -69,7 +74,7 @@ podman run --rm --network none --security-opt label=disable -e MODS="$mods" -e B
       startwarn*) seen=$(for n in LEAF on_ticked hook_log; do sed -n "s/^\([0-9a-f]*\) . $n$/-Wl,--defsym=L_$n=0x\1/p" /out/mod-log.sym; done); [ $(echo $seen | wc -w) = 3 ];;      # the row of the log is in its list too
       formatguard*) seen=$(sed -n "s/^\([0-9a-f]*\) . on_drawn$/-Wl,--defsym=S_on_drawn=0x\1/p" /out/mod-startwarn.sym); [ $(echo $seen | wc -w) = 1 ];;      # which has the hook at the end of a drawing
     esac
-    smaller=; [ $m != formatguard ] || smaller=-flto       # its logic put into its layer
+    smaller=; case $m in formatguard|wifi) smaller=-flto;; esac       # their logic put into their layers: a fifth less
     link mod-$m /src/mods/$m/ours.ld -mcpu=cortex-a7 -Os $smaller $counts $seen -I$made -I/src/mods/$m $made/hooks.S /src/mods/$m/$m.c /src/mods/$m/ours.c
   done
   [ $PIXELS = 0 ] || link pixels /src/pixels/pixels.ld -Os /src/pixels/pixels.c

@@ -46,6 +46,8 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 | 📝 **[SAVE LOG TO CARD](docs/card-log.md)** | made for testing: a box in the menu, off until you tick it. Then a text file on your card gets settings, exposures and photo numbers (no serial number) for each photo, for finding faults. **Look at the file before you share it.** In the helper's cards; by hand only when named in the build | 🟢 on the camera, after a short try |
 | 🔔 **[Warning at start](docs/start-warning.md)** | when you switch on, what is not on auto stands over the picture for ten seconds, each near its dial, in yellow or red. It blocks nothing, goes at a press, and can be switched off in the menu. **In the helper's cards; by hand only when named in the build** | 🟢 on the camera, with two seconds. Ten seconds, and red from f/9, ran in the emulator only |
 | 🛑 **[Stop at FORMAT](docs/format-guard.md)** | FORMAT of the card the camera was started from stops once and says that the card starts our program; a second press goes on to the camera's own question. Other cards and slot 2 as ever. **By hand only, when named in the build** | 🟢 on the camera, on one camera (30 December 2026) |
+| 📶 **[Freeze over Wi-Fi](docs/wifi-freeze.md)** | Fujifilm's own fault: when a phone asks for another picture before it has read one to its end, the camera stops answering and the buttons are dead. This answers it. **By hand only, when named in the build** | 🟢 no freeze seen on one X-T2 since the fix (30 December 2026), after a short time of use |
+| 🐢 **[Sending again sooner](docs/wifi-speed.md)** | comes with the above: a lost packet of a picture is sent again after about 0.2 s in place of 0.6 s. **It did not by itself solve the slow transfer to a phone. Tip: switch Bluetooth off on the phone while transferring**, it is much faster then | 🟠 on one X-T2: with the phone's Bluetooth off much faster, slow spells rarer and shorter; with it on still about 3, at times 16 Mbit/s. What the wait does by itself is not known |
 | ⏱️ **[Measuring build](measure/README.md)** | times and checks of our code, shown in the AF MODE list and written to a text file on the card | 🟢 a build of its own, used on the camera |
 | 🙂 **[Face detection](face-detection/README.md)** | where false faces come from | 🟠 study |
 | 🧠 **[Boot ROM](boot-rom/README.md)** | what the camera does before our file runs | 🟠 study |
@@ -125,7 +127,7 @@ MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh locked      # 
 MODS="iso highlight zebra log startwarn" LONG_FILE=1 all/build.sh             # work/all-highlight-zebra-log-warn-long/
 ```
 
-The card gets the files of that folder then. `MODS="iso highlight zebra log"` is the same without the warning, `MODS="iso highlight zebra"` without the log too. The installation helper makes its cards from this build, with all of them. `formatguard` behind them adds the [stop at FORMAT](docs/format-guard.md) (`-format` in the folder's name); the helper doesn't have it.
+The card gets the files of that folder then. `MODS="iso highlight zebra log"` is the same without the warning, `MODS="iso highlight zebra"` without the log too. The installation helper makes its cards from this build, with all of them. `formatguard` behind them adds the [stop at FORMAT](docs/format-guard.md) (`-format` in the folder's name), and `wifi` last adds the [answer to the freeze over Wi-Fi](docs/wifi-freeze.md) with [the shorter wait](docs/wifi-speed.md) (`-wifi`; `WIFI_SPEED=0` leaves the wait out); the helper has neither.
 
 ### Which build
 
@@ -189,7 +191,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 | `store/`, `room/` | what the camera stores, and which memory is free |
 | `arm/` | an early version of the movement prediction, still used by tests |
 | `emulator/` | scripts for the emulator of the whole camera, and our patches to it |
-| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use; `highlight/`, what will be full in the raw file; `zebra/`, the stripes; `log/`, the log on the card; `startwarn/`, the warning at start; `formatguard/`, the stop at FORMAT |
+| `mods/` | small changes in a form that can be taken elsewhere, one folder each ([docs/mods.md](docs/mods.md)): `iso/`, the ISO in use; `highlight/`, what will be full in the raw file; `zebra/`, the stripes; `log/`, the log on the card; `startwarn/`, the warning at start; `formatguard/`, the stop at FORMAT; `wifi/` and `wifispeed/`, the pictures over Wi-Fi |
 | `log/` | `read_state.py`: what the log on the card says, in plain words |
 | `pixels/` | the bad pixels in videos: the code, its tests and the study |
 | `measure/`, `face-detection/`, `boot-rom/` | the measuring build and the other studies, see the top |
