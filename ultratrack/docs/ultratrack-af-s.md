@@ -30,7 +30,6 @@ Focusing on letting go works with SHUTTER AF on or off.
 - Three very fast full presses in a row with MOVE + FOCUS can give one picture fewer.
 - If the square is white when you let go, nothing is focused again.
 - Bracketing and sleep have not been tried with FOCUS + RETURN.
-- With the focus point at the edge of the picture and the lever pushed outwards, the point can go to the opposite edge.
 - Tried on one camera only.
 
 ## Answer
