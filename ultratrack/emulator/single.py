@@ -626,7 +626,7 @@ def af_s_focus_return(s):
         return n
     asked('S', 600); asked('SF', 120)                                                               # before any AF-ON
     for k in 0, 1: go_there(k); s.c.screenshot(f'single-return-{k}'); asked('S', 600); asked('S', 200); asked('SF', 120); asked('SF', 600)
-    s.buttons('S'); s.go(600); s.c.screenshot('single-return-half'); s.buttons(''); s.go(1500)
+    s.buttons('S'); s.go(600); s.c.screenshot('single-return-half'); s.say('half press alone: status', s.c.word(FOCUS, 'B'), 'frame', s.c.word(FOCUS + 1, 'B')); s.c.word(FOCUS + 1, 'B') == 2 and s.bad('the dot stays green'); s.buttons(''); s.go(1500)
     go_there(0); s.look(*s.place()); s.go(100); asked('B', 600); q.requests[:1] == [home] or s.bad('not at his own point')         # and ours after it
     for what, ms in ('S', 600), ('SF', 120): go_there(0, ms=None); asked(what, ms, 1)               # while ours searches: the order to the lens is still ours
     def none(core): s.count['results'] += 1; s.c.write(s.c.reg(core, 'r0'), bytes((0, 0, 2, 2)))

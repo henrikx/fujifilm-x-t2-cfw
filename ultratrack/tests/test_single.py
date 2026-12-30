@@ -903,6 +903,12 @@ def test_a_half_press_that_does_not_focus_says_nothing(word):
         c.put(HALF, 1); c.put(ANSWERED, word, 'I'); c.put(STATUS, 1); assert c.tick()[0] == colour
     c.put(RECORDED - 4 + 0x1fa0 * c.get(NEWEST, 'I') + 0xe0, 0); c.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, 15)); c.call('on_send', 6, REQUEST, 0x2c); assert c.tick()[0] == 0xc3c3c3       # AF-S asks for all the parts with SHUTTER AF off too
     for status in 0, 2: c.put(STATUS, status); assert c.tick()[0] == 0
+@pytest.mark.parametrize('value, colour', ((0, 0), (2, 0), (4, 0xc3c3c3)))
+def test_a_half_press_after_a_found_focus_is_not_green_with_focus_and_return(value, colour):
+    """The byte is still that of AF-ON or ours, 2, and the firmware's frame would be green although the half press focused nothing. In the other two choices SHUTTER AF off is the camera's own, and so is its frame."""
+    c = Focusing(value); c.put(HALF, 0); c.uc.mem_write(ASKED, bytes((0x3d, 0)) + bytes(9) + b'\2'); c.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, 3)); c.call('on_send', 6, REQUEST, 0x2c)
+    c.put(HALF, 1); c.put(ANSWERED, 1, 'I'); c.put(STATUS, 2); assert c.tick()[0] == colour
+    c.put(STATUS, 0); assert c.tick()[0] == 0
 def test_the_square_in_the_lock_is_not_tinted():
     c = locked(); c.put(ANSWERED, 1, 'I'); c.put(STATUS, 2); assert c.tick()[0] == 1 and not c.get(SIDE, 'I') >> 9 & 1
 def test_a_press_that_searches_before_the_point_has_moved_shows_where_it_searches():
@@ -959,7 +965,7 @@ class Returning(Focusing):
         """Ours is let go first, if it is still at it."""
         s.uc.mem_write(REQUEST, struct.pack('<3I', 0x20a, 2, 0)); s.call(by, REQUEST); assert s.new()[-1] == ('half' if by == 'on_half' else 'button', REQUEST)
         s.put(*((HALF, 1) if by == 'on_half' else (AF_ON, 2))); how = s.ask(0 if by == 'on_half' else 16); at = s.recorded()
-        if by == 'on_half' and s.off: assert how[::2] == (0, 15) and how[1] == (s.get(OUTCOME) != 2); return (at, METERED), []                       # the shutter never focuses, and says "nothing in focus" only if it is so
+        if by == 'on_half' and s.off: assert how[::2] == (0, 15) and how[1] == (s.get(OUTCOME) != 2 or s.get(AF_ON) != 2); return (at, METERED), []       # the shutter never focuses, and says so, unless AF-ON holds one
         assert how == AS_EVER; s.uc.mem_write(FOCUSED_AT, struct.pack('<2i', 12 + at[0], 6 - at[1])); return at, s.result(focused, 0 if by == 'on_half' else 10)
     def asks_half(s): s.ask(0); return s.recorded()
     def released(s, **kw): s.lock(**kw); s.let_go(); assert s.drawn() == [ASK, END_IT]; return s
@@ -998,10 +1004,10 @@ def test_a_press_while_ours_searches_ends_it(by):
     c.put(*((HALF, 1) if by == 'on_half' else (AF_ON, 2))); assert c.ask(0 if by == 'on_half' else 16) == (AS_EVER if by == 'on_button' else (0, True, 15)) and c.recorded() == (0, 0); c.tick()
     c.put(HALF, 0); c.put(AF_ON, 1); assert c.drawn() == [] and c.at_home()
 def test_the_shutter_never_focuses():
-    """As with SHUTTER AF off: before any AF-ON, after a found focus and after none, half presses and pictures. In focus is said to be so only while it is; else it is taken away, as in MF, and the shutter goes with priority on FOCUS too."""
+    """As with SHUTTER AF off: before any AF-ON, after a found focus and after none, half presses and pictures. No focus is held, so none is said to be: it is taken away, as in MF, and the shutter goes with priority on FOCUS too."""
     for outcome in 0, 1, 2:
         c = Returning(); c.put(OUTCOME, outcome)
-        for what in HALF_PRESS, PICTURE, PICTURE, HALF_PRESS: assert c.ask(what) == (0, outcome != 2, 15)
+        for what in HALF_PRESS, PICTURE, PICTURE, HALF_PRESS: assert c.ask(what) == (0, True, 15)
         assert c.ask(BUTTON) == AS_EVER and c.ask(PICTURE)[0] == 0                         # AF-ON pressed while the half press holds
 def test_ours_focuses_whatever_the_shutter_does():
     c = Returning().searching(); assert c.ask(0) == AS_EVER; c.uc.mem_write(REQUEST, struct.pack('<3I', 1, 2, 3)); c.call('on_send', 6, REQUEST, 0x2c); assert c.get(REQUEST + 8, 'I') == 15

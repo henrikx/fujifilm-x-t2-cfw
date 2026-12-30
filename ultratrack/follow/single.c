@@ -367,10 +367,11 @@ uint32_t on_ask(void)
 }
 
 /* It starts on a request without focusing (0x1640004) by telling that nothing is in focus: here AF-ON's still is, so the square stays green, and the shutter may be released with priority on FOCUS. With
-   anything else than "in focus" it is told: the shutter is refused after a search that failed, but not without an answer (0x14ef7b4). */
+   anything else than "in focus" it is told: the shutter is refused after a search that failed, but not without an answer (0x14ef7b4). A half press alone with FOCUS + RETURN holds no focus: told, or the frame and the dot
+   stay green from the focus before (2026-12-30). */
 void on_no_focus(uint32_t first, uint32_t second)
 {
-    if (!metering() || IN_FOCUS != 2)
+    if (!metering() || IN_FOCUS != 2 || (returns() && AF_ON != 2))
         tell_focus(first, second);
 }
 
@@ -464,8 +465,8 @@ static uint32_t frame_colour(void)
     } else {
         if (HALF != 1)
             return 0;
-        if (s.only_meters)                      /* the status is of an earlier search then, and the firmware goes by it too */
-            return FRAME_STATUS == 1 ? NO_ANSWER : 0;
+        if (s.only_meters)                      /* the status is of an earlier search then, and the firmware goes by it too: red after one that failed, and with FOCUS + RETURN green is no answer of the shutter's either */
+            return FRAME_STATUS == 1 || (FRAME_STATUS && returns()) ? NO_ANSWER : 0;
         if (UI_STATE == SEARCHING_AF)
             return ORANGE;
         answered = UI_STATE == 1;
