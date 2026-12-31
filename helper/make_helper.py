@@ -2,7 +2,7 @@
 """Makes the zip for a release: work/helper/xt2-helper.zip. For the maker only; it is not in the zip, and the zip is never committed.
   export MODS="iso highlight zebra log startwarn formatguard wifi"
   LONG_FILE=1 card/build.sh; LONG_FILE=1 all/build.sh locked; LONG_FILE=1 all/build.sh        the two builds, see the README at the top
-  LONG_FILE=0 card/build.sh; BUILD=all-highlight-zebra-log-warn-format-wifi-long sdstart/build.sh         the cards of the automatic start (docs/sd-start.md)
+  LONG_FILE=0 card/build.sh; BUILD=all-highlight-zebra-log-warn-format-wifi-long sdstart/build.sh         the cards of autostart (docs/sd-start.md)
   python3 helper/make_helper.py [--update firmware/4.41/FWUP0010.DAT]
 Beside it, in xt2-helper.zip.sha256, its sum. The builds go in as recipes: our own bytes, and where the rest stands in Fujifilm's file. No 8 bytes in a row of Fujifilm's are in them; it stops if there are."""
 import argparse, json, os, struct, subprocess, sys, zipfile, zlib
@@ -45,7 +45,7 @@ def rescue_parts():
 
 def leave(files): return struct.pack('<4s3I', b'FMAS', 1, len(files['ffboot.bin']), zlib.crc32(files['ffboot.bin']))        # as `yes` in sdstart/cards.py
 
-ABOUT = """The files in this folder are recipes: from them and from Fujifilm's own update file the helper makes the six memory cards of the automatic start.
+ABOUT = """The files in this folder are recipes: from them and from Fujifilm's own update file the helper makes the six memory cards of autostart.
 
 The programs that they give are free software under the GNU General Public License, version 2 only: the whole text is in GPL-2.txt beside this file. No warranty.
 (The rest of the helper is under the MIT licence, see LICENSE one folder up. Fujifilm's firmware is Fujifilm's: none of it is here, and the finished cards, which hold some of it, are not to be passed on.)

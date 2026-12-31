@@ -1,4 +1,4 @@
-"""The automatic start (docs/sd-start.md), the one way here that ends in a write to the camera: copy, rescue card, check card, install card, check card, ordinary starts, everyday card; and off with it again.
+"""Autostart (docs/sd-start.md), the one way here that ends in a write to the camera: copy, rescue card, check card, install card, check card, ordinary starts, everyday card; and off with it again.
 Each step opens only by the proof of the one before, and the proofs are looked at again before the install card is made. The camera itself, by the check card, says what is in it, never what this helper believes it has done.
 From the moment a card that writes may be in the camera until its light has given an answer (`writing`), the only screens are those about that light, also after a new start of the helper."""
 import os, shutil, time

@@ -1,4 +1,4 @@
-"""mine/autostart.json: what has been proven on the way to the automatic start. Each proof is sealed together with those before it, and its files are looked at again every time: a changed, missing or added line closes everything behind it. The files are named from mine/, so that the helper's folder can be moved.
+"""mine/autostart.json: what has been proven on the way to autostart. Each proof is sealed together with those before it, and its files are looked at again every time: a changed, missing or added line closes everything behind it. The files are named from mine/, so that the helper's folder can be moved.
 The seal stops mistakes and simple edits. It is no lock against somebody who takes the script apart."""
 import hashlib, hmac, json, os
 FIRST = ('backup', 'rescue', 'check')               # all of them before the install card

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The three files that a start without buttons needs, as one set.   card/folder.py check FOLDER   |   card/folder.py make BUILD FOLDER
+"""The three files that Autostart needs, as one set.   card/folder.py check FOLDER   |   card/folder.py make BUILD FOLDER
 FFAUTO.BIN (its form is FujiMod's) has the length and the CRC-32 of its own ffboot.bin. With another version's, the starter in flash refuses ours and Fujifilm's firmware starts.
 Run `check` on the folder before it is copied to a card, and on the card afterwards.
 Licence: GNU GPL, version 2 only, as sdstart/ (sdstart/LICENSE.md)."""

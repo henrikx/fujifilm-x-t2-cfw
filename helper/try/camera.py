@@ -23,7 +23,7 @@ def flash(stock):
 LETTERS = {'green': 'GOOD', 'green_gap': 'GOOD', 'red': 'NO', 'red_blink': 'ERROR', 'green_red': 'BATT'}
 SAYS = {'STOCK': 'blink1', 'SD-ON': 'blink2', 'SDOFF': 'blink3', 'HALF': 'blink4', 'OTHER': 'red_fast'}
 class Camera:
-    START, WORK = 2, 3                                              # seconds until the picture comes, and that a card of the automatic start works
+    START, WORK = 2, 3                                              # seconds until the picture comes, and that a card of autostart works
     def __init__(self, folder, builds, model='X-T2', firmware='4.41', freezes=False, cards=None, stock=None, state='STOCK', rom=True, one=False):
         self.one = one; self.stock, self.state, self.rom, self.wrote, self.second = stock, state, rom, [], os.path.join(folder, 'second'); os.makedirs(self.second)
         self.root, self.model, self.firmware, self.freezes = os.path.join(folder, 'card'), model, firmware, freezes

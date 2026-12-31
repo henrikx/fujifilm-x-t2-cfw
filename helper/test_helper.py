@@ -424,7 +424,7 @@ class Drives(unittest.TestCase):
         """1 no volume, 2 removable, 3 hard disk, 4 net, 5 CD, 6 RAM disk."""
         self.assertEqual([(d.key, d.fs) for d in self.windows({'A': 1, 'C': 3, 'D': 5, 'E': 2, 'R': 6, 'Z': 4})], [('E:\\', 'FAT32')]); self.assertEqual(self.windows({'E': 2}, 64000000000), [])
 
-# --- the automatic start
+# --- autostart
 LISTED = {'backup': ['BACKUP.TXT'], 'rescue': ['RESCUE.TXT'], 'check': ['CHECK.TXT', 'FFAUTO.BIN'], 'install': ['INSTALL.TXT'], 'remove': ['REMOVE.TXT'], 'daily': ['FFAUTO.BIN']}
 def auto_files(name):
     out = {'ffboot.bin': BOOT['everyday'] if name == 'daily' else b'program ' + name.encode() * 30, 'ffsys.bin': FFSYS}
@@ -447,7 +447,7 @@ def result(flash='STOCK', rom=True, accepted=True):
 
 LIGHT = {'STOCK': 'blink1', 'SD-ON': 'blink2', 'SDOFF': 'blink3', 'HALF': 'blink4', 'OTHER': 'red_fast', 'READ?': 'red_fast'}
 class Auto(Camera):
-    """The same with two cards, and with a flash that the cards of the automatic start change. `wrote`: every program that wrote to it."""
+    """The same with two cards, and with a flash that the cards of autostart change. `wrote`: every program that wrote to it."""
     def __init__(self, folder):
         super().__init__(folder); self.second = os.path.join(folder, 'second'); os.makedirs(self.second); self.photo = exif(serial='61A12345')
         self.flash, self.rom, self.accepted, self.light, self.wrote, self.starts, self.on, self.low, self.fails = 'STOCK', True, True, 'none', [], [], None, False, []

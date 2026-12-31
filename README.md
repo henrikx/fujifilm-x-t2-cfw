@@ -8,12 +8,12 @@ Extra features for the Fujifilm X-T2: our own additions to its firmware 4.41, an
 
 <p align="center"><img src="docs/ultratrack.gif" alt="The back of an X-T2 by the sea. The camera is turned, and the green square stays on the same stone in the picture" width="480"><br><em>UltraTrack on the camera, in AF-S: focus on a stone, turn the camera, and the square stays on it.</em></p>
 
-Started with the buttons, **no firmware is written to the camera**. One addition is different: [the start by itself](docs/sd-start.md) writes to the camera's flash, once, and stays there. It is not needed for anything else here, and **the version in this repository has never run on a camera**, only in a model and an emulator.
+Started with the buttons, **no firmware is written to the camera**. One addition is different: [Autostart](docs/sd-start.md) writes to the camera's flash, once, and stays there. It is not needed for anything else here, and **the version in this repository has never run on a camera**, only in a model and an emulator.
 
 > **Good to know before you start.**
 > **Started with the buttons, everything here runs from the memory card and in memory.** Battery and card out, and the camera starts Fujifilm's firmware again. We have found no way in which that could damage the camera for good, and there is a write-locked build to begin with. What can happen: a freeze, settings that are reset, a picture that is lost, or a hot camera in long 4K recordings, so stop at the temperature warning.
 >
-> **The optional [start by itself](docs/sd-start.md) is different:** it writes a little to the camera's flash. A backup, a rescue card and a check come first, and an earlier version is in use on one X-T2. If it goes wrong, the camera may not start without the rescue card, and this version has not been proven on a camera. Read its page first.
+> **The optional [Autostart](docs/sd-start.md) is different:** it writes a little to the camera's flash. A backup, a rescue card and a check come first, and an earlier version is in use on one X-T2. If it goes wrong, the camera may not start without the rescue card, and this version has not been proven on a camera. Read its page first.
 >
 > This is unofficial. It is thoroughly tested, but on one camera ([State](#state)). It comes with **no warranty**, so you use it at your own risk, and Fujifilm may refuse to service a camera that has run changed firmware. The project is **not affiliated with, or approved by, Fujifilm**; the names are trademarks of their owners.
 >
@@ -23,13 +23,13 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 
 **[helper/](helper/README.md)** makes the memory card for you: unpack [`xt2-helper.zip`](https://github.com/henrikx/fujifilm-x-t2-cfw/releases), open one file, and follow the pictures. It fetches Fujifilm's firmware from Fujifilm, makes first the write-locked card and then the ordinary one, and shows how to start: the card in slot 1, the **rear dial pressed in and Fn1 held** while you switch on, every time. It writes nothing to the camera.
 
-The helper also has a separate, optional part that leads through [the start without buttons](docs/sd-start.md): a copy of the camera's memory, a rescue card, a check, and only then the card that writes. **That part writes to the camera's flash and has never been tried on a camera**; it opens only when the ordinary card works, and says all this before it begins.
+The helper also has a separate, optional part that leads through setting up [Autostart](docs/sd-start.md): a copy of the camera's memory, a rescue card, a check, and only then the card that writes. **That part writes to the camera's flash and has never been tried on a camera**; it opens only when the ordinary card works, and says all this before it begins.
 
 It has been tried with a pretend camera on Linux only. **Nobody has tried it on Windows or macOS**, or with a real card yet. By hand: "Build" and "Start it on the camera" below.
 
 ## The additions
 
-![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video, the ISO in use, the zebra stripes, the log on the card, the warning at start and the fix of the freeze over Wi-Fi run on the camera; the start by itself and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
+![The additions: UltraTrack, Improved Wide/Tracking, AF mode for S and C, the write lock, the measuring build, the repair of bad pixels in video, the ISO in use, the zebra stripes, the log on the card, the warning at start and the fix of the freeze over Wi-Fi run on the camera; Autostart and longer recording run in the emulator; face detection and the boot ROM are studies](docs/features.svg)
 
 | | what | state |
 |---|---|---|
@@ -38,7 +38,7 @@ It has been tried with a pretend camera on Linux only. **Nobody has tried it on 
 | ↔️ **[Improved Wide/Tracking](ultratrack/follow/)** | a layer around Fujifilm's own tracking, so that fast turns lose the subject less often | 🟢 in the build that works on the camera |
 | 🔁 **[AF mode for S and C](docs/af-mode-memory.md)** | AF-S and AF-C each remember their own AF mode | 🟢 in the build that works on the camera |
 | 🔒 **[Write lock](docs/port.md)** | the locked build: the firmware's functions that erase and write flash do nothing | 🟢 the locked build works on the camera; what the lock blocks was checked in the emulator only |
-| ⚡ **[Starts by itself](docs/sd-start.md)** | with our card in, the camera starts it without buttons. **The only part that writes to the camera's flash: read its page first** | 🔵 **in the emulator only.** An earlier version is installed on the camera; this one was written anew, and nobody has tried it on a camera |
+| ⚡ **[Autostart](docs/sd-start.md)** | switch the camera on with our card in, and it starts, with no buttons to hold. Without the card, Fujifilm's firmware starts. **The only part that writes to the camera's flash: read its page first** | 🔵 **in the emulator only.** An earlier version is installed on the camera; this one was written anew, and nobody has tried it on a camera |
 | 🎬 **[Longer recording](docs/recording-limit.md)** | 4K up to 15 minutes without the battery grip, in place of 10. It was 29:59 until a user's camera overheated after about 20 minutes. **Stop at the temperature warning** | 🔵 the new limit was run in Unicorn only |
 | ✨ **[Bad pixels in video](pixels/README.md)** | the pixels that the camera's own PIXEL MAPPING has found are repaired in videos too, not only in photos. Run PIXEL MAPPING without our card. Only in the long file, the ordinary build | 🟢 on the camera, in 4K and Full HD with the lens cap on. In 4K a few weak spots were new, cause not known; high speed not tried |
 | 🔢 **[ISO in use](docs/iso-in-use.md)** | with AUTO ISO the number on the screen is the sensitivity the camera would use now, not the upper limit. Only in the long file, the ordinary build | 🟢 works on the camera. Not tried: bursts, flash, HDMI |
@@ -78,7 +78,7 @@ Porting to another camera or firmware version, what is specific to the X-T2 and 
 
 From a memory card, by holding buttons at power-on. The camera's own firmware is loaded from its flash as always, and some words of it are changed in memory. This start writes no firmware to the camera. Battery out, card out, and the camera is as before, but for what the camera itself stored meanwhile (its settings as always; next to nothing with the write lock).
 
-There is also [a start without buttons](docs/sd-start.md). For that a small starter has to be written to the camera's flash once. The one in this repository was written anew and has never run on a camera. The [helper](helper/README.md) can lead you through it, step by step.
+There is also [Autostart](docs/sd-start.md): with the card in, no buttons to hold. For that a small starter has to be written to the camera's flash once. The one in this repository was written anew and has never run on a camera. The [helper](helper/README.md) can lead you through it, step by step.
 
 ## State
 
@@ -95,7 +95,7 @@ There is also [a start without buttons](docs/sd-start.md). For that a small star
 - Bad pixels in video, filmed with the lens cap on: Full HD had 19 fixed spots before and 2 after, and in 4K none of those that PIXEL MAPPING knew is left ([what was tried and what wasn't](pixels/README.md)).
 - The ISO in use, the zebra stripes, the log, the warning at start and the stop at FORMAT work; all but the first are in the installation helper's cards, and in a build by hand only when named.
 
-**What is still an experiment:** another X-T2 than that one, as it has been tried on no other so far; the [start by itself](docs/sd-start.md) in the form it has here, which no camera has run; and what the table above marks as emulator only. The build and the start both check for exactly firmware 4.41. The documents say for each result whether it was seen on the camera, in the emulator or in a simulator.
+**What is still an experiment:** another X-T2 than that one, as it has been tried on no other so far; [Autostart](docs/sd-start.md) in the form it has here, which no camera has run; and what the table above marks as emulator only. The build and the start both check for exactly firmware 4.41. The documents say for each result whether it was seen on the camera, in the emulator or in a simulator.
 
 ## What you need
 
@@ -171,7 +171,7 @@ Read [docs/card-test.md](docs/card-test.md) first, above all "What can go wrong"
 Before the first start, optional but wise: write down your settings, C1 to C7 too, and set the language to English, auto power-off to OFF. Hold DISP/BACK while switching on to see the version: only 4.41 starts. A full battery, and no USB cable.
 
 1. Format a spare card in the camera, in slot 1. Copy `ffboot.bin`, `ffsys.bin` and `SHA256SUMS` from `work/all-locked-long/` (later `work/all-long/`) to its top folder, and check them there with `sha256sum -c SHA256SUMS`.
-   **Only if the [start by itself](docs/sd-start.md) is installed:** the card needs a third file, `FFAUTO.BIN`, and it has to belong to this very `ffboot.bin`. `python3 card/folder.py make work/all-long FOLDER` makes the three as one set, for a new folder; `python3 card/folder.py check` with the card's folder says afterwards whether they belong together. With the start file of another version Fujifilm's own firmware starts.
+   **Only if [Autostart](docs/sd-start.md) is installed:** the card needs a third file, `FFAUTO.BIN`, and it has to belong to this very `ffboot.bin`. `python3 card/folder.py make work/all-long FOLDER` makes the three as one set, for a new folder; `python3 card/folder.py check` with the card's folder says afterwards whether they belong together. With the start file of another version Fujifilm's own firmware starts.
 2. Camera off, card in slot 1. (If it then starts normally in spite of the keys: battery out and in again, and once more.)
 3. Press in and hold the **rear** dial, hold **Fn1**, and switch on. Hold for about 2 seconds. (With the front dial the camera tried started normally.)
 4. Focus switch to C, MENU, AF MODE: the list has ULTRATRACK TEST (ULTRATRACK without the lock). If neither is there, the camera runs its ordinary firmware: a normal start, or our changes were taken back.
@@ -185,7 +185,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 |---|---|
 | `ultratrack/` | the tracking: `follow/` (both trackings and the focus at the side, in C), `square/` (the square on the screen), `sim/` (the simulator: Fujifilm's tracking code run in Unicorn, drawn scenes, and in `sim/rebuild/` UltraTrack in Python, which the C code has to equal), `scene/` (rendered scenes and photographs, fetched, not included), `emulator/`, `tests/`, `docs/` |
 | `card/`, `all/` | the start from the card; everything joined into one file, the table of changed words, the write lock; `card/folder.py`: the files for a card as one set |
-| `sdstart/` | the start without buttons: the starter in flash, the cards that back up, rescue, check, install and remove. Under GPL-2.0 |
+| `sdstart/` | Autostart: the starter in flash, the cards that back up, rescue, check, install and remove. Under GPL-2.0 |
 | `helper/` | the installation helper: makes the card for the start with the buttons, in the browser; and, as a part of its own, leads through the start without them |
 | `menu/`, `afmode/` | the entry in the camera's menu; the AF mode for S and C |
 | `store/`, `room/` | what the camera stores, and which memory is free |
@@ -199,7 +199,7 @@ Dark or frozen: battery out, card out. Never leave a frozen camera alone or towa
 
 ## Thanks to
 
-- **[FujiMod](https://fujimod.com), for the work they have put into SD boot.** Our start by itself builds on it: the idea, the way through block 0, the reading of the card and the form of `FFAUTO.BIN`. What is different in ours is in [docs/sd-start.md](docs/sd-start.md). The idea for the longer recording came from a note of theirs, too, and their work first pointed us to the place where [the zebra stripes](docs/zebra.md) are drawn; the code of the stripes is our own. Their public tools are [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools).
+- **[FujiMod](https://fujimod.com), for the work they have put into SD boot.** Our Autostart builds on it: the idea, the way through block 0, the reading of the card and the form of `FFAUTO.BIN`. What is different in ours is in [docs/sd-start.md](docs/sd-start.md). The idea for the longer recording came from a note of theirs, too, and their work first pointed us to the place where [the zebra stripes](docs/zebra.md) are drawn; the code of the stripes is our own. Their public tools are [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools).
 - [xt2-fx-secondary-menu](https://github.com/wyjyyayy/xt2-fx-secondary-menu): the way we start, that is the camera's own firmware from its own flash with a small change in memory; the place in memory for our code, and the sum of `ffsys.bin`.
 - [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools): the emulator of the whole camera, which the results marked [E] in `docs/` rest on, and facts about the start from a card, the flash and the service mode.
 - [fuji-xe3-custom](https://github.com/nstarinsky/fuji-xe3-custom): the start with the rear dial and Fn1, found on the X-E3.
@@ -208,4 +208,4 @@ Facts were taken from them, and the patches in `emulator/patches/` change the em
 
 ## Licence
 
-Everything we wrote is under the MIT licence, see `LICENSE`. **Two folders and one file are not:** `sdstart/`, the start by itself, takes its idea and the order of its steps from FujiMod's SD boot, and is under the GNU GPL version 2 like their public tools (`sdstart/LICENSE.md`, full text in `sdstart/GPL-2.txt`). `card/folder.py` writes the same start file and is under that licence too. The patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence too (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".
+Everything we wrote is under the MIT licence, see `LICENSE`. **Two folders and one file are not:** `sdstart/`, Autostart, takes its idea and the order of its steps from FujiMod's SD boot, and is under the GNU GPL version 2 like their public tools (`sdstart/LICENSE.md`, full text in `sdstart/GPL-2.txt`). `card/folder.py` writes the same start file and is under that licence too. The patches in `emulator/patches/` quote lines of [openfugaku-tools](https://github.com/openfugaku/openfugaku-tools), which is under the GNU GPL version 2, so they are under that licence too (`emulator/patches/LICENSE.md`, full text in `emulator/patches/GPL-2.txt`). And nothing here gives you any right to Fujifilm's firmware. Pictures and models that `ultratrack/scene/fetch_*.py` download are CC0, from Poly Haven and Blender; the photograph in the animation is Poly Haven's "Cambridge".

@@ -118,7 +118,7 @@ AUTO = {'backup': 'BACKUP.TXT', 'rescue': 'RESCUE.TXT', 'check': 'CHECK.TXT', 'i
 LEAVE = ('check', 'daily')                      # the cards that have FFAUTO.BIN, the leave to start without the buttons
 
 class Cards(Builds):
-    """The cards of the automatic start (docs/sd-start.md). They know the files of the ordinary builds as ours too, and what the camera writes on them."""
+    """The cards of autostart (docs/sd-start.md). They know the files of the ordinary builds as ours too, and what the camera writes on them."""
     def __init__(self, folder, builds):
         self.sources, self.made, self.recipes, self.saved, self.own = None, {}, dict(builds.recipes), set(), {}
         for name, text in AUTO.items():

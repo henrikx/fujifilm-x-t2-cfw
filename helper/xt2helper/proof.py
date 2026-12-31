@@ -1,4 +1,4 @@
-"""What a machine can check by itself on the way to the automatic start: the two copies of the camera's flash, and RESULT.TXT of the check card. Reads only."""
+"""What a machine can check by itself on the way to autostart: the two copies of the camera's flash, and RESULT.TXT of the check card. Reads only."""
 import hashlib, re, struct
 from .recipe import Bad
 

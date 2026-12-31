@@ -103,7 +103,7 @@ class Zip(unittest.TestCase):
             press('keys'); press('look.' + build, 'yes'); do('switch')
             if build == 'trial': press('works', 'everyday')
         press('finished', 'menu')
-        # --- the start without buttons, all of it, with the cards as they are made from the recipes
+        # --- autostart, all of it, with the cards as they are made from the recipes
         def light(program, wanted): end = time.time() + 20; key = 'auto.light.' + program; until(key); [time.sleep(0.1) for _ in iter(lambda: self.side.state()['light'] != wanted and time.time() < end, False)]; self.assertEqual(self.side.state()['light'], wanted); press(key, wanted)
         def to_pc(): do('card', 'computer'); press('card.which', '/pretend/card')
         def to_camera(program, wanted): until('auto.out', 60); do('card', 'table'); do('card', 'camera'); press('slot'); camera_on('dial', 'fn1'); press('auto.keys'); wanted and light(program, wanted)

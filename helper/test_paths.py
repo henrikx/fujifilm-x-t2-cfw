@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every way through the automatic start (auto.py), against a model of the true camera and of the user: python3 helper/test_paths.py [-v]
+"""Every way through autostart (auto.py), against a model of the true camera and of the user: python3 helper/test_paths.py [-v]
 A search, not chance: from each screen every answer that the user could give is followed once, for every state of the camera, the helper's notes and the place in its code. The real guide.py, auto.py, ledger.py and the texts run; the card, the files on it and the copy of the flash are pretended.
 The camera: what is in flash, whether it starts by itself, only with Fn1, only with the rescue card or not at all, what the card in it does now. The user answers truly, where there are several true answers with each of them; once in a way one answer is wrong (`wrong`), or (in TWO: and) one thing goes wrong in the camera (`mishap`): the battery is flat at any moment, a card does not start, a write is refused, fails, hangs or is cut off, a reading fails.
 Not in it: two wrong answers, two cameras, cards that are mixed up by who has two, pictures without a serial number, a copy that is not good, another boot ROM; those are in test_helper.py. Of the ordinary part, only its menu and its help for a dark camera.
