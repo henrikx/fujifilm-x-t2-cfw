@@ -23,9 +23,9 @@ Started with the buttons, **no firmware is written to the camera**. One addition
 
 **[helper/](helper/README.md)** makes the memory card for you: unpack [`xt2-helper.zip`](https://github.com/henrikx/fujifilm-x-t2-cfw/releases), open one file, and follow the pictures. It fetches Fujifilm's firmware from Fujifilm, makes first the write-locked card and then the ordinary one, and shows how to start: the card in slot 1, the **rear dial pressed in and Fn1 held** while you switch on, every time. It writes nothing to the camera.
 
-The helper also has a separate, optional part that leads through setting up [Autostart](docs/sd-start.md): a copy of the camera's memory, a rescue card, a check, and only then the card that writes. **That part writes to the camera's flash and has never been tried on a camera**; it opens only when the ordinary card works, and says all this before it begins.
+The helper also has a separate, optional part that leads through setting up [Autostart](docs/sd-start.md): a copy of the camera's memory, a rescue card, a check, and only then the card that writes. **That part writes to the camera's flash**; it opens only when the ordinary card works, and says all this before it begins.
 
-It has been tried with a pretend camera on Linux only. **Nobody has tried it on Windows or macOS**, or with a real card yet. By hand: "Build" and "Start it on the camera" below.
+The helper itself has been tried with a pretend camera on Linux only. Autostart has been installed on one other X-T2, from macOS, by a user who had Codex run the steps, and it worked. **Nobody has tried it on Windows.** By hand: "Build" and "Start it on the camera" below.
 
 ## The additions
 
